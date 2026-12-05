@@ -1,8 +1,8 @@
-// app/become-seller.tsx (本地全服务 + Carsome 黄统一版)
+// app/become-seller.tsx (PWA网页端提示条 + Upsert防漏存 + Carsome 黄统一版)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
@@ -14,12 +14,13 @@ export default function BecomeSellerScreen() {
 
   const [loading, setLoading] = useState(false);
   const [initLoading, setInitLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   const [avatarUrl, setAvatarUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [selectedLangs, setSelectedLangs] = useState<string[]>([]);
+  const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
-  const [country, setCountry] = useState('');
+  const [country, setCountry] = useState('Malaysia');
   const [title, setTitle] = useState('');
   const [about, setAbout] = useState('');
   const [skills, setSkills] = useState('');
@@ -36,11 +37,11 @@ export default function BecomeSellerScreen() {
     async function fetchProfile() {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+        const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
         if (data) {
           setAvatarUrl(data.avatar_url || '');
-          setDisplayName(data.display_name || '');
-          setCountry(data.country || '');
+          setDisplayName(data.display_name || data.full_name || '');
+          setCountry(data.country || 'Malaysia');
           setTitle(data.title || '');
           setAbout(data.about || '');
           setSkills(data.skills_and_expertise || '');
@@ -57,6 +58,8 @@ export default function BecomeSellerScreen() {
             setSelectedLangs(nativeMatch);
             if (customMatch.length > 0) setCustomLang(customMatch.join(', '));
           }
+        } else {
+          setDisplayName(session.user.email?.split('@')[0] || '');
         }
       }
       setInitLoading(false);
@@ -65,6 +68,7 @@ export default function BecomeSellerScreen() {
   }, []);
 
   const pickAvatar = async () => {
+    setFeedback(null);
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -85,9 +89,9 @@ export default function BecomeSellerScreen() {
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setAvatarUrl(data.publicUrl);
-        Alert.alert('Success', 'Photo uploaded!');
+        setFeedback({ type: 'success', text: '✅ Profile photo uploaded successfully!' });
       } catch (err: any) {
-        Alert.alert('Upload Error', err.message || 'Failed to upload photo.');
+        setFeedback({ type: 'error', text: `❌ Photo upload failed: ${err.message || 'Check avatars bucket permissions'}` });
       } finally {
         setLoading(false);
       }
@@ -103,23 +107,32 @@ export default function BecomeSellerScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!displayName.trim()) return Alert.alert('Required Field', 'Display Name is mandatory.');
+    setFeedback(null);
+    if (!displayName.trim()) {
+      setFeedback({ type: 'error', text: '⚠️ Display Name / Business Name is required.' });
+      return;
+    }
 
     const finalLangs = [...selectedLangs];
     if (customLang.trim()) finalLangs.push(customLang.trim());
-    if (finalLangs.length === 0) return Alert.alert('Required Field', 'Please select or type at least one spoken language.');
+    if (finalLangs.length === 0) {
+      setFeedback({ type: 'error', text: '⚠️ Please select or type at least one spoken language.' });
+      return;
+    }
 
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Authentication error.');
+      if (!session) throw new Error('Please sign in first.');
 
       const updates = {
+        id: session.user.id,
         avatar_url: avatarUrl,
         display_name: displayName.trim(),
+        full_name: displayName.trim(),
         speak_language: finalLangs.join(', '),
         title: title.trim(),
-        country,
+        country: country || 'Malaysia',
         about: about.trim(),
         skills_and_expertise: skills.trim(),
         work_experience: workExp.trim(),
@@ -130,14 +143,15 @@ export default function BecomeSellerScreen() {
         is_seller: true,
       };
 
-      const { error } = await supabase.from('profiles').update(updates).eq('id', session.user.id);
+      const { error } = await supabase.from('profiles').upsert(updates);
       if (error) throw error;
 
-      Alert.alert('Success', 'Profile saved successfully.', [
-        { text: 'View Public Profile', onPress: () => router.replace({ pathname: '/public-profile', params: { id: session.user.id } }) },
-      ]);
+      setFeedback({ type: 'success', text: '✅ Provider profile saved! Redirecting to your public profile...' });
+      setTimeout(() => {
+        router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
+      }, 900);
     } catch (err: any) {
-      Alert.alert('Error', err.message);
+      setFeedback({ type: 'error', text: `❌ Save failed: ${err.message}` });
     } finally {
       setLoading(false);
     }
@@ -147,7 +161,7 @@ export default function BecomeSellerScreen() {
     if (navigation.canGoBack()) {
       router.back();
     } else {
-      router.replace('/(tabs)');
+      router.replace('/(tabs)/two');
     }
   };
 
@@ -157,13 +171,37 @@ export default function BecomeSellerScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
-          <Text style={styles.backTxt}>← Cancel</Text>
+          <Text style={styles.backTxt}>← Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Service Provider Profile</Text>
         <View style={{ width: 60 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {feedback && (
+          <View
+            style={{
+              backgroundColor: feedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
+              borderColor: feedback.type === 'success' ? '#10B981' : '#F43F5E',
+              borderWidth: 1,
+              borderRadius: 10,
+              padding: 14,
+              marginBottom: 16,
+            }}
+          >
+            <Text
+              style={{
+                color: feedback.type === 'success' ? '#065F46' : '#BE123C',
+                fontSize: 13,
+                fontWeight: '700',
+                lineHeight: 19,
+              }}
+            >
+              {feedback.text}
+            </Text>
+          </View>
+        )}
+
         <View style={styles.avatarSection}>
           <TouchableOpacity style={styles.avatarBox} onPress={pickAvatar} disabled={loading}>
             {loading ? <ActivityIndicator color="#1E1E1E" /> : avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} /> : (
@@ -236,7 +274,7 @@ export default function BecomeSellerScreen() {
           <TextInput style={styles.input} placeholder="e.g. Licensed Aircond Technician / Web Designer" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
 
           <Text style={styles.label}>About (Experience & Service Area)</Text>
-          <TextInput style={[styles.input, { height: 80 }]} placeholder="Introduce your years of experience, service coverage area, and guarantees..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
+          <TextInput style={[styles.input, { height: 80 }]} placeholder="Introduce your years of experience, service coverage area (e.g. Skudai, Mount Austin, JB), and guarantees..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
 
           <Text style={styles.label}>Skills and Expertise (Separate with commas)</Text>
           <TextInput style={styles.input} placeholder="e.g. Aircond Servicing, Wiring, Plumbing, Logo Design" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />

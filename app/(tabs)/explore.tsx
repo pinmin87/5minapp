@@ -1,8 +1,8 @@
-// app/(tabs)/explore.tsx (15大本地全服务分类 + Carsome 黄统一版)
+// app/(tabs)/explore.tsx (15大本地全服务分类 + MYR本地化 + PWA可见提示条 + Carsome 黄统一版)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Keyboard, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Keyboard, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
 // 🎯 15个本地与专业全服务分类字典（与首页、编辑页完全对齐）
@@ -170,8 +170,10 @@ const CATEGORY_DATA = [
 ];
 
 export default function CreateServiceScreen() {
+  const scrollRef = useRef<ScrollView>(null);
   const [isPublishUnlocked, setIsPublishUnlocked] = useState(false);
   const [isStrengthChecking, setIsStrengthChecking] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
@@ -200,12 +202,17 @@ export default function CreateServiceScreen() {
   const [faqs, setFaqs] = useState([{ question: '', answer: '' }]);
   const [loading, setLoading] = useState(false);
 
+  const showBanner = (type: 'error' | 'success', text: string) => {
+    setFeedback({ type, text });
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
   useEffect(() => {
     async function checkProfile() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-          const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+          const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
           if (data && data.country && data.about?.trim() && data.skills_and_expertise?.trim()) {
             setIsPublishUnlocked(true);
           } else {
@@ -222,7 +229,7 @@ export default function CreateServiceScreen() {
   }, []);
 
   const pickImage = async () => {
-    if (images.length >= 3) return Alert.alert('Limit Reached', 'Up to 3 images.');
+    if (images.length >= 3) return showBanner('error', '⚠️ Maximum 3 images allowed.');
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [16, 9], quality: 0.3, base64: true });
     if (!result.canceled) {
       if (result.assets[0].base64) setImages([...images, `data:image/jpeg;base64,${result.assets[0].base64}`]);
@@ -232,7 +239,7 @@ export default function CreateServiceScreen() {
   const removeImage = (index: number) => setImages(images.filter((_, i) => i !== index));
 
   const pickVideo = async () => {
-    if (video) return Alert.alert('Limit Reached', 'Only 1 video is allowed.');
+    if (video) return showBanner('error', '⚠️ Only 1 video is allowed.');
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Videos, allowsEditing: true, quality: 0.5 });
     if (!result.canceled) {
       setVideo(result.assets[0].uri);
@@ -241,7 +248,7 @@ export default function CreateServiceScreen() {
   const removeVideo = () => setVideo(null);
 
   const addDocument = () => {
-    if (documents.length >= 2) return Alert.alert('Limit Reached', 'Up to 2 documents.');
+    if (documents.length >= 2) return showBanner('error', '⚠️ Maximum 2 documents allowed.');
     setDocuments([...documents, '']);
   };
   const updateDocument = (index: number, val: string) => {
@@ -277,12 +284,22 @@ export default function CreateServiceScreen() {
 
   const publishService = async () => {
     Keyboard.dismiss();
+    setFeedback(null);
+
     const parsedLite = parseFloat(pLite) || 0;
-    if (!title || parsedLite <= 0) return Alert.alert('Error', 'Title and Lite Price are required.');
+    if (!title.trim() || parsedLite <= 0) {
+      showBanner('error', '⚠️ Please enter a Service Title and a valid Lite Price (MYR).');
+      return;
+    }
 
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        showBanner('error', '🔒 Please sign in before submitting a service.');
+        setLoading(false);
+        return;
+      }
 
       const validExtras = extraServices
         .filter(ex => ex.title.trim() && ex.price.trim())
@@ -298,16 +315,16 @@ export default function CreateServiceScreen() {
       const finalProDesc = isThreePackages ? descPro : '';
 
       const { error } = await supabase.from('services').insert({
-        seller_id: session?.user.id,
-        title: title,
-        description: desc,
+        seller_id: session.user.id,
+        title: title.trim(),
+        description: desc.trim(),
         category_name: `${majorCat} / ${subCat}`,
         price_lite: parsedLite,
         price_plus: finalPlusPrice,
         price_pro: finalProPrice,
-        desc_lite: descLite,
-        desc_plus: finalPlusDesc,
-        desc_pro: finalProDesc,
+        desc_lite: descLite.trim(),
+        desc_plus: finalPlusDesc.trim(),
+        desc_pro: finalProDesc.trim(),
         delivery_days: parseInt(delivery) || 3,
         revisions: parseInt(revisions) || 1,
         extra_services: validExtras,
@@ -321,10 +338,13 @@ export default function CreateServiceScreen() {
       });
 
       if (error) throw error;
-      Alert.alert('Submitted!', 'Your service has been created and is now Pending Approval.');
-      router.replace('/(tabs)/two');
+
+      showBanner('success', '✅ Service submitted! Status is now Pending Approval. Redirecting...');
+      setTimeout(() => {
+        router.replace('/(tabs)/two');
+      }, 1000);
     } catch (e: any) {
-      Alert.alert('Error', e.message);
+      showBanner('error', `❌ Submit failed: ${e.message}`);
     } finally {
       setLoading(false);
     }
@@ -372,7 +392,31 @@ export default function CreateServiceScreen() {
         <View style={{ width: 60 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {feedback && (
+          <View
+            style={{
+              backgroundColor: feedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
+              borderColor: feedback.type === 'success' ? '#10B981' : '#F43F5E',
+              borderWidth: 1,
+              borderRadius: 10,
+              padding: 14,
+              marginBottom: 16,
+            }}
+          >
+            <Text
+              style={{
+                color: feedback.type === 'success' ? '#065F46' : '#BE123C',
+                fontSize: 13,
+                fontWeight: '700',
+                lineHeight: 19,
+              }}
+            >
+              {feedback.text}
+            </Text>
+          </View>
+        )}
+
         <Text style={styles.header}>Create New Service ⚡️</Text>
 
         <Text style={styles.label}>Image Gallery ({images.length}/3)</Text>
@@ -417,8 +461,8 @@ export default function CreateServiceScreen() {
           </TouchableOpacity>
         )}
 
-        <Text style={styles.label}>Service Title</Text>
-        <TextInput style={styles.input} placeholderTextColor="#94A3B8" placeholder="e.g. Aircond chemical cleaning / Custom logo design..." value={title} onChangeText={setTitle} />
+        <Text style={styles.label}>Service Title <Text style={{ color: '#EF4444' }}>*</Text></Text>
+        <TextInput style={styles.input} placeholderTextColor="#94A3B8" placeholder="e.g. Aircond Chemical Cleaning (Johor Bahru)..." value={title} onChangeText={setTitle} />
 
         <Text style={styles.label}>Category</Text>
         <View style={styles.categoryRow}>
@@ -468,8 +512,8 @@ export default function CreateServiceScreen() {
           </View>
         </View>
 
-        <Text style={styles.label}>Description</Text>
-        <TextInput style={[styles.input, { height: 80 }]} placeholderTextColor="#94A3B8" placeholder="Describe what is included, coverage area, and service process..." value={desc} onChangeText={setDesc} multiline textAlignVertical="top" />
+        <Text style={styles.label}>Description & Service Coverage Area</Text>
+        <TextInput style={[styles.input, { height: 80 }]} placeholderTextColor="#94A3B8" placeholder="Describe what is included, coverage area (e.g. Skudai, Mount Austin, JB), and service process..." value={desc} onChangeText={setDesc} multiline textAlignVertical="top" />
 
         <View style={styles.packageToggleRow}>
           <Text style={styles.label}>Offer 3 Packages (Lite, Plus, Pro)</Text>
@@ -478,8 +522,8 @@ export default function CreateServiceScreen() {
 
         <View style={styles.row}>
           <View style={styles.pkgCol}>
-            <Text style={styles.pkgTitle}>Lite</Text>
-            <TextInput style={styles.pInput} placeholder="Price ($)" placeholderTextColor="#94A3B8" value={pLite} onChangeText={setPLite} keyboardType="numeric" />
+            <Text style={styles.pkgTitle}>Lite <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TextInput style={styles.pInput} placeholder="Price (MYR)" placeholderTextColor="#94A3B8" value={pLite} onChangeText={setPLite} keyboardType="numeric" />
             <TextInput style={styles.descInput} placeholder="Lite includes..." placeholderTextColor="#94A3B8" value={descLite} onChangeText={setDescLite} multiline textAlignVertical="top" />
           </View>
 
@@ -487,12 +531,12 @@ export default function CreateServiceScreen() {
             <>
               <View style={styles.pkgCol}>
                 <Text style={styles.pkgTitle}>Plus</Text>
-                <TextInput style={styles.pInput} placeholder="Price ($)" placeholderTextColor="#94A3B8" value={pPlus} onChangeText={setPPlus} keyboardType="numeric" />
+                <TextInput style={styles.pInput} placeholder="Price (MYR)" placeholderTextColor="#94A3B8" value={pPlus} onChangeText={setPPlus} keyboardType="numeric" />
                 <TextInput style={styles.descInput} placeholder="Plus includes..." placeholderTextColor="#94A3B8" value={descPlus} onChangeText={setDescPlus} multiline textAlignVertical="top" />
               </View>
               <View style={styles.pkgCol}>
                 <Text style={styles.pkgTitle}>Pro</Text>
-                <TextInput style={styles.pInput} placeholder="Price ($)" placeholderTextColor="#94A3B8" value={pPro} onChangeText={setPPro} keyboardType="numeric" />
+                <TextInput style={styles.pInput} placeholder="Price (MYR)" placeholderTextColor="#94A3B8" value={pPro} onChangeText={setPPro} keyboardType="numeric" />
                 <TextInput style={styles.descInput} placeholder="Pro includes..." placeholderTextColor="#94A3B8" value={descPro} onChangeText={setDescPro} multiline textAlignVertical="top" />
               </View>
             </>
@@ -500,8 +544,8 @@ export default function CreateServiceScreen() {
         </View>
 
         <View style={styles.row}>
-          <View style={{ flex: 1, marginRight: 10 }}><Text style={styles.label}>Delivery / Completion (Days)</Text><TextInput style={styles.input} value={delivery} onChangeText={setDelivery} keyboardType="numeric" /></View>
-          <View style={{ flex: 1 }}><Text style={styles.label}>Revisions / Warranty Visits</Text><TextInput style={styles.input} value={revisions} onChangeText={setRevisions} keyboardType="numeric" /></View>
+          <View style={{ flex: 1, marginRight: 10 }}><Text style={styles.label}>Delivery / Completion (Days)</Text><TextInput style={styles.input} placeholder="e.g. 1" placeholderTextColor="#94A3B8" value={delivery} onChangeText={setDelivery} keyboardType="numeric" /></View>
+          <View style={{ flex: 1 }}><Text style={styles.label}>Revisions / Warranty Visits</Text><TextInput style={styles.input} placeholder="e.g. 1" placeholderTextColor="#94A3B8" value={revisions} onChangeText={setRevisions} keyboardType="numeric" /></View>
         </View>
 
         <Text style={[styles.label, { marginTop: 25 }]}>Add Extra Services (Up-sells)</Text>
@@ -511,7 +555,7 @@ export default function CreateServiceScreen() {
             <View style={styles.boxHeader}><Text style={styles.boxTitle}>Extra {i + 1}</Text>{extraServices.length > 1 && <TouchableOpacity onPress={() => removeExtraService(i)}><Text style={styles.removeText}>✕</Text></TouchableOpacity>}</View>
             <TextInput style={styles.miniInput} placeholder="Add-on Title" placeholderTextColor="#94A3B8" value={ex.title} onChangeText={(v) => updateExtraService(i, 'title', v)} />
             <TextInput style={styles.miniInput} placeholder="Short Description..." placeholderTextColor="#94A3B8" value={ex.description} onChangeText={(v) => updateExtraService(i, 'description', v)} />
-            <TextInput style={[styles.miniInput, { fontWeight: 'bold', color: '#1E1E1E' }]} placeholder="Price ($)" placeholderTextColor="#94A3B8" value={ex.price} onChangeText={(v) => updateExtraService(i, 'price', v)} keyboardType="numeric" />
+            <TextInput style={[styles.miniInput, { fontWeight: 'bold', color: '#1E1E1E' }]} placeholder="Price (MYR)" placeholderTextColor="#94A3B8" value={ex.price} onChangeText={(v) => updateExtraService(i, 'price', v)} keyboardType="numeric" />
           </View>
         ))}
         <TouchableOpacity style={styles.addBtn} onPress={addExtraService}><Text style={styles.addBtnText}>+ Add Extra Service</Text></TouchableOpacity>
