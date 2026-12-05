@@ -1,6 +1,6 @@
 // components/admin/AdminUsersTab.tsx
 import { router } from 'expo-router';
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
@@ -87,14 +87,12 @@ export default function AdminUsersTab({ users, onRefresh, showBanner }: any) {
               </View>
 
               <View style={styles.actions}>
-                {u.is_seller && (
-                  <TouchableOpacity
-                    style={styles.viewBtn}
-                    onPress={() => router.push({ pathname: '/public-profile', params: { id: u.id } })}
-                  >
-                    <Text style={styles.viewBtnTxt}>View Public Profile</Text>
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity
+                  style={styles.viewBtn}
+                  onPress={() => router.push({ pathname: '/public-profile', params: { id: u.id } })}
+                >
+                  <Text style={styles.viewBtnTxt}>View Public Profile</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.statusBtn, isDeactivated ? styles.reactivateBtn : styles.suspendBtn]}
                   onPress={() => toggleAccountStatus(u)}

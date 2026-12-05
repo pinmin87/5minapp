@@ -1,20 +1,35 @@
-// app/admin.tsx (5minute 平台管理员总控台 - 模块化架构)
+// app/admin.tsx (5minute 多角色权限控制 + Support Chat + 全量数据中心)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AdminChatTab from '../components/admin/AdminChatTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
 import AdminOverviewTab from '../components/admin/AdminOverviewTab';
+import AdminRolesTab from '../components/admin/AdminRolesTab';
 import AdminServicesTab from '../components/admin/AdminServicesTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import { supabase } from '../lib/supabase';
 
-// 🛡️ 管理员白名单邮箱（仅名单内账号可进入）
-export const ADMIN_EMAILS = ['cosmoseedssg@gmail.com'];
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  super_admin: ['overview', 'services', 'users', 'orders', 'chat', 'roles'],
+  manager: ['services', 'users', 'chat'],
+  accountant: ['overview', 'orders'],
+};
+
+const ALL_TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'services', label: 'Services' },
+  { key: 'users', label: 'Users' },
+  { key: 'orders', label: 'Orders' },
+  { key: 'chat', label: 'Support Chat' },
+  { key: 'roles', label: 'Team & Roles' },
+];
 
 export default function AdminDashboardScreen() {
   const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [adminRole, setAdminRole] = useState<string>('super_admin');
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'users' | 'orders'>('overview');
+  const [activeTab, setActiveTab] = useState<string>('overview');
   const [banner, setBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   const [users, setUsers] = useState<any[]>([]);
@@ -31,12 +46,32 @@ export default function AdminDashboardScreen() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const email = session?.user?.email?.toLowerCase() || '';
-      if (!session || !ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email)) {
+      if (!session || !email) {
         setAuthorized(false);
         setLoading(false);
         return;
       }
+
+      let resolvedRole: string | null = email === 'cosmoseedssg@gmail.com' ? 'super_admin' : null;
+      const { data: roleRow } = await supabase
+        .from('admin_roles')
+        .select('role')
+        .eq('email', email)
+        .maybeSingle();
+
+      if (roleRow?.role) resolvedRole = roleRow.role;
+
+      if (!resolvedRole) {
+        setAuthorized(false);
+        setLoading(false);
+        return;
+      }
+
       setAuthorized(true);
+      setAdminRole(resolvedRole);
+
+      const allowed = ROLE_PERMISSIONS[resolvedRole] || ['overview'];
+      setActiveTab((prev) => (allowed.includes(prev) ? prev : allowed[0]));
 
       const [profilesRes, servicesRes, ordersRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
@@ -50,20 +85,16 @@ export default function AdminDashboardScreen() {
         profileMap[p.id] = p.display_name || p.full_name || 'User';
       });
 
-      const enrichedServices = (servicesRes.data || []).map((s: any) => ({
+      setUsers(profileList);
+      setServices((servicesRes.data || []).map((s: any) => ({
         ...s,
         seller_name: profileMap[s.seller_id] || 'Unknown Provider',
-      }));
-
-      const enrichedOrders = (ordersRes.data || []).map((o: any) => ({
+      })));
+      setOrders((ordersRes.data || []).map((o: any) => ({
         ...o,
         buyer_name: profileMap[o.buyer_id] || 'Buyer',
         seller_name: profileMap[o.seller_id] || 'Provider',
-      }));
-
-      setUsers(profileList);
-      setServices(enrichedServices);
-      setOrders(enrichedOrders);
+      })));
     } catch (err: any) {
       showBanner('error', `Load error: ${err.message}`);
     } finally {
@@ -80,13 +111,17 @@ export default function AdminDashboardScreen() {
       <SafeAreaView style={styles.center}>
         <Text style={{ fontSize: 48, marginBottom: 12 }}>🚫</Text>
         <Text style={{ fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 8 }}>Access Restricted</Text>
-        <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 24 }}>Only authorized 5minute administrators can access this console.</Text>
+        <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 24, textAlign: 'center' }}>
+          Your email is not assigned to any Admin role. Ask the Super Admin to grant access.
+        </Text>
         <TouchableOpacity style={styles.backHomeBtn} onPress={() => router.replace('/(tabs)')}>
           <Text style={styles.backHomeTxt}>Back to Home</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
   }
+
+  const allowedTabs = ALL_TABS.filter((t) => (ROLE_PERMISSIONS[adminRole] || []).includes(t.key));
 
   return (
     <SafeAreaView style={styles.container}>
@@ -96,7 +131,7 @@ export default function AdminDashboardScreen() {
         </TouchableOpacity>
         <View style={{ alignItems: 'center' }}>
           <Text style={styles.headerTitle}>🛡️ 5minute Admin</Text>
-          <Text style={styles.headerSub}>Platform Control Center</Text>
+          <Text style={styles.headerSub}>Role: {adminRole.toUpperCase()}</Text>
         </View>
         <TouchableOpacity onPress={fetchAllAdminData} style={styles.headerBtn}>
           <Text style={styles.refreshTxt}>↻ Refresh</Text>
@@ -109,20 +144,17 @@ export default function AdminDashboardScreen() {
         </View>
       )}
 
-      <View style={styles.tabBar}>
-        {[
-          { key: 'overview', label: 'Overview' },
-          { key: 'services', label: 'Services' },
-          { key: 'users', label: 'Users' },
-          { key: 'orders', label: 'Orders' },
-        ].map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <TouchableOpacity key={tab.key} style={[styles.tabItem, isActive && styles.tabItemActive]} onPress={() => setActiveTab(tab.key as any)}>
-              <Text style={[styles.tabTxt, isActive && styles.tabTxtActive]}>{tab.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.tabBarWrapper}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBarScroll}>
+          {allowedTabs.map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <TouchableOpacity key={tab.key} style={[styles.tabItem, isActive && styles.tabItemActive]} onPress={() => setActiveTab(tab.key)}>
+                <Text style={[styles.tabTxt, isActive && styles.tabTxtActive]}>{tab.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {loading ? (
@@ -133,6 +165,8 @@ export default function AdminDashboardScreen() {
           {activeTab === 'services' && <AdminServicesTab services={services} onRefresh={fetchAllAdminData} showBanner={showBanner} />}
           {activeTab === 'users' && <AdminUsersTab users={users} onRefresh={fetchAllAdminData} showBanner={showBanner} />}
           {activeTab === 'orders' && <AdminOrdersTab orders={orders} />}
+          {activeTab === 'chat' && <AdminChatTab users={users} showBanner={showBanner} />}
+          {activeTab === 'roles' && <AdminRolesTab showBanner={showBanner} />}
         </View>
       )}
     </SafeAreaView>
@@ -148,14 +182,15 @@ const styles = StyleSheet.create({
   headerBtn: { paddingVertical: 6, paddingHorizontal: 4 },
   headerBackTxt: { color: '#FDCB02', fontSize: 13, fontWeight: '800' },
   headerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
-  headerSub: { color: '#94A3B8', fontSize: 10, fontWeight: '600' },
+  headerSub: { color: '#FDCB02', fontSize: 10, fontWeight: '800', marginTop: 2 },
   refreshTxt: { color: '#FDCB02', fontSize: 13, fontWeight: '800' },
   banner: { padding: 12, borderBottomWidth: 1 },
   bannerSuccess: { backgroundColor: '#ECFDF5', borderColor: '#10B981' },
   bannerError: { backgroundColor: '#FFF1F2', borderColor: '#F43F5E' },
   bannerTxt: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  tabBar: { flexDirection: 'row', backgroundColor: '#FFF', borderBottomWidth: 1, borderColor: '#E2E8F0' },
-  tabItem: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
+  tabBarWrapper: { backgroundColor: '#FFF', borderBottomWidth: 1, borderColor: '#E2E8F0' },
+  tabBarScroll: { paddingHorizontal: 10 },
+  tabItem: { paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
   tabItemActive: { borderColor: '#FDCB02' },
   tabTxt: { fontSize: 13, fontWeight: '700', color: '#64748B' },
   tabTxtActive: { color: '#1E1E1E', fontWeight: '900' }

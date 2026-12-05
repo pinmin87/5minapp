@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：Admin后台入口 + 邮箱验证后首次登录欢迎弹窗 + 页面内状态提示条 + 7天清算引擎)
+// app/(tabs)/two.tsx (完整无损版：多角色Admin入口 + 邮箱验证后首次登录欢迎弹窗 + 页面内状态提示条 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -375,6 +375,7 @@ export default function ProfileScreen() {
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authFeedback, setAuthFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [isAdminStaff, setIsAdminStaff] = useState(false);
 
   useFocusEffect(useCallback(() => {
     if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
@@ -454,9 +455,17 @@ export default function ProfileScreen() {
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { setUser(null); setProfile(null); setLoading(false); return; }
+      if (!session) { setUser(null); setProfile(null); setIsAdminStaff(false); setLoading(false); return; }
       setUser(session.user);
       const currentUserId = session.user.id;
+
+      const userEmailLower = session.user.email?.toLowerCase() || '';
+      if (userEmailLower === 'cosmoseedssg@gmail.com') {
+        setIsAdminStaff(true);
+      } else {
+        const { data: roleData } = await supabase.from('admin_roles').select('role').eq('email', userEmailLower).maybeSingle();
+        setIsAdminStaff(!!roleData?.role);
+      }
 
       const { data: pData } = await supabase.from('profiles').select('*').eq('id', currentUserId).single();
       if (pData) {
@@ -548,7 +557,10 @@ export default function ProfileScreen() {
     fetchCoreData();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) fetchCoreData();
-      else setUser(null);
+      else {
+        setUser(null);
+        setIsAdminStaff(false);
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -1043,7 +1055,7 @@ export default function ProfileScreen() {
             <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}>
               <TouchableOpacity style={styles.switchRoleBtn} onPress={handleToggleRole}><Text style={styles.switchRoleBtnTxt}>{role === 'buyer' ? 'Switch to Service Provider' : 'Switch to Buyer'}</Text></TouchableOpacity>
 
-              {user?.email?.toLowerCase() === 'cosmoseedssg@gmail.com' && (
+              {isAdminStaff && (
                 <TouchableOpacity
                   style={{
                     backgroundColor: '#1E1E1E',
@@ -1093,6 +1105,7 @@ export default function ProfileScreen() {
                     await supabase.auth.signOut();
                     setUser(null);
                     setProfile(null);
+                    setIsAdminStaff(false);
                     setAuthFeedback(null);
                   }}
                   isLast
