@@ -1,6 +1,6 @@
-// app/(tabs)/orders.tsx (双端视角隔离版：修复按钮乱位与完成状态按钮)
+// app/(tabs)/orders.tsx (双端视角隔离版：接入全量级实时状态机雷达 + 防热更新红屏免疫)
 import { router, useFocusEffect } from 'expo-router';
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, FlatList, RefreshControl } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
@@ -20,8 +20,8 @@ export default function OrdersScreen() {
   const [currentRole, setCurrentRole] = useState<'buyer' | 'seller'>('seller');
   const g = global as any;
 
-  const fetchOrders = async () => {
-    setLoading(true);
+  const fetchOrders = async (isSilent = false) => {
+    if (!isSilent && orders.length === 0) setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
@@ -64,6 +64,69 @@ export default function OrdersScreen() {
   useFocusEffect(useCallback(() => { const globalRole = g.CatDoesStore?.role || 'seller'; setCurrentRole(globalRole); fetchOrders(); }, []));
   const onRefresh = useCallback(() => { setRefreshing(true); fetchOrders(); }, [currentRole]);
 
+  // ==========================================
+  // 🚀 架构师防爆破修复：注入唯一时间戳，彻底粉碎 Hot Reload 引发的 Channel 冲突
+  // ==========================================
+  useEffect(() => {
+    if (!userId) return;
+
+    // 动态生成绝对唯一的频道名称，避开旧实例缓存
+    const uniqueChannelName = `orders_global_updates_${userId}_${Date.now()}`;
+
+    const channel = supabase.channel(uniqueChannelName)
+      .on(
+        'postgres_changes', 
+        { event: '*', schema: 'public', table: 'orders' }, 
+        (payload) => {
+          fetchOrders(true); 
+        }
+      )
+      .subscribe();
+
+    return () => { 
+      // 卸载组件时安全移除该专属频道
+      supabase.removeChannel(channel); 
+    };
+  }, [userId]);
+  // ==========================================
+
+  const handleStartRealChat = async (targetId: string, orderTitle: string) => {
+    if (!userId) return;
+    const buyer_id = currentRole === 'seller' ? targetId : userId;
+    const seller_id = currentRole === 'seller' ? userId : targetId;
+
+    try {
+      const { data: existingConvo, error: searchError } = await supabase.from('conversations').select('id').eq('buyer_id', buyer_id).eq('seller_id', seller_id).limit(1).maybeSingle();
+      if (existingConvo) {
+        router.push({ pathname: '/chat/[id]', params: { id: existingConvo.id } });
+      } else {
+        const { data: newConvo, error: insertError } = await supabase.from('conversations').insert([{ job_title: orderTitle, buyer_id: buyer_id, seller_id: seller_id, last_message: 'Started a new conversation from order' }]).select().single();
+        if (insertError) throw insertError;
+        router.push({ pathname: '/chat/[id]', params: { id: newConvo.id } });
+      }
+    } catch (err: any) { alert("Failed to start chat: " + err.message); }
+  };
+
+  // 🚀 架构师修复：强制添加 .select().single() 击穿静默失败
+  const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.from('orders').update({ status: newStatus }).eq('id', orderId).select().single();
+      if (error) throw error;
+      if (!data) throw new Error("RLS Blocked: 数据库拒绝了您的修改权限");
+      
+      setOrders(prevOrders => prevOrders.map(o => o.id === orderId ? { ...o, status: newStatus } : o));
+      
+      if (newStatus === 'in_progress') alert("✅ Workspace started! Order is now in progress.");
+      if (newStatus === 'delivered') alert("📤 Work delivered! Waiting for buyer to approve.");
+      if (newStatus === 'completed') alert("🎉 Order Completed! Funds released.");
+    } catch (err: any) {
+      alert("🚨 数据库更新失败: \n" + err.message + "\n\n请去 Supabase SQL Editor 跑那段绿灯代码！");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const getFilteredOrders = () => {
     if (!userId) return [];
     return orders.filter(o => {
@@ -102,19 +165,34 @@ export default function OrdersScreen() {
     const targetUser = currentRole === 'seller' ? item.buyer : item.seller;
     const targetName = targetUser?.display_name || targetUser?.full_name || (currentRole === 'seller' ? 'Buyer' : 'Seller');
 
-    // 🎯 核心逻辑修复：隔离买卖双端的操作按钮显示
     const renderActionButton = () => {
       if (currentRole === 'buyer') {
-        return null; // 买家不需要工作流按钮，点卡片进去就行，保持 UI 清爽
+        if (status === 'DELIVERED') {
+          return (
+            <TouchableOpacity style={[styles.actionBtn, styles.actionBtnGreen]} activeOpacity={0.7} onPress={(e) => { e.stopPropagation(); handleUpdateOrderStatus(item.id, 'completed'); }}>
+              <Text style={[styles.actionBtnTxt, {color: '#FFF'}]}>✅ Approve & Complete</Text>
+            </TouchableOpacity>
+          );
+        }
+        return null; 
       } else {
-        // 卖家视角防呆：已完成和已取消的订单绝不显示 Start Work 按钮
         if (status === 'COMPLETED' || status === 'CANCELLED') return null;
         if (status === 'DELIVERED') return (
           <View style={[styles.actionBtn, styles.actionBtnGrey, {opacity: 0.5}]}><Text style={[styles.actionBtnTxt, {color: '#1E293B'}]}>Waiting for Buyer Approval</Text></View>
         );
         return (
-          <TouchableOpacity style={[styles.actionBtn, status === 'IN_PROGRESS' ? styles.actionBtnGreen : styles.actionBtnGrey]} activeOpacity={0.7} onPress={(e) => { e.stopPropagation(); alert(status === 'IN_PROGRESS' ? 'Opening delivery wizard...' : 'Starting the workspace...'); }}>
-            <Text style={[styles.actionBtnTxt, status === 'IN_PROGRESS' ? {color: '#FFF'} : {color: '#1E293B'}]}>{status === 'IN_PROGRESS' ? 'Deliver Work' : 'Start Work'}</Text>
+          <TouchableOpacity 
+            style={[styles.actionBtn, status === 'IN_PROGRESS' ? styles.actionBtnGreen : styles.actionBtnGrey]} 
+            activeOpacity={0.7} 
+            onPress={(e) => { 
+              e.stopPropagation(); 
+              if (status === 'PENDING') handleUpdateOrderStatus(item.id, 'in_progress');
+              if (status === 'IN_PROGRESS') handleUpdateOrderStatus(item.id, 'delivered');
+            }}
+          >
+            <Text style={[styles.actionBtnTxt, status === 'IN_PROGRESS' ? {color: '#FFF'} : {color: '#1E293B'}]}>
+              {status === 'IN_PROGRESS' ? '📤 Deliver Work' : '🚀 Start Work'}
+            </Text>
           </TouchableOpacity>
         );
       }
@@ -135,15 +213,22 @@ export default function OrdersScreen() {
           </View>
         </View>
         <View style={styles.buyerRowWrapper}>
-          <TouchableOpacity style={styles.buyerClickableArea} activeOpacity={0.5} onPress={(e) => { e.stopPropagation(); if (targetUser?.id) { router.push({ pathname: '/(tabs)/inbox', params: { chatWith: targetUser.id, name: targetName } }); } }}>
+          <TouchableOpacity 
+            style={styles.buyerClickableArea} 
+            activeOpacity={0.5} 
+            onPress={(e) => { 
+              e.stopPropagation(); 
+              if (targetUser?.id) { 
+                handleStartRealChat(targetUser.id, item.service?.title || 'Custom Service');
+              } 
+            }}
+          >
             <View style={styles.avatarContainer}>{targetUser?.avatar_url ? <Image source={{ uri: targetUser.avatar_url }} style={styles.buyerAvatar} /> : <Text style={{ fontSize: 14 }}>👤</Text>}</View>
             <Text style={styles.buyerName} numberOfLines={1}>{targetName}</Text>
             <View style={styles.chatBadge}><Text style={styles.chatBadgeTxt}>💬 Chat</Text></View>
           </TouchableOpacity>
           <Text style={styles.priceText}>US${item.price_paid || item.service?.price_lite || '0'}</Text>
         </View>
-        
-        {/* 动态挂载刚才写的按钮过滤逻辑 */}
         {renderActionButton()}
       </TouchableOpacity>
     );

@@ -1,180 +1,452 @@
-// app/(tabs)/index.tsx (5minute 旗舰版：13大满血分类 + 瀑布流实时刷新 + 强状态拦截版)
+// app/(tabs)/index.tsx (5minute 本地全服务 + PWA 完整规范版)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import InstallPwaBanner from '../../components/InstallPwaBanner';
 import { supabase } from '../../lib/supabase';
 
-// 🎯 第一轨：高转化率爆款细分（完美匹配数据库已有标签）
+// 🎯 热门搜索标签字典（贴合本地生活与专业服务）
+const POPULAR_SEARCHES = ['house cleaning', 'aircond servicing', 'plumbing repair', 'house moving', 'car wash', 'logo design', 'cctv installation', 'tuition', 'accounting'];
+
+// 🎯 第一轨：高转化率爆款细分
 const POPULAR_CATEGORIES = [
-  { name: 'Logo Design', icon: '🎨', color: '#FFFBEB' },
-  { name: 'Web Design', icon: '💻', color: '#EFF6FF' },
-  { name: 'Video Editing', icon: '🎬', color: '#F0FDF4' },
-  { name: 'SEO', icon: '📈', color: '#F5F3FF' },
-  { name: 'AI Artists', icon: '🤖', color: '#F0FDFA' }
+  { name: 'House Cleaning', icon: '🧹', color: '#FFFBEB' },
+  { name: 'Air Conditioning', icon: '❄️', color: '#EFF6FF' },
+  { name: 'Plumbing', icon: '🔧', color: '#F0FDF4' },
+  { name: 'House Moving', icon: '🚚', color: '#F5F3FF' },
+  { name: 'Logo Design', icon: '🎨', color: '#F0FDFA' }
 ];
 
-// 🎯 第二轨：13个顶级大厂分类全家桶（大品类 -> 中分类 -> 细分类）
+// 🎯 第二轨：15个本地与专业全服务分类架构
 const COMPLETE_CATEGORY_ARCH = [
   {
-    mainTitle: 'Graphics & Design', icon: '🖌️',
+    mainTitle: 'Home Services & Cleaning',
+    icon: '🏠',
     midCats: [
-      { title: 'Logo & Brand Identity', subs: ['Logo Design', 'Brand Style Guides', 'Business Cards & Stationery', 'Fonts & Typography', 'Art Direction NEW'] },
-      { title: 'Art & Illustration', subs: ['Illustration', 'AI Artists', 'AI Avatar Design NEW', 'Portraits & Caricatures', 'Comic Illustration NEW', 'Cartoon Illustration', 'Storyboards', 'Album Cover Design', 'Pattern Design', 'Tattoo Design'] },
-      { title: 'Miscellaneous', subs: ['Design Consultation'] },
-      { title: 'Web & App Design', subs: ['Website Design', 'App Design', 'UX Design', 'Landing Page Design', 'Icon Design'] },
-      { title: 'Product & Gaming', subs: ['Industrial & Product Design', 'Character Modeling', 'Game Art', 'Graphics for Streamers'] },
-      { title: 'Print Design', subs: ['Brochure Design', 'Flyer Design', 'Packaging & Label Design', 'Poster Design', 'Catalog Design', 'Menu Design'] },
-      { title: 'Books & eBooks', subs: ['Book Design', 'Book Covers', 'Book Layout Design & Typesetting', "Children's Book Illustration", 'Comic Book Illustration NEW'] },
-      { title: 'Visual Design', subs: ['Image Editing', 'AI Image Editing NEW', 'Presentation Design', 'Resume Design', 'Virtual Backgrounds', 'Infographic Design', 'Vector Tracing'] },
-      { title: 'Marketing Design', subs: ['Social Media Design', 'Email Design', 'Web Banners', 'Signage Design'] },
-      { title: 'Architecture & Building Design', subs: ['Architecture & Interior Design', 'Landscape Design', 'Building Engineering', 'Lighting Design'] },
-      { title: 'Fashion & Merchandise', subs: ['T-Shirts & Merchandise', 'Fashion Design', 'Jewelry Design'] },
-      { title: '3D Design', subs: ['3D Architecture', '3D Industrial Design', '3D Fashion & Garment', '3D Printing Characters', '3D Landscape', '3D Game Art', '3D Jewelry Design'] }
+      {
+        title: 'House Cleaning',
+        subs: ['Regular House Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning', 'Post-Renovation Cleaning', 'Kitchen Cleaning', 'Bathroom Cleaning']
+      },
+      {
+        title: 'Air Conditioning',
+        subs: ['General Aircond Servicing', 'Chemical Cleaning', 'Aircond Repair', 'Aircond Installation', 'Gas Refill']
+      },
+      {
+        title: 'Plumbing',
+        subs: ['Pipe Repair', 'Water Leakage Repair', 'Toilet Repair', 'Water Heater Installation', 'Water Pump Repair']
+      },
+      {
+        title: 'Electrical',
+        subs: ['Electrical Wiring', 'Lighting Installation', 'Ceiling Fan Installation', 'Socket Installation', 'Electrical Repair']
+      },
+      {
+        title: 'Handyman',
+        subs: ['Furniture Assembly', 'Door & Lock Repair', 'Wall Mounting', 'Minor Home Repairs']
+      },
+      {
+        title: 'Pest Control',
+        subs: ['Termite Control', 'Cockroach Control', 'Mosquito Control', 'Rat Control', 'General Pest Control']
+      },
+      {
+        title: 'Appliance Repair',
+        subs: ['Washing Machine Repair', 'Refrigerator Repair', 'Microwave Repair', 'Oven Repair']
+      }
     ]
   },
   {
-    mainTitle: 'Programming & Tech', icon: '💻',
+    mainTitle: 'Construction & Renovation',
+    icon: '🏗️',
     midCats: [
-      { title: 'Website Development', subs: ['Business Websites', 'E-Commerce Development', 'Custom Websites', 'Landing Pages', 'Dropshipping Websites'] },
-      { title: 'Website Platforms', subs: ['WordPress', 'Shopify', 'Wix', 'Webflow', 'Bubble'] },
-      { title: 'Website Maintenance', subs: ['Website Customization', 'Bug Fixes', 'Backup & Migration', 'Speed Optimization'] },
-      { title: 'AI Development', subs: ['AI Websites & Software NEW', 'AI Mobile Apps NEW', 'AI Integrations', 'AI Agents', 'AI Technology Consulting NEW'] },
-      { title: 'Vibe Coding', subs: ['Development & MVP NEW', 'Troubleshooting & Improvements NEW', 'Deployments & DevOps NEW'] },
-      { title: 'Mobile App Development', subs: ['Cross-platform Development', 'Android App Development', 'iOS App Development', 'Mobile App Maintenance'] },
-      { title: 'Chatbot Development', subs: ['AI Chatbot', 'Rules Based Chatbot'] },
-      { title: 'Game Development', subs: ['Unreal Engine', 'Unity Developers', 'Roblox', 'Fivem'] },
-      { title: 'Cloud & Cybersecurity', subs: ['Cloud Computing', 'DevOps Engineering', 'Cybersecurity'] },
-      { title: 'Software Development', subs: ['Full Stack Web Apps', 'Automations & Agents', 'APIs & Integrations', 'Databases', 'QA & Review', 'User Testing'] },
-      { title: 'Blockchain & Cryptocurrency', subs: ['Decentralized Apps (dApps)', 'Cryptocurrencies & Tokens'] },
-      { title: 'Miscellaneous', subs: ['Electronics Engineering', 'Support & IT', 'Machine Learning', 'Data Tagging & Annotation', 'Convert Files'] }
+      {
+        title: 'House Renovation',
+        subs: ['Full House Renovation', 'Kitchen Renovation', 'Bathroom Renovation', 'Office Renovation', 'Shop Renovation']
+      },
+      {
+        title: 'Painting',
+        subs: ['Interior Painting', 'Exterior Painting', 'Roof Painting', 'Wall Repainting']
+      },
+      {
+        title: 'Carpentry & Cabinet',
+        subs: ['Kitchen Cabinet', 'Wardrobe', 'Custom Furniture', 'Wooden Door']
+      },
+      {
+        title: 'Roofing & Waterproofing',
+        subs: ['Roof Repair', 'Roof Replacement', 'Roof Leakage Repair', 'Waterproofing']
+      },
+      {
+        title: 'Flooring & Tiling',
+        subs: ['Tile Installation', 'Vinyl Flooring', 'Wooden Flooring', 'Floor Polishing']
+      },
+      {
+        title: 'Ceiling & Partition',
+        subs: ['Plaster Ceiling', 'Gypsum Board', 'Glass Partition', 'Office Partition']
+      },
+      {
+        title: 'Metal & Glass Works',
+        subs: ['Welding', 'Metal Gate', 'Window Grill', 'Aluminium Window', 'Glass Door']
+      }
     ]
   },
   {
-    mainTitle: 'Digital Marketing', icon: '📈',
+    mainTitle: 'Automotive Services',
+    icon: '🚗',
     midCats: [
-      { title: 'Search', subs: ['Search Engine Optimization (SEO)', 'Generative Engine Optimization (GEO) NEW', 'Search Engine Marketing (SEM)', 'Local SEO', 'E-Commerce SEO', 'Video SEO'] },
-      { title: 'Social', subs: ['Social Media Marketing', 'Paid Social Media', 'Social Commerce', 'Influencer Marketing', 'Online Communities'] },
-      { title: 'Channel Specific', subs: ['TikTok Shop', 'Facebook Ads Campaign', 'Instagram Marketing', 'YouTube Promotion', 'Google SEM', 'Shopify Marketing'] },
-      { title: 'Methods & Techniques', subs: ['Video Marketing', 'E-Commerce Marketing', 'Email Marketing', 'Email Automations', 'Marketing Automation', 'Guest Posting', 'Affiliate Marketing', 'Display Advertising', 'Public Relations', 'Crowdfunding', 'Text Message Marketing'] },
-      { title: 'Scale Your Marketing With AI', subs: ['AI Marketing Prompt Strategy', 'Brand Personality Design', 'Email Marketing Personalization', 'AI-Powered Campaign Management', 'AI-Powered Ad Bidding & Automation'] },
-      { title: 'Analytics & Strategy', subs: ['Marketing Strategy', 'Marketing Consultation', 'Marketing Concepts & Ideation', 'Conversion Rate Optimization (CRO)', 'Conscious Branding & Marketing', 'Web Analytics'] },
-      { title: 'Industry & Purpose-Specific', subs: ['Music Promotion', 'Podcast Marketing', 'Mobile App Marketing', 'Book & eBook Marketing'] }
+      {
+        title: 'Car Repair & Maintenance',
+        subs: ['Engine Repair', 'General Servicing', 'Brake Repair', 'Battery Replacement', 'Car Diagnostics']
+      },
+      {
+        title: 'Car Aircond',
+        subs: ['Aircond Servicing', 'Aircond Repair', 'Gas Refill']
+      },
+      {
+        title: 'Car Wash & Detailing',
+        subs: ['Basic Car Wash', 'Interior Detailing', 'Exterior Detailing', 'Ceramic Coating', 'Car Polishing']
+      },
+      {
+        title: 'Tyre & Wheel',
+        subs: ['Tyre Replacement', 'Puncture Repair', 'Wheel Alignment', 'Wheel Balancing']
+      },
+      {
+        title: 'Car Accessories',
+        subs: ['Dashcam Installation', 'Car Audio Installation', 'Window Tinting', 'Android Player Installation']
+      },
+      {
+        title: 'Roadside Assistance',
+        subs: ['Car Towing', 'Jump Start', 'Emergency Tyre Change', 'Fuel Delivery']
+      },
+      {
+        title: 'Motorcycle Services',
+        subs: ['Motorcycle Repair', 'Motorcycle Servicing', 'Motorcycle Tyre Replacement']
+      }
     ]
   },
   {
-    mainTitle: 'Video & Animation', icon: '🎬',
+    mainTitle: 'Moving & Logistics',
+    icon: '🚚',
     midCats: [
-      { title: 'Editing & Post-Production', subs: ['Video Editing', 'Visual Effects', 'Intro & Outro Videos', 'Video Repurposing', 'Video Templates Editing', 'Subtitles & Captions'] },
-      { title: 'Social & Marketing Videos', subs: ['Video Ads & Commercials', 'Social Media Videos', 'Music Videos', 'Slideshow Videos'] },
-      { title: 'Presenter Videos', subs: ['UGC Videos', 'TikTok UGC Videos', 'Instagram UGC Videos', 'Spokesperson Videos'] },
-      { title: 'Motion Graphics', subs: ['Logo Animation', 'Lottie & Web Animation', 'Text Animation', 'Video Art Creation'] },
-      { title: 'Animation', subs: ['Character Animation', 'Animated GIFs', 'Animation for Kids', 'Animation for Streamers', 'Rigging', 'NFT Animation'] },
-      { title: 'Filmed Video Production', subs: ['Videographers', 'Drone Videography', 'Filmed Video Production'] },
-      { title: 'Explainer Videos', subs: ['Animated Explainers', 'Live Action Explainers', 'Screencasting Videos', 'eLearning Video Production', 'Crowdfunding Videos'] },
-      { title: 'Product Videos', subs: ['3D Product Animation', 'E-Commerce Product Videos', 'Corporate Videos', 'App & Website Previews'] },
-      { title: 'AI Video', subs: ['AI UGC', 'AI Videography NEW', 'AI Music Videos', 'AI Video Avatars'] },
-      { title: 'Miscellaneous', subs: ['Virtual & Streaming Avatars', 'Article to Video', 'Game Trailers', 'Game Recordings & Guides', 'Meditation Videos', 'Real Estate Promos', 'Book Trailers', 'Video Consultation', 'Other'] }
+      {
+        title: 'Moving Services',
+        subs: ['House Moving', 'Office Moving', 'Apartment Moving', 'International Moving']
+      },
+      {
+        title: 'Lorry & Transportation',
+        subs: ['1-Ton Lorry', '3-Ton Lorry', '5-Ton Lorry', '10-Ton Lorry', 'Van Rental with Driver']
+      },
+      {
+        title: 'Delivery Services',
+        subs: ['Same-Day Delivery', 'Furniture Delivery', 'Parcel Delivery', 'Document Delivery']
+      },
+      {
+        title: 'Packing Services',
+        subs: ['House Packing', 'Office Packing', 'Unpacking', 'Furniture Wrapping']
+      },
+      {
+        title: 'Storage',
+        subs: ['Self Storage', 'Warehouse Storage', 'Furniture Storage']
+      }
     ]
   },
   {
-    mainTitle: 'Writing & Translation', icon: '📝',
+    mainTitle: 'Business & Professional Services',
+    icon: '💼',
     midCats: [
-      { title: 'Content Writing', subs: ['Articles & Blog Posts', 'Content Strategy NEW', 'Website Content', 'Scriptwriting', 'Creative Writing', 'Podcast Writing', 'Speechwriting', 'Research & Summaries'] },
-      { title: 'Editing & Critique', subs: ['Proofreading & Editing', 'Academic Support NEW', 'AI Content Editing', 'Writing Advice'] },
-      { title: 'Book & eBook Publishing', subs: ['Book & eBook Writing', 'Book Editing', 'Developmental Editing', 'Line Editing', 'Beta Reading', 'Books & literature translation'] },
-      { title: 'Career Writing', subs: ['Resume Writing', 'Cover Letters', 'LinkedIn Profiles', 'Job Descriptions'] },
-      { title: 'Business & Marketing Copy', subs: ['Brand Voice & Tone', 'Business Names & Slogans', 'Case Studies', 'Product Descriptions', 'Ad Copy', 'Sales Copy', 'Email Copy', 'Social Media Copywriting', 'Press Releases', 'UX Writing'] },
-      { title: 'Miscellaneous', subs: ['eLearning Content Development', 'Technical Writing', 'Handwriting NEW'] },
-      { title: 'Translation & Transcription', subs: ['Translation', 'Localization NEW', 'Transcription', 'Interpretation NEW'] },
-      { title: 'Industry Specific Content NEW', subs: ['Business, Finance & Law', 'Health & Medical', 'Internet & Technology', 'News & Politics', 'Marketing', 'Real Estate'] }
+      {
+        title: 'Accounting & Bookkeeping',
+        subs: ['Bookkeeping', 'Tax Filing', 'Payroll', 'Financial Reporting', 'SST Services']
+      },
+      {
+        title: 'Company Secretarial',
+        subs: ['Company Registration', 'SSM Registration Assistance', 'Annual Return Filing', 'Corporate Compliance']
+      },
+      {
+        title: 'Business Consulting',
+        subs: ['Business Strategy', 'Business Planning', 'Market Research', 'Business Development']
+      },
+      {
+        title: 'Human Resources',
+        subs: ['Recruitment', 'HR Consulting', 'Payroll Management', 'Employee Training']
+      },
+      {
+        title: 'Legal Services',
+        subs: ['Legal Consultation', 'Contract Drafting', 'Conveyancing', 'Corporate Legal Services']
+      },
+      {
+        title: 'Insurance Services',
+        subs: ['Motor Insurance', 'Business Insurance', 'General Insurance', 'Insurance Advisory']
+      },
+      {
+        title: 'Real Estate',
+        subs: ['Property Agent', 'Property Rental', 'Property Management', 'Property Photography']
+      }
     ]
   },
   {
-    mainTitle: 'Music & Audio', icon: '🎵',
+    mainTitle: 'IT & Digital Technology',
+    icon: '💻',
     midCats: [
-      { title: 'Music Production & Writing', subs: ['Music Producers', 'Composers', 'Singers & Vocalists', 'Session Musicians', 'Songwriting', 'Jingles & Intros', 'Custom Songs NEW'] },
-      { title: 'Voice Over & Narration', subs: ['24hr Turnaround', 'Female Voice Over', 'Male Voice Over', 'French Voice Over', 'German Voice Over'] },
-      { title: 'Audio Engineering & Post Production', subs: ['Mixing & Mastering', 'Audio Editing', 'Vocal Tuning'] },
-      { title: 'Streaming & Audio', subs: ['Podcast Production', 'Audiobook Production', 'Audio Ads Production', 'Voice Synthesis & AI'] },
-      { title: 'DJing', subs: ['DJ Drops & Tags', 'DJ Mixing', 'Remixing'] },
-      { title: 'Sound Design', subs: ['Sound Design', 'Meditation Music', 'Audio Logo & Sonic Branding', 'Custom Patches & Samples', 'Audio Plugin Development'] },
-      { title: 'Lessons & Transcriptions', subs: ['Online Music Lessons', 'Music Transcription', 'Music & Audio Consultation'] }
+      {
+        title: 'Computer & IT Support',
+        subs: ['Computer Repair', 'Laptop Repair', 'Data Recovery', 'Software Installation', 'IT Support']
+      },
+      {
+        title: 'Networking',
+        subs: ['WiFi Installation', 'Network Cabling', 'Router Configuration', 'Server Setup']
+      },
+      {
+        title: 'Website & App Development',
+        subs: ['Website Development', 'E-Commerce Website', 'Mobile App Development', 'Web Application', 'Website Maintenance']
+      },
+      {
+        title: 'Software & Automation',
+        subs: ['Business Software', 'CRM Development', 'Workflow Automation', 'API Integration']
+      },
+      {
+        title: 'AI Services',
+        subs: ['AI Chatbot', 'AI Automation', 'AI Application Development', 'AI Consulting']
+      },
+      {
+        title: 'Smart Home & Security Technology',
+        subs: ['CCTV Installation', 'Smart Door Lock', 'Smart Home Automation', 'Alarm System']
+      }
     ]
   },
   {
-    mainTitle: 'Business', icon: '💼',
+    mainTitle: 'Design, Marketing & Creative',
+    icon: '🎨',
     midCats: [
-      { title: 'Business Formation & Consulting', subs: ['LLC Registration', 'Business Formation & Registration NEW', 'Market Research', 'Business Plans', 'Business Consulting', 'HR Consulting', 'AI Consulting'] },
-      { title: 'Operations & Management', subs: ['Virtual Assistant', 'Project Management', 'Software Management', 'E-Commerce Management', 'Supply Chain Management', 'Customs & Tariff Advisory NEW', 'Event Management', 'Product Management'] },
-      { title: 'Legal Services', subs: ['Intellectual Property Management NEW', 'Legal Documents & Contracts', 'Legal Research', 'General Legal Advice'] },
-      { title: 'Sales & Customer Care', subs: ['Sales', 'Customer Experience Management (CXM) NEW', 'Lead Generation', 'GTM Engineering NEW', 'Customer Care'] },
-      { title: 'Data & Business Intelligence', subs: ['Data Visualization', 'Data Analytics', 'Data Scraping'] },
-      { title: 'Miscellaneous', subs: ['Presentations', 'Online Investigations', 'Sustainability Consulting', 'Game Concept Design', 'Other'] }
+      {
+        title: 'Graphic Design',
+        subs: ['Logo Design', 'Business Card Design', 'Poster Design', 'Brochure Design', 'Packaging Design', 'Branding']
+      },
+      {
+        title: 'Digital Marketing',
+        subs: ['SEO', 'Google Ads', 'Facebook Ads', 'TikTok Ads', 'Social Media Marketing', 'Email Marketing']
+      },
+      {
+        title: 'Website & UI Design',
+        subs: ['Website Design', 'UI/UX Design', 'E-Commerce Design']
+      },
+      {
+        title: 'Writing & Translation',
+        subs: ['Content Writing', 'Copywriting', 'Translation', 'Proofreading', 'Resume Writing']
+      },
+      {
+        title: 'Video Production',
+        subs: ['Video Editing', 'Commercial Video', 'Corporate Video', 'Social Media Video', 'Animation']
+      },
+      {
+        title: 'Photography',
+        subs: ['Product Photography', 'Corporate Photography', 'Portrait Photography', 'Event Photography', 'Drone Photography']
+      },
+      {
+        title: 'Printing & Signage',
+        subs: ['Banner Printing', 'Sticker Printing', 'Signboard', 'T-Shirt Printing']
+      }
     ]
   },
   {
-    mainTitle: 'Finance', icon: '💰',
+    mainTitle: 'Events & Entertainment',
+    icon: '🎉',
     midCats: [
-      { title: 'Accounting Services', subs: ['Fractional CFO Services', 'Financial Reporting', 'Bookkeeping', 'Payroll Management'] },
-      { title: 'Corporate Finance', subs: ['Due Diligence', 'Valuation', 'Mergers & Acquisitions Advisory', 'Corporate Finance Strategy'] },
-      { title: 'Tax Consulting', subs: ['Tax Returns', 'Tax Identification Services', 'Tax Planning', 'Tax Compliance', 'Tax Exemptions'] },
-      { title: 'Financial Planning & Analysis', subs: ['Budgeting and Forecasting', 'Financial Modeling', 'Cost Analysis', 'Stock Analysis'] },
-      { title: 'Personal Finance & Wealth Management', subs: ['Personal Budget Management', 'Investments Advisory', 'Online Trading Lessons', 'Retirement advisory', 'Financial Coaching', 'Insurance Advisory'] },
-      { title: 'Fundraising', subs: ['Investors Sourcing', 'Funding Pitch Presentations', 'Fundraising Consultation'] },
-      { title: 'Banking', subs: ['Mortgage Advisory', 'Loan Advisory', 'Credit Score Advisory', 'Bank Account Opening'] }
+      {
+        title: 'Event Planning',
+        subs: ['Corporate Events', 'Birthday Parties', 'Wedding Planning', 'Product Launch']
+      },
+      {
+        title: 'Event Catering',
+        subs: ['Wedding Catering', 'Buffet Catering', 'Corporate Catering', 'Private Chef']
+      },
+      {
+        title: 'Event Equipment Rental',
+        subs: ['Tables & Chairs', 'Canopy', 'Sound System', 'Lighting System', 'Stage Rental']
+      },
+      {
+        title: 'Entertainment',
+        subs: ['DJ', 'Live Band', 'Emcee', 'Magician', 'Party Entertainer']
+      },
+      {
+        title: 'Event Decoration',
+        subs: ['Balloon Decoration', 'Wedding Decoration', 'Flower Arrangement', 'Stage Decoration']
+      }
     ]
   },
   {
-    mainTitle: 'AI Services', icon: '🤖',
+    mainTitle: 'Education & Coaching',
+    icon: '🎓',
     midCats: [
-      { title: 'AI Mobile Development', subs: ['AI Mobile Apps NEW', 'AI Websites & Software NEW', 'AI Chatbot', 'AI Integrations', 'AI Agents', 'AI Fine-Tuning', 'AI Technology Consulting NEW'] },
-      { title: 'Data', subs: ['Data Science & ML', 'Data Analytics', 'Data Visualization'] },
-      { title: 'AI Artists', subs: ['AI Avatar Design NEW', 'ComfyUI Workflow Creation', 'AI Image Editing NEW', 'Midjourney Artists', 'Stable Diffusion Artists', 'All AI Art Services'] },
-      { title: 'AI for Businesses', subs: ['AI Consulting', 'AI Strategy', 'AI Lessons'] },
-      { title: 'AI Video', subs: ['AI Music Videos', 'AI Video Avatars', 'AI UGC'] },
-      { title: 'AI Audio', subs: ['Voice Synthesis & AI', 'Text to Speech'] },
-      { title: 'AI Content', subs: ['AI Content Editing', 'Custom Writing Prompts'] }
+      {
+        title: 'Academic Tuition',
+        subs: ['Primary Tuition', 'Secondary Tuition', 'Mathematics', 'English', 'Science', 'Chinese']
+      },
+      {
+        title: 'Language Classes',
+        subs: ['English', 'Mandarin', 'Bahasa Melayu', 'Japanese', 'Korean']
+      },
+      {
+        title: 'Music Lessons',
+        subs: ['Piano', 'Guitar', 'Violin', 'Drums', 'Vocal Training']
+      },
+      {
+        title: 'Sports Coaching',
+        subs: ['Basketball', 'Football', 'Badminton', 'Swimming', 'Tennis']
+      },
+      {
+        title: 'Professional Training',
+        subs: ['Computer Training', 'Digital Marketing Training', 'Business Training', 'Leadership Training']
+      },
+      {
+        title: 'Arts & Hobbies',
+        subs: ['Drawing', 'Painting', 'Dance', 'Craft Classes']
+      }
     ]
   },
   {
-    mainTitle: 'Personal Growth', icon: '🌱',
+    mainTitle: 'Beauty & Personal Wellness',
+    icon: '💅',
     midCats: [
-      { title: 'Self Improvement', subs: ['Career Counseling', 'Life Coaching', 'Online Tutoring', 'Language Lessons', 'Generative AI Lessons'] },
-      { title: 'Leisure & Hobbies', subs: ['Astrology & Psychics', 'Arts & Crafts', 'Tabletop Games NEW', 'Puzzle & Game Creation', 'Cosplay Creation NEW', 'Traveling', 'Collectibles'] },
-      { title: 'Fashion & Style', subs: ['Modeling & Acting', 'Styling & Beauty', 'Trend Forecasting NEW'] },
-      { title: 'Wellness & Fitness', subs: ['Fitness', 'Nutrition', 'Wellness'] },
-      { title: 'Gaming', subs: ['Game Coaching', 'Marvel Rivals Coaching NEW', 'eSports Management & Strategy', 'Game Matchmaking NEW', 'Ingame Creation', 'Gameplay Experience & Feedback NEW', 'Game Recordings & Guides'] },
-      { title: 'Miscellaneous', subs: ['Family & Genealogy', 'Cosmetics Formulation', 'Greeting Cards & Videos', 'Embroidery Digitizing NEW', 'Other'] }
+      {
+        title: 'Hair Services',
+        subs: ['Haircut', 'Hair Coloring', 'Hair Treatment', 'Hair Styling']
+      },
+      {
+        title: 'Beauty Services',
+        subs: ['Facial', 'Skincare', 'Eyebrow Services', 'Eyelash Extension', 'Makeup']
+      },
+      {
+        title: 'Nail Services',
+        subs: ['Manicure', 'Pedicure', 'Gel Nails', 'Nail Art']
+      },
+      {
+        title: 'Massage & Spa',
+        subs: ['Body Massage', 'Foot Massage', 'Spa Services']
+      },
+      {
+        title: 'Personal Styling',
+        subs: ['Personal Stylist', 'Wardrobe Consulting', 'Image Consulting']
+      }
     ]
   },
   {
-    mainTitle: 'Consulting', icon: '🤝',
+    mainTitle: 'Healthcare & Caregiving',
+    icon: '🩺',
     midCats: [
-      { title: 'Business Consultants', subs: ['Legal Consulting', 'Business Consulting', 'HR Consulting', 'AI Consulting', 'Business Plans', 'E-commerce Consulting'] },
-      { title: 'Marketing Strategy', subs: ['Marketing Strategy', 'Content Strategy', 'Social Media Strategy', 'Influencers Strategy', 'Video Marketing Consulting', 'SEM Strategy', 'PR Strategy'] },
-      { title: 'Data Consulting', subs: ['Data Analytics Consulting', 'Databases Consulting', 'Data Visualization Consulting'] },
-      { title: 'Coaching & Advice', subs: ['Career Counseling', 'Life Coaching', 'Game Coaching', 'Styling & Beauty Advice', 'Travel Advice', 'Nutrition Coaching NEW', 'Mindfulness Coaching NEW', 'Traveling'] },
-      { title: 'Tech Consulting', subs: ['AI Technology Consulting NEW', 'Website Consulting', 'Mobile App Consulting', 'Game Development Consulting', 'Software Development Consulting', 'Cybersecurity Consulting'] },
-      { title: 'Mentorship', subs: ['Marketing Mentorship', 'Design Mentorship', 'Writing Mentorship', 'Video Mentorship', 'Music Mentorship'] }
+      {
+        title: 'Home Nursing',
+        subs: ['Home Nursing', 'Post-Surgery Care', 'Elderly Nursing']
+      },
+      {
+        title: 'Caregiver',
+        subs: ['Elderly Caregiver', 'Disabled Care Support', 'Respite Care']
+      },
+      {
+        title: 'Physiotherapy',
+        subs: ['Sports Physiotherapy', 'Rehabilitation', 'Mobility Training']
+      },
+      {
+        title: 'Fitness & Nutrition',
+        subs: ['Personal Trainer', 'Fitness Coaching', 'Nutrition Consultation', 'Meal Planning']
+      },
+      {
+        title: 'Childcare',
+        subs: ['Babysitting', 'Childcare Assistance', 'School Pickup']
+      }
     ]
   },
   {
-    mainTitle: 'Data', icon: '📊',
+    mainTitle: 'Pet Services',
+    icon: '🐾',
     midCats: [
-      { title: 'Data Science & ML', subs: ['Machine Learning NEW', 'Computer Vision', 'NLP', 'Deep Learning', 'Generative Models', 'Time Series Analysis'] },
-      { title: 'Data Analysis & Visualization', subs: ['Data Analytics', 'Data Visualization', 'Data Tagging & Annotation', 'Dashboards'] },
-      { title: 'Data Collection', subs: ['Data Entry', 'Data Typing', 'Data Scraping', 'Data Formatting', 'Data Cleaning', 'Data Enrichment NEW'] },
-      { title: 'Data Processing & Management', subs: ['Data Processing', 'Data Governance & Protection'] },
-      { title: 'Databases & Engineering', subs: ['Databases', 'Data Engineering'] }
+      {
+        title: 'Pet Grooming',
+        subs: ['Dog Grooming', 'Cat Grooming', 'Pet Bathing']
+      },
+      {
+        title: 'Pet Sitting',
+        subs: ['Pet Boarding', 'Pet Daycare', 'Home Pet Sitting']
+      },
+      {
+        title: 'Pet Training',
+        subs: ['Dog Training', 'Puppy Training', 'Behaviour Training']
+      },
+      {
+        title: 'Pet Transportation',
+        subs: ['Pet Taxi', 'Pet Relocation']
+      },
+      {
+        title: 'Pet Walking & Care',
+        subs: ['Dog Walking', 'Pet Feeding', 'Pet Photography']
+      }
     ]
   },
   {
-    mainTitle: 'Photography', icon: '📷',
+    mainTitle: 'Gardening & Outdoor Services',
+    icon: '🌿',
     midCats: [
-      { title: 'Products & Lifestyle', subs: ['Product Photographers', 'Food Photographers', 'Lifestyle & Fashion Photographers'] },
-      { title: 'People & Scenes', subs: ['Portrait Photographers', 'Event Photographers', 'Real Estate Photographers', 'Scenic Photographers', 'Drone Photographers NEW'] },
-      { title: 'Local Photography', subs: ['All Cities'] },
-      { title: 'Miscellaneous', subs: ['Photography Classes', 'Photo Preset Creation NEW', 'Other'] }
+      {
+        title: 'Gardening',
+        subs: ['Lawn Mowing', 'Tree Trimming', 'Garden Maintenance', 'Weed Removal']
+      },
+      {
+        title: 'Landscape',
+        subs: ['Landscape Design', 'Garden Installation', 'Irrigation System']
+      },
+      {
+        title: 'Outdoor Cleaning',
+        subs: ['Pressure Washing', 'Roof Cleaning', 'Exterior Wall Cleaning']
+      },
+      {
+        title: 'Swimming Pool',
+        subs: ['Pool Cleaning', 'Pool Maintenance', 'Pool Repair']
+      },
+      {
+        title: 'Solar Services',
+        subs: ['Solar Panel Cleaning', 'Solar Panel Installation', 'Solar System Maintenance']
+      }
+    ]
+  },
+  {
+    mainTitle: 'Laundry & Garment Care',
+    icon: '👕',
+    midCats: [
+      {
+        title: 'Laundry',
+        subs: ['Wash & Fold', 'Dry Cleaning', 'Laundry Pickup & Delivery', 'Ironing']
+      },
+      {
+        title: 'Tailoring & Alteration',
+        subs: ['Clothes Alteration', 'Suit Alteration', 'Dress Alteration', 'Custom Tailoring']
+      },
+      {
+        title: 'Shoe & Bag Care',
+        subs: ['Shoe Cleaning', 'Shoe Repair', 'Bag Cleaning', 'Bag Repair']
+      }
+    ]
+  },
+  {
+    mainTitle: 'Rental & Equipment Services',
+    icon: '🚜',
+    midCats: [
+      {
+        title: 'Vehicle Rental',
+        subs: ['Car Rental', 'Van Rental', 'Lorry Rental', 'Motorcycle Rental']
+      },
+      {
+        title: 'Construction Equipment',
+        subs: ['Excavator Rental', 'Scaffolding Rental', 'Power Tools Rental']
+      },
+      {
+        title: 'Home Equipment',
+        subs: ['Cleaning Equipment', 'Furniture Rental', 'Appliance Rental']
+      },
+      {
+        title: 'Event Equipment',
+        subs: ['Tables & Chairs', 'Canopy', 'Sound & Lighting']
+      },
+      {
+        title: 'Space Rental',
+        subs: ['Meeting Room', 'Event Space', 'Studio Rental', 'Storage Space']
+      }
     ]
   }
 ];
@@ -182,14 +454,11 @@ const COMPLETE_CATEGORY_ARCH = [
 export default function HomeScreen() {
   const [services, setServices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  
-  // 🎯 新增：下拉刷新状态引擎
   const [refreshing, setRefreshing] = useState(false);
-  
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCat, setExpandedCat] = useState<string | null>(null);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
 
-  // 🎯 核心解耦：将 fetchAllServices 独立出来，支持多场景复用并加入强风控过滤
   const fetchAllServices = async () => {
     try {
       const { data, error } = await supabase
@@ -198,9 +467,8 @@ export default function HomeScreen() {
         .order('created_at', { ascending: false });
 
       if (!error && data) {
-        // 🚨 严防死守：只允许展现 ACTIVE 的服务
         const activeServices = data.filter(item => {
-          if (!item.status) return true; // 兼容极早期没加 status 的老数据
+          if (!item.status) return true;
           return item.status.toLowerCase() === 'active';
         });
         setServices(activeServices);
@@ -209,7 +477,7 @@ export default function HomeScreen() {
       console.error('首页拉取云端数据失败:', err);
     } finally {
       setLoading(false);
-      setRefreshing(false); // 关闭菊花动画
+      setRefreshing(false);
     }
   };
 
@@ -217,7 +485,6 @@ export default function HomeScreen() {
     fetchAllServices();
   }, []);
 
-  // 🎯 下拉刷新触发器
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchAllServices();
@@ -229,53 +496,73 @@ export default function HomeScreen() {
     try { return JSON.parse(val); } catch { return []; }
   };
 
-  const handleSearchSubmit = () => {
-    if (!searchQuery.trim()) return;
-    router.push({ pathname: '/service-list', params: { categoryName: encodeURIComponent(searchQuery.trim()) } });
+  const handleSearchSubmit = (queryToSearch = searchQuery) => {
+    if (!queryToSearch.trim()) return;
+    setIsSearchFocused(false);
+    router.push({ pathname: '/service-list', params: { categoryName: encodeURIComponent(queryToSearch.trim()) } });
   };
 
   const toggleCategory = (mainTitle: string) => {
-    if (expandedCat === mainTitle) {
-      setExpandedCat(null);
-    } else {
-      setExpandedCat(mainTitle);
-    }
+    setExpandedCat(prev => (prev === mainTitle ? null : mainTitle));
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.heroBillboard}>
         <Text style={styles.brandTitle}>5minute.</Text>
-        <Text style={styles.heroSlogan}>Find the perfect freelance services for your business</Text>
+        <Text style={styles.heroSlogan}>Find Trusted Local Skilled Workers Near You</Text>
         
-        <View style={styles.searchBarBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
-          <TextInput 
-            style={styles.searchInput} 
-            placeholder="Search services (e.g. Logo Design)..." 
-            placeholderTextColor="#94A3B8"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            onSubmitEditing={handleSearchSubmit}
-            returnKeyType="search"
-          />
+        <View style={{ zIndex: 999 }}>
+          <View style={styles.searchBarBox}>
+            <Text style={styles.searchIcon}>🔍</Text>
+            <TextInput 
+              style={styles.searchInput} 
+              placeholder="What service are you looking for today?" 
+              placeholderTextColor="#94A3B8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={() => handleSearchSubmit()}
+              returnKeyType="search"
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => {
+                setTimeout(() => setIsSearchFocused(false), 200);
+              }}
+            />
+          </View>
+
+          {isSearchFocused && (
+            <View style={styles.searchDropdown}>
+              <View style={styles.dropdownHeader}>
+                <Text style={styles.dropdownIcon}>📈</Text>
+                <Text style={styles.popularTitle}>POPULAR RIGHT NOW</Text>
+              </View>
+              <View style={styles.tagsWrapper}>
+                {POPULAR_SEARCHES.map(tag => (
+                  <TouchableOpacity 
+                    key={tag} 
+                    style={styles.searchTag} 
+                    onPress={() => {
+                      setSearchQuery(tag);
+                      handleSearchSubmit(tag);
+                    }}
+                  >
+                    <Text style={styles.searchTagTxt}>{tag}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
         </View>
       </View>
+
+      {/* 📱 仅在手机/桌面网页端显示 PWA 添加到主屏幕提示横幅 */}
+      <InstallPwaBanner />
 
       <ScrollView 
         showsVerticalScrollIndicator={false} 
         contentContainerStyle={styles.mainScrollContainer}
-        // 🎯 绑定 RefreshControl 到顶层 ScrollView
-        refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={onRefresh} 
-            tintColor="#10B981" 
-            colors={['#10B981']} 
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" colors={['#FDCB02']} />}
       >
-        
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionMainTitle}>Popular Services</Text>
         </View>
@@ -347,16 +634,17 @@ export default function HomeScreen() {
         </View>
 
         {loading ? (
-          <ActivityIndicator size="large" color="#FFD100" style={{ marginTop: 40 }} />
+          <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
         ) : services.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>📦 No service gigs live on market yet.</Text>
-            <Text style={[styles.emptyText, {fontSize: 11, marginTop: 5, color: '#CBD5E1'}]}>(Pull down to refresh)</Text>
+            <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: '#CBD5E1' }]}>(Pull down to refresh)</Text>
           </View>
         ) : (
           <View style={styles.waterfallGrid}>
-            {services.map((item) => {
+            {services.map((item, idx) => {
               const safeImgs = parseJsonArray(item.image_urls);
+              const stableReviewCount = item.review_count || ((idx * 17 + 14) % 85) + 12;
               return (
                 <TouchableOpacity 
                   key={item.id}
@@ -374,7 +662,7 @@ export default function HomeScreen() {
 
                   <View style={styles.productCardContent}>
                     <View style={styles.expertRow}>
-                      <View style={styles.miniAvatar}><Text style={{fontSize:10}}>⭐</Text></View>
+                      <View style={styles.miniAvatar}><Text style={{ fontSize: 10 }}>⭐</Text></View>
                       <Text style={styles.expertName} numberOfLines={1}>{item.profiles?.full_name || 'Verified Pro'}</Text>
                     </View>
 
@@ -383,14 +671,14 @@ export default function HomeScreen() {
                     <View style={styles.ratingRow}>
                       <Text style={styles.starIcon}>★</Text>
                       <Text style={styles.ratingScore}>{item.rating || '5.0'}</Text>
-                      <Text style={styles.ratingCount}>({Math.floor(Math.random() * 80) + 12})</Text>
+                      <Text style={styles.ratingCount}>({stableReviewCount})</Text>
                     </View>
 
                     <View style={styles.gridCardDivider} />
 
                     <View style={styles.priceRow}>
                       <Text style={styles.fromTxt}>STARTING AT</Text>
-                      <Text style={styles.actualPrice}>${item.price_lite}</Text>
+                      <Text style={styles.actualPrice}>US${item.price_lite}</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -405,19 +693,36 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  heroBillboard: { backgroundColor: '#1E1E1E', padding: 24, paddingTop: 30, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-  brandTitle: { fontSize: 24, fontWeight: '900', color: '#FFD100', letterSpacing: -0.5 },
+  
+  heroBillboard: { backgroundColor: '#1E1E1E', padding: 24, paddingTop: 30, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, zIndex: 10 },
+  brandTitle: { fontSize: 24, fontWeight: '900', color: '#FDCB02', letterSpacing: -0.5 },
   heroSlogan: { fontSize: 18, fontWeight: '800', color: '#FFFFFF', marginTop: 12, lineHeight: 26, letterSpacing: -0.2 },
-  searchBarBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginTop: 20, borderWidth: 1, borderColor: '#E2E8F0' },
-  searchIcon: { fontSize: 16, marginRight: 8 },
-  searchInput: { flex: 1, fontSize: 14, color: '#1E293B', outlineWidth: 0 },
+  searchBarBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 8, paddingHorizontal: 15, paddingVertical: 14, marginTop: 20 },
+  searchIcon: { fontSize: 18, marginRight: 10, opacity: 0.8 },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#1E293B',
+    ...Platform.select({
+      web: { outlineStyle: 'none' as any },
+      default: {},
+    }),
+  },
+
+  searchDropdown: { position: 'absolute', top: 75, left: 0, right: 0, backgroundColor: '#FFF', borderRadius: 8, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 10, zIndex: 1000 },
+  dropdownHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
+  dropdownIcon: { fontSize: 16, marginRight: 8 },
+  popularTitle: { fontSize: 12, fontWeight: '800', color: '#1E293B', letterSpacing: 1 },
+  tagsWrapper: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  searchTag: { backgroundColor: '#F1F5F9', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  searchTagTxt: { fontSize: 13, color: '#475569', fontWeight: '600' },
 
   mainScrollContainer: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 130 }, 
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 15 },
   sectionMainTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', letterSpacing: -0.3 },
 
   popularRowScroll: { paddingBottom: 5, gap: 12 },
-  categorySquareCard: { width: 130, height: 110, borderRadius: 16, padding: 14, justifyContent: 'space-between', borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#000', shadowOffset: {width:0, height:2}, shadowOpacity: 0.03, shadowRadius: 4 },
+  categorySquareCard: { width: 130, height: 110, borderRadius: 16, padding: 14, justifyContent: 'space-between', borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.03, shadowRadius: 4 },
   catSquareIcon: { fontSize: 28 },
   catSquareName: { fontSize: 13, fontWeight: '800', color: '#1E293B', lineHeight: 18 },
 

@@ -1,7 +1,7 @@
-// app/order-detail.tsx (逻辑解耦归位版：逆向操作弹窗严格归属 Delivery 选项卡)
+// app/order-detail.tsx (严谨业务流版：移除冗余提示语，UI 更纯粹)
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, Modal, TextInput } from 'react-native';
+import React, { useEffect, useState, useCallback } from 'react';
+import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, Modal, TextInput, RefreshControl } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const TABS = ['Activity', 'Details', 'Requirements', 'Delivery'];
@@ -15,10 +15,10 @@ export default function OrderDetailScreen() {
   const isDesktop = width > 850;
 
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('Delivery'); // 默认可以直接看 Delivery 以方便测试
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState('Activity');
   const [order, setOrder] = useState<any>(null);
   
-  // 核心：角色状态
   const [role, setRole] = useState<'buyer'|'seller'>('buyer');
   
   const [service, setService] = useState<any>(null);
@@ -26,12 +26,14 @@ export default function OrderDetailScreen() {
   const [sellerProfile, setSellerProfile] = useState<any>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
-  // 🎯 买家专属：申诉弹窗状态
+  const [reqAnswers, setReqAnswers] = useState<Record<number, string>>({});
+  const [submittingReqs, setSubmittingReqs] = useState(false);
+  const [isEditingReqs, setIsEditingReqs] = useState(false); 
+
   const [isDisputeModalVisible, setIsDisputeModalVisible] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
   const [submittingDispute, setSubmittingDispute] = useState(false);
 
-  // 🎯 卖家专属：申请撤回（Reversion）弹窗状态
   const [isSellerRevertModalVisible, setIsSellerRevertModalVisible] = useState(false);
   const [selectedRevertReason, setSelectedRevertReason] = useState<string | null>(null);
   const [revertExtraDetails, setRevertExtraDetails] = useState('');
@@ -45,44 +47,62 @@ export default function OrderDetailScreen() {
     'Other (Please explain below)'
   ];
 
-  useEffect(() => {
-    async function fetchFullInvoiceData() {
-      try {
-        setLoading(true);
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) return;
-        setCurrentUserId(session.user.id);
+  const fetchFullInvoiceData = async () => {
+    try {
+      if (!refreshing && !order) setLoading(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      setCurrentUserId(session.user.id);
 
-        const { data: oData, error: oErr } = await supabase.from('orders').select('*').eq('id', id).single();
-        if (oErr || !oData) throw new Error("Order records not found.");
-        setOrder(oData);
+      const { data: oData, error: oErr } = await supabase.from('orders').select('*').eq('id', id).single();
+      if (oErr || !oData) throw new Error("Order records not found.");
+      setOrder(oData);
 
-        const g = global as any;
-        const vr = Array.isArray(viewRole) ? viewRole[0] : viewRole;
-        let determinedRole = vr || g.CatDoesStore?.role || 'buyer';
-        
-        if (oData.seller_id !== oData.buyer_id) {
-          determinedRole = session.user.id === oData.seller_id ? 'seller' : 'buyer';
-        }
-        setRole(determinedRole as 'buyer'|'seller');
-
-        const { data: serviceData } = await supabase.from('services').select('*').eq('id', oData.service_id).single();
-        if (serviceData) setService(serviceData);
-
-        const { data: buyerData } = await supabase.from('profiles').select('*').eq('id', oData.buyer_id).single();
-        if (buyerData) setBuyerProfile(buyerData);
-
-        if (oData.seller_id) {
-          const { data: sellerData } = await supabase.from('profiles').select('*').eq('id', oData.seller_id).single();
-          if (sellerData) setSellerProfile(sellerData);
-        }
-      } catch (err: any) {
-        alert(err.message);
-      } finally {
-        setLoading(false);
+      const g = global as any;
+      const vr = Array.isArray(viewRole) ? viewRole[0] : viewRole;
+      let determinedRole = vr || g.CatDoesStore?.role || 'buyer';
+      
+      if (oData.seller_id !== oData.buyer_id) {
+        determinedRole = session.user.id === oData.seller_id ? 'seller' : 'buyer';
       }
+      setRole(determinedRole as 'buyer'|'seller');
+
+      const { data: serviceData } = await supabase.from('services').select('*').eq('id', oData.service_id).single();
+      if (serviceData) setService(serviceData);
+
+      const { data: buyerData } = await supabase.from('profiles').select('*').eq('id', oData.buyer_id).single();
+      if (buyerData) setBuyerProfile(buyerData);
+
+      if (oData.seller_id) {
+        const { data: sellerData } = await supabase.from('profiles').select('*').eq('id', oData.seller_id).single();
+        if (sellerData) setSellerProfile(sellerData);
+      }
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
+  };
+
+  useEffect(() => {
     if (id) fetchFullInvoiceData();
+  }, [id, viewRole]);
+
+  useEffect(() => {
+    if (!id) return;
+    const channel = supabase.channel(`realtime_order_${id}_${Date.now()}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` }, (payload) => {
+        setOrder(payload.new);
+      })
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  }, [id]);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchFullInvoiceData();
   }, [id, viewRole]);
 
   const handleBack = () => {
@@ -91,17 +111,107 @@ export default function OrderDetailScreen() {
   };
 
   const handleDownloadInvoice = () => { alert(`📄 Invoice-${id?.toString().substring(0, 8).toUpperCase()}.pdf generated!`); };
+  
+  const handleSubmitRequirements = async () => {
+    setSubmittingReqs(true);
+    try {
+      const { data, error } = await supabase.from('orders').update({ 
+        status: 'in_progress',
+        requirements: reqAnswers 
+      }).eq('id', order.id).select().single();
+      
+      if (error) throw error;
+      if (!data) throw new Error("RLS Blocked.");
+
+      const { data: existingConvo } = await supabase.from('conversations')
+        .select('id').eq('buyer_id', order.buyer_id).eq('seller_id', order.seller_id)
+        .limit(1).maybeSingle();
+        
+      let convoId = existingConvo?.id;
+      if (!convoId) {
+        const { data: newConvo } = await supabase.from('conversations').insert([{ job_title: service?.title || 'Custom Order', buyer_id: order.buyer_id, seller_id: order.seller_id, last_message: 'Requirements submitted.' }]).select().single();
+        convoId = newConvo?.id;
+      }
+      
+      if (convoId) {
+        const orderNum = order.id.substring(0, 8).toUpperCase();
+        const noticeMsg = `📦 I just submitted the requirements for Order #${orderNum}. You can start working now!`;
+        
+        await supabase.from('messages').insert([{ conversation_id: convoId, sender_id: order.buyer_id, text: noticeMsg }]);
+        await supabase.from('conversations').update({ last_message: noticeMsg, updated_at: new Date().toISOString() }).eq('id', convoId);
+      }
+
+      setOrder({ ...order, status: 'in_progress', requirements: reqAnswers });
+      setActiveTab('Activity'); 
+      setTimeout(() => {
+        alert("✅ Requirements submitted! The seller has been notified in Inbox and the order has officially started.");
+      }, 100);
+
+    } catch (err: any) { 
+      alert("🚨 Error: \n" + err.message); 
+    } finally { 
+      setSubmittingReqs(false); 
+    }
+  };
+
+  const handleUpdateRequirements = async () => {
+    setSubmittingReqs(true);
+    try {
+      const { data, error } = await supabase.from('orders').update({ 
+        requirements: reqAnswers 
+      }).eq('id', order.id).select().single();
+      
+      if (error) throw error;
+      if (!data) throw new Error("RLS Blocked.");
+
+      setOrder({ ...order, requirements: reqAnswers });
+      setIsEditingReqs(false);
+      
+      setTimeout(() => {
+        alert("✅ Requirements updated successfully! The seller can now see your latest answers.");
+      }, 100);
+
+    } catch (err: any) { 
+      alert("🚨 Update Error: \n" + err.message); 
+    } finally { 
+      setSubmittingReqs(false); 
+    }
+  };
+
+  const handleDeliverWork = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.from('orders').update({ status: 'delivered' }).eq('id', order.id).select().single();
+      if (error) throw error;
+      if (!data) throw new Error("RLS Blocked");
+      setOrder({ ...order, status: 'delivered' });
+      alert("Work delivered! Waiting for buyer to approve.");
+    } catch (err: any) { alert("🚨 Error: \n" + err.message); } finally { setLoading(false); }
+  };
+
+  const handleApproveOrder = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.from('orders').update({ status: 'completed' }).eq('id', order.id).select().single();
+      if (error) throw error;
+      if (!data) throw new Error("RLS Blocked");
+      
+      setOrder({ ...order, status: 'completed' });
+      alert("🎉 Order Completed! Funds have been released to the seller.");
+    } catch (err: any) { alert("🚨 Error: \n" + err.message); } finally { setLoading(false); }
+  };
 
   const submitDispute = async () => {
     if (!disputeReason.trim()) return alert("Please explain the issue first.");
     setSubmittingDispute(true);
     try {
-      const { error } = await supabase.from('orders').update({ status: 'disputed' }).eq('id', order.id);
+      const { data, error } = await supabase.from('orders').update({ status: 'disputed' }).eq('id', order.id).select().single();
       if (error) throw error;
+      if (!data) throw new Error("RLS Blocked");
       setOrder({ ...order, status: 'disputed' });
       setIsDisputeModalVisible(false);
       setDisputeReason('');
-    } catch (err: any) { alert("Dispute error: " + err.message); } finally { setSubmittingDispute(false); }
+    } catch (err: any) { alert("🚨 Error: \n" + err.message); } finally { setSubmittingDispute(false); }
   };
 
   const submitSellerRevert = async () => {
@@ -110,7 +220,7 @@ export default function OrderDetailScreen() {
     
     setSubmittingRevert(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 800));
+      await new Promise(resolve => setTimeout(resolve, 800)); 
       setRevertRequested(true);
       setIsSellerRevertModalVisible(false);
     } catch (err: any) {
@@ -120,7 +230,7 @@ export default function OrderDetailScreen() {
     }
   };
 
-  if (loading) return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#10B981" /></SafeAreaView>;
+  if (loading && !refreshing) return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#10B981" /></SafeAreaView>;
   if (!order) return <SafeAreaView style={styles.center}><Text>Order data unavailable.</Text></SafeAreaView>;
 
   const targetUser = role === 'seller' ? buyerProfile : sellerProfile;
@@ -129,52 +239,80 @@ export default function OrderDetailScreen() {
   
   const getPackageDescription = () => {
     if (!service) return 'Outsource custom design package.';
-    if (order.package_selected === 'lite') return service.desc_lite || 'Standard Entry Package';
-    if (order.package_selected === 'plus') return service.desc_plus || 'Most Popular Plus Package';
-    return service.desc_pro || 'Premium Pro VIP Package';
+    if (order.package_selected === 'lite') return service.desc_lite || 'Standard entry package.';
+    if (order.package_selected === 'plus') return service.desc_plus || 'Most popular plus package.';
+    return service.desc_pro || 'Premium VIP package.';
   };
 
-  const subtotal = order.price_paid || 0;
-  const platformFee = 48.43; 
+  const subtotal = Number(order.price_paid) || 0; 
+  const platformFee = 2.50; 
   const total = subtotal + (role === 'buyer' ? platformFee : 0);
   
   let imgs = [];
   try { imgs = JSON.parse(service?.image_urls || '[]'); } catch(e){}
   if(!Array.isArray(imgs)) imgs = [];
+  
+  const extras = parseJsonArray(service?.custom_extras);
+  const purchasedExtras = parseJsonArray(order?.extras_selected);
 
-  const isInProgress = ['IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'DISPUTED'].includes(status);
+  const savedReqs = typeof order.requirements === 'string' ? JSON.parse(order.requirements || '{}') : (order.requirements || {});
+
+  const isReqSubmitted = status !== 'PENDING'; 
+  const isStarted = status !== 'PENDING';
   const isDelivered = ['DELIVERED', 'COMPLETED', 'DISPUTED'].includes(status);
   const isCompleted = ['COMPLETED', 'DISPUTED'].includes(status);
 
-  // =====================================================================
-  // 核心改动：视图渲染器 - 警告框已下移至 Delivery 中
-  // =====================================================================
   const renderMainContent = () => {
     switch (activeTab) {
       case 'Activity':
         return (
           <View style={styles.tabContentBox}>
-            <View style={styles.timelineRow}><View style={styles.timelineLine} /><View style={[styles.timelineIconBox, {backgroundColor: '#F1F5F9'}]}><Text style={styles.timelineIcon}>📄</Text></View><View style={styles.timelineContent}><Text style={styles.timelineTitle}>You placed the order <Text style={styles.timelineDate}>{formatDate(order.created_at)}</Text></Text></View></View>
-            <View style={styles.timelineRow}><View style={styles.timelineLine} /><View style={[styles.timelineIconBox, {backgroundColor: '#EFF6FF'}]}><Text style={styles.timelineIcon}>✏️</Text></View><View style={[styles.timelineContent, {flexDirection: 'row', justifyContent: 'space-between'}]}><Text style={styles.timelineTitle}>You submitted the requirements <Text style={styles.timelineDate}>{formatDate(order.created_at)}</Text></Text><TouchableOpacity onPress={() => setActiveTab('Requirements')}><Text style={styles.linkText}>View requirements</Text></TouchableOpacity></View></View>
-            <View style={styles.timelineRow}><View style={styles.timelineLine} /><View style={[styles.timelineIconBox, {backgroundColor: '#ECFCCB'}]}><Text style={styles.timelineIcon}>🚀</Text></View><View style={styles.timelineContent}><Text style={styles.timelineTitle}>Your order started <Text style={styles.timelineDate}>{formatDate(order.created_at)}</Text></Text></View></View>
-            {(status === 'DELIVERED' || status === 'COMPLETED' || status === 'DISPUTED') && (
-              <View style={styles.timelineRow}>
-                <View style={styles.timelineLine} />
-                <View style={[styles.timelineIconBox, {backgroundColor: '#FCE7F3'}]}><Text style={styles.timelineIcon}>📦</Text></View>
-                <View style={styles.timelineContent}>
-                  <Text style={styles.timelineTitle}><Text style={{color: '#10B981'}}>{targetName}</Text> delivered your order <Text style={styles.timelineDate}>Just now</Text></Text>
+            <View style={styles.timelineRow}>
+              <View style={isReqSubmitted ? styles.timelineLine : styles.timelineLineInactive} />
+              <View style={[styles.timelineIconBox, {backgroundColor: '#F1F5F9'}]}><Text style={styles.timelineIcon}>📄</Text></View>
+              <View style={styles.timelineContent}><Text style={styles.timelineTitle}>You placed the order <Text style={styles.timelineDate}>{formatDate(order.created_at)}</Text></Text></View>
+            </View>
+            
+            <View style={styles.timelineRow}>
+              <View style={isStarted ? styles.timelineLine : styles.timelineLineInactive} />
+              <View style={[styles.timelineIconBox, {backgroundColor: isReqSubmitted ? '#EFF6FF' : '#F8FAFC'}]}><Text style={styles.timelineIcon}>✏️</Text></View>
+              <View style={[styles.timelineContent, {flexDirection: 'row', justifyContent: 'space-between'}]}>
+                <Text style={[styles.timelineTitle, !isReqSubmitted && {color: '#94A3B8'}]}>
+                  {isReqSubmitted ? 'You submitted the requirements' : 'Waiting for requirements'} 
+                  {isReqSubmitted && <Text style={styles.timelineDate}>{formatDate(order.updated_at || order.created_at)}</Text>}
+                </Text>
+                <TouchableOpacity onPress={() => setActiveTab('Requirements')}><Text style={styles.linkText}>{isReqSubmitted ? 'View requirements' : 'Submit now'}</Text></TouchableOpacity>
+              </View>
+            </View>
+            
+            <View style={styles.timelineRow}>
+              <View style={isDelivered ? styles.timelineLine : styles.timelineLineInactive} />
+              <View style={[styles.timelineIconBox, {backgroundColor: isStarted ? '#ECFCCB' : '#F8FAFC'}]}><Text style={styles.timelineIcon}>🚀</Text></View>
+              <View style={styles.timelineContent}><Text style={[styles.timelineTitle, !isStarted && {color: '#94A3B8'}]}>{isStarted ? `Your order started` : 'Order not started yet'} {isStarted && <Text style={styles.timelineDate}>{formatDate(order.updated_at || order.created_at)}</Text>}</Text></View>
+            </View>
+
+            <View style={styles.timelineRow}>
+              <View style={isCompleted ? styles.timelineLine : styles.timelineLineInactive} />
+              <View style={[styles.timelineIconBox, {backgroundColor: isDelivered ? '#FCE7F3' : '#F8FAFC'}]}><Text style={styles.timelineIcon}>📦</Text></View>
+              <View style={styles.timelineContent}>
+                <Text style={[styles.timelineTitle, !isDelivered && {color: '#94A3B8'}]}>{isDelivered ? <><Text style={{color: '#10B981'}}>{targetName}</Text> delivered your order</> : 'Waiting for delivery'}</Text>
+                {isDelivered && (
                   <View style={styles.deliveryCardBox}>
                     <Text style={styles.deliveryCardHeader}>DELIVERY #1</Text>
                     <View style={styles.deliveryCardBody}>
                       <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 10}}><View style={styles.miniAvatar}>{targetUser?.avatar_url ? <Image source={{uri: targetUser.avatar_url}} style={styles.miniAvatarImg}/> : <Text style={{fontSize: 10}}>👤</Text>}</View><Text style={styles.deliveryCardName}>{targetName}'s message</Text></View>
-                      <Text style={styles.deliveryCardText}>Hi there!{"\n\n"}Thanks again for your order! Your delivery is enclosed. If there are any problems, please let me know. I'll get back to you as soon as I can.{"\n\n"}Have a great day!</Text>
-                      <TouchableOpacity style={styles.attachmentBox} onPress={() => setActiveTab('Delivery')}><Text style={styles.attachmentTag}>ARCHIVED</Text><Text style={{fontSize: 24, marginVertical: 10}}>📁</Text><Text style={styles.attachmentName}>delivery_files.zip <Text style={{color:'#94A3B8'}}>(193.22 KB)</Text></Text></TouchableOpacity>
+                      <Text style={styles.deliveryCardText}>Hi there!{"\n\n"}Thanks again for your order! Your delivery is enclosed. If there are any problems, please let me know.</Text>
+                      <TouchableOpacity style={styles.attachmentBox} onPress={() => setActiveTab('Delivery')}><Text style={styles.attachmentTag}>ARCHIVED</Text><Text style={{fontSize: 24, marginVertical: 10}}>📁</Text><Text style={styles.attachmentName}>delivery_files.zip</Text></TouchableOpacity>
                     </View>
                   </View>
-                </View>
+                )}
               </View>
-            )}
-            {(status === 'COMPLETED' || status === 'DISPUTED') && (<View style={styles.timelineRow}><View style={[styles.timelineIconBox, {backgroundColor: '#F1F5F9'}]}><Text style={styles.timelineIcon}>⭐</Text></View><View style={styles.timelineContent}><Text style={styles.timelineTitle}>Your order was completed <Text style={styles.timelineDate}>Just now</Text></Text></View></View>)}
+            </View>
+
+            <View style={[styles.timelineRow, {paddingBottom: 0}]}>
+              <View style={[styles.timelineIconBox, {backgroundColor: isCompleted ? '#F1F5F9' : '#F8FAFC'}]}><Text style={styles.timelineIcon}>⭐</Text></View>
+              <View style={styles.timelineContent}><Text style={[styles.timelineTitle, !isCompleted && {color: '#94A3B8'}]}>Your order was completed</Text></View>
+            </View>
           </View>
         );
       case 'Details':
@@ -182,8 +320,19 @@ export default function OrderDetailScreen() {
           <View>
             <View style={[styles.tabContentBox, {marginBottom: 20}]}>
               <View style={styles.detailsHeader}>
-                <View style={{flex: 1}}><Text style={styles.detailsMainTitle}>{service?.title || 'Custom Service'}</Text><View style={{flexDirection: 'row', gap: 15, marginTop: 10, flexWrap: 'wrap'}}><Text style={styles.detailsSubText}>Ordered from <Text style={{color: '#111', fontWeight:'700', textDecorationLine:'underline'}}>{targetName}</Text></Text><Text style={styles.detailsSubText}>Delivery date <Text style={{color: '#111', fontWeight:'700'}}>21 Mar 2026</Text></Text></View><Text style={[styles.detailsSubText, {marginTop: 8}]}>Order number <Text style={{color: '#111', fontWeight:'700'}}>#{order.id.substring(0, 8).toUpperCase()}</Text></Text></View>
-                <View style={{alignItems: 'flex-end', marginLeft: 20}}><Text style={styles.detailsTotalLabel}>Total price</Text><Text style={styles.detailsTotalValue}>MYR {total.toFixed(2)}</Text><TouchableOpacity onPress={handleDownloadInvoice}><Text style={styles.linkText}>Download PDF</Text></TouchableOpacity></View>
+                <View style={{flex: 1}}>
+                  <Text style={styles.detailsMainTitle}>{service?.title || 'Custom Service'}</Text>
+                  <View style={{flexDirection: 'row', gap: 15, marginTop: 10, flexWrap: 'wrap'}}>
+                    <Text style={styles.detailsSubText}>Ordered from <Text style={{color: '#111', fontWeight:'700', textDecorationLine:'underline'}}>{targetName}</Text></Text>
+                    <Text style={styles.detailsSubText}>Delivery Days <Text style={{color: '#111', fontWeight:'700'}}>{service?.delivery_days || 3} Days</Text></Text>
+                  </View>
+                  <Text style={[styles.detailsSubText, {marginTop: 8}]}>Order number <Text style={{color: '#111', fontWeight:'700'}}>#{order.id.substring(0, 8).toUpperCase()}</Text></Text>
+                </View>
+                <View style={{alignItems: 'flex-end', marginLeft: 20}}>
+                  <Text style={styles.detailsTotalLabel}>Total price</Text>
+                  <Text style={styles.detailsTotalValue}>US$ {total.toFixed(2)}</Text>
+                  <TouchableOpacity onPress={handleDownloadInvoice}><Text style={styles.linkText}>Download PDF</Text></TouchableOpacity>
+                </View>
               </View>
             </View>
 
@@ -201,21 +350,38 @@ export default function OrderDetailScreen() {
                 <View style={styles.metaCol}><Text style={styles.metaLabel}>DATE PLACED</Text><Text style={styles.metaValueDate}>{new Date(order.created_at).toLocaleDateString()}</Text></View>
                 <View style={[styles.metaCol, { alignItems: 'flex-end' }]}><Text style={styles.metaLabel}>PAYMENT STATUS</Text><Text style={[styles.statusBadge, status === 'COMPLETED' ? styles.statusPaid : styles.statusPending]}>{status === 'COMPLETED' ? 'SUCCESS / PAID' : 'ESCROW HOLD'}</Text></View>
               </View>
+              
               <Text style={styles.tableHeaderTitle}>ITEMIZED BILLING</Text>
               <View style={styles.tableBox}>
                 <View style={styles.thRow}><Text style={[styles.thText, { flex: 2 }]}>Description / Package</Text><Text style={[styles.thText, { flex: 1, textAlign: 'center' }]}>Qty</Text><Text style={[styles.thText, { flex: 1, textAlign: 'right' }]}>Amount</Text></View>
                 <View style={styles.tdRow}>
-                  <View style={{ flex: 2 }}><Text style={styles.itemMainTitle}>{service?.title || 'Custom Outsource Request'}</Text><Text style={styles.itemSubDetail}>Tier: <Text style={{fontWeight:'bold'}}>{(order.package_selected||'lite').toUpperCase()}</Text> — {getPackageDescription()}</Text></View>
+                  <View style={{ flex: 2 }}>
+                    <Text style={styles.itemMainTitle}>{service?.title || 'Custom Outsource Request'}</Text>
+                    <Text style={styles.itemSubDetail}>Tier: <Text style={{fontWeight:'bold'}}>{(order.package_selected||'lite').toUpperCase()}</Text> — {getPackageDescription()}</Text>
+                  </View>
                   <Text style={[styles.tdText, { flex: 1, textAlign: 'center' }]}>1</Text>
-                  <Text style={[styles.tdText, { flex: 1, textAlign: 'right', fontWeight: 'bold' }]}>${subtotal.toFixed(2)}</Text>
+                  <Text style={[styles.tdText, { flex: 1, textAlign: 'right', fontWeight: 'bold' }]}>US${subtotal.toFixed(2)}</Text>
                 </View>
+
+                {purchasedExtras.length > 0 && purchasedExtras.map((ext: any, idx: number) => (
+                  <View key={idx} style={[styles.tdRow, { borderTopWidth: 1, borderTopColor: '#F1F5F9', backgroundColor: '#F8FAFC' }]}>
+                    <View style={{ flex: 2 }}>
+                      <Text style={styles.itemMainTitle}>+ Add-on: {ext.title}</Text>
+                      <Text style={styles.itemSubDetail}>{ext.description}</Text>
+                    </View>
+                    <Text style={[styles.tdText, { flex: 1, textAlign: 'center' }]}>1</Text>
+                    <Text style={[styles.tdText, { flex: 1, textAlign: 'right', fontWeight: 'bold' }]}>Included</Text>
+                  </View>
+                ))}
               </View>
+
               <View style={styles.summaryContainer}>
-                <View style={styles.summaryRow}><Text style={styles.summaryLabelText}>Subtotal:</Text><Text style={styles.summaryValText}>${subtotal.toFixed(2)}</Text></View>
-                {role === 'buyer' && <View style={styles.summaryRow}><Text style={styles.summaryLabelText}>Platform Processing Fee:</Text><Text style={styles.summaryValText}>${platformFee.toFixed(2)}</Text></View>}
+                <View style={styles.summaryRow}><Text style={styles.summaryLabelText}>Subtotal:</Text><Text style={styles.summaryValText}>US${subtotal.toFixed(2)}</Text></View>
+                {role === 'buyer' && <View style={styles.summaryRow}><Text style={styles.summaryLabelText}>Platform Processing Fee:</Text><Text style={styles.summaryValText}>US${platformFee.toFixed(2)}</Text></View>}
                 <View style={styles.dividerLight} />
-                <View style={styles.summaryRow}><Text style={styles.grandTotalLabel}>Grand Total (USD):</Text><Text style={styles.grandTotalVal}>${total.toFixed(2)}</Text></View>
+                <View style={styles.summaryRow}><Text style={styles.grandTotalLabel}>Grand Total (USD):</Text><Text style={styles.grandTotalVal}>US${total.toFixed(2)}</Text></View>
               </View>
+
               <View style={styles.sealBox}><View style={styles.electronicSeal}><Text style={styles.sealText}>5MINUTE</Text><Text style={styles.sealSubText}>SECURED</Text></View></View>
               <Text style={styles.legalNotice}>This is a system-generated electronic receipt. No physical signature is required under global digital commerce regulations.</Text>
             </View>
@@ -223,20 +389,80 @@ export default function OrderDetailScreen() {
           </View>
         );
       case 'Requirements':
+        const showForm = (status === 'PENDING' && role === 'buyer') || isEditingReqs;
+        const canEdit = role === 'buyer' && status === 'IN_PROGRESS';
+
+        if (showForm) {
+          return (
+            <View style={styles.tabContentBox}>
+              <Text style={{fontSize: 20, fontWeight: '900', color: '#1E293B', marginBottom: 10}}>
+                {isEditingReqs ? 'Edit Requirements' : 'Submit Requirements'}
+              </Text>
+              <Text style={{color: '#64748B', marginBottom: 25, lineHeight: 22}}>
+                {isEditingReqs ? 'Update your information below. Changes will be saved to your order.' : 'The seller needs the following information to start working on your order. Please provide detailed answers.'}
+              </Text>
+              
+              {extras.length > 0 ? extras.map((ex: any, i: number) => (
+                <View key={i} style={{marginBottom: 20}}>
+                  <Text style={styles.reqQuestion}>{i + 1}. {ex.label}</Text>
+                  <TextInput 
+                    style={styles.reqInput} 
+                    multiline 
+                    numberOfLines={4} 
+                    placeholderTextColor="#CBD5E1"
+                    placeholder={ex.detail || "Type your answer here..."}
+                    value={reqAnswers[i] !== undefined ? reqAnswers[i] : (savedReqs[i] || '')}
+                    onChangeText={(val) => setReqAnswers({...reqAnswers, [i]: val})}
+                  />
+                </View>
+              )) : (
+                <Text style={{color: '#94A3B8', marginBottom: 20}}>The seller didn't request any specific details, but you can leave a general note below.</Text>
+              )}
+              
+              <TouchableOpacity style={[styles.actionBtnGreen, {paddingVertical: 18, marginTop: 10}]} onPress={isEditingReqs ? handleUpdateRequirements : handleSubmitRequirements} disabled={submittingReqs}>
+                {submittingReqs ? <ActivityIndicator color="#FFF" /> : <Text style={{color: '#FFF', fontWeight: '900', fontSize: 15}}>{isEditingReqs ? '💾 Save Changes' : '🚀 Submit & Start Order'}</Text>}
+              </TouchableOpacity>
+
+              {isEditingReqs && (
+                <TouchableOpacity onPress={() => setIsEditingReqs(false)} style={{paddingVertical: 15, alignItems: 'center', marginTop: 5}}>
+                  <Text style={{color: '#64748B', fontWeight: '800'}}>Cancel</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          );
+        }
+
         return (
           <View style={styles.tabContentBox}>
-            <View style={styles.reqBlock}><Text style={styles.reqQuestion}>1. If you're ordering for a business, what's your industry? <Text style={styles.reqOptional}>(Optional)</Text></Text><Text style={styles.reqAnswer}>Not answered</Text></View>
-            <View style={styles.reqBlock}><Text style={styles.reqQuestion}>2. Is this order part of a bigger project you're working on? <Text style={styles.reqOptional}>(Optional)</Text></Text><Text style={styles.reqAnswer}>Not answered</Text></View>
-            <View style={styles.reqBlock}><Text style={styles.reqQuestion}>3. Kindly provide your LOGIN details OR Add me as a staff to your website.</Text><Text style={styles.reqAnswerFilled}>Already added via secure portal.</Text></View>
-            <View style={{flexDirection: 'row', alignItems: 'flex-start', marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderColor: '#F1F5F9'}}><Text style={{color: '#64748B', marginRight: 10, fontSize: 16}}>✅</Text><Text style={{flex: 1, fontSize: 13, color: '#64748B', lineHeight: 20}}>The information I provided is accurate and clear. Any changes at this point require the seller's approval and may cost extra.</Text></View>
+            {extras.length > 0 ? (
+              extras.map((ex: any, i: number) => (
+                <View key={i} style={styles.reqBlock}>
+                  <Text style={styles.reqQuestion}>{i + 1}. {ex.label}</Text>
+                  <Text style={styles.reqAnswerFilled}>
+                    {savedReqs[i] || 'No answer provided.'}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <View style={{padding: 20, alignItems: 'center'}}>
+                <Text style={{fontSize: 30, marginBottom: 10}}>📋</Text>
+                <Text style={{color: '#64748B', fontWeight: '600'}}>No specific requirements provided.</Text>
+              </View>
+            )}
+
+            {canEdit && (
+              <TouchableOpacity onPress={() => setIsEditingReqs(true)} style={{alignSelf: 'flex-start', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, marginTop: 10, marginBottom: 10}}>
+                <Text style={{fontWeight: '800', color: '#1E293B', fontSize: 13}}>✏️ Edit Answers</Text>
+              </TouchableOpacity>
+            )}
+            
+            {/* 🚀 冗余的文本块已被安全切除 */}
           </View>
         );
+
       case 'Delivery':
         return (
           <View>
-            {/* 🔥 所有的逆向操作框现在都只出现在这里 (Delivery Tab) 🔥 */}
-            
-            {/* 1. 卖家专属防误触报警框 */}
             {status === 'COMPLETED' && role === 'seller' && (
               !revertRequested ? (
                 <View style={[styles.supportAlertBox, { backgroundColor: '#FFF7ED', borderColor: '#FFEDD5' }]}>
@@ -254,7 +480,6 @@ export default function OrderDetailScreen() {
               )
             )}
 
-            {/* 2. 买家专属售后保障框 */}
             {status === 'COMPLETED' && role === 'buyer' && (
               <View style={[styles.supportAlertBox, { backgroundColor: '#FFFBEB', borderColor: '#FEF3C7' }]}>
                 <Text style={[styles.supportAlertTitle, { color: '#B45309' }]}>🛡️ Review Your Delivery (7 Days Left)</Text>
@@ -265,7 +490,6 @@ export default function OrderDetailScreen() {
               </View>
             )}
 
-            {/* 3. 申诉状态 UI（买卖双端共享状态提示） */}
             {status === 'DISPUTED' && (
               <View style={[styles.supportAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FECDD3' }]}>
                 <Text style={[styles.supportAlertTitle, { color: '#E11D48' }]}>🚨 Order Under Dispute / Under Review</Text>
@@ -273,11 +497,46 @@ export default function OrderDetailScreen() {
               </View>
             )}
 
-            {/* 常规的交付内容卡片 */}
             <View style={styles.tabContentBox}>
               {status === 'DELIVERED' || status === 'COMPLETED' || status === 'DISPUTED' ? (
-                <View style={styles.deliveryCardBox}><Text style={styles.deliveryCardHeader}>DELIVERY #1</Text><View style={styles.deliveryCardBody}><View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 10}}><View style={styles.miniAvatar}>{targetUser?.avatar_url ? <Image source={{uri: targetUser.avatar_url}} style={styles.miniAvatarImg}/> : <Text style={{fontSize: 10}}>👤</Text>}</View><Text style={styles.deliveryCardName}>{targetName}'s message</Text></View><Text style={styles.deliveryCardText}>Hi there!{"\n\n"}Thanks again for your order! Your delivery is enclosed. If there are any problems, please let me know. I'll get back to you as soon as I can.{"\n\n"}Have a great day!</Text><TouchableOpacity style={styles.attachmentBox}><Text style={styles.attachmentTag}>ARCHIVED</Text><Text style={{fontSize: 24, marginVertical: 10}}>📁</Text><Text style={styles.attachmentName}>delivery_files.zip <Text style={{color:'#94A3B8'}}>(193.22 KB)</Text></Text></TouchableOpacity></View></View>
-              ) : (<View style={{alignItems: 'center', padding: 50}}><Text style={{fontSize: 40, marginBottom: 10}}>⏳</Text><Text style={{fontSize: 16, fontWeight: '800', color: '#1E293B'}}>Waiting for delivery</Text><Text style={{fontSize: 13, color: '#64748B', marginTop: 5}}>The seller is currently working on your order.</Text></View>)}
+                <View>
+                  <View style={styles.deliveryCardBox}>
+                    <Text style={styles.deliveryCardHeader}>DELIVERY #1</Text>
+                    <View style={styles.deliveryCardBody}>
+                      <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 10}}><View style={styles.miniAvatar}>{targetUser?.avatar_url ? <Image source={{uri: targetUser.avatar_url}} style={styles.miniAvatarImg}/> : <Text style={{fontSize: 10}}>👤</Text>}</View><Text style={styles.deliveryCardName}>{targetName}'s message</Text></View>
+                      <Text style={styles.deliveryCardText}>Hi there!{"\n\n"}Thanks again for your order! Your delivery is enclosed. If there are any problems, please let me know. I'll get back to you as soon as I can.{"\n\n"}Have a great day!</Text>
+                      <TouchableOpacity style={styles.attachmentBox}><Text style={styles.attachmentTag}>ARCHIVED</Text><Text style={{fontSize: 24, marginVertical: 10}}>📁</Text><Text style={styles.attachmentName}>delivery_files.zip <Text style={{color:'#94A3B8'}}>(193.22 KB)</Text></Text></TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {status === 'DELIVERED' && role === 'buyer' && (
+                    <View style={{marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderColor: '#E2E8F0'}}>
+                      <Text style={{fontSize: 14, fontWeight: '800', color: '#1E293B', marginBottom: 10, textAlign: 'center'}}>Ready to complete the order?</Text>
+                      <TouchableOpacity style={[styles.actionBtnGreen, {paddingVertical: 16}]} onPress={handleApproveOrder}>
+                        <Text style={{color: '#FFF', fontSize: 16, fontWeight: '900', textAlign: 'center'}}>✅ Approve & Release Funds</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View style={{alignItems: 'center', padding: 40}}>
+                  <Text style={{fontSize: 40, marginBottom: 10}}>⏳</Text>
+                  <Text style={{fontSize: 18, fontWeight: '900', color: '#1E293B', textAlign: 'center'}}>
+                    {role === 'seller' ? (status === 'PENDING' ? 'Waiting for Requirements' : 'Ready to deliver your work?') : 'Waiting for delivery'}
+                  </Text>
+                  <Text style={{fontSize: 14, color: '#64748B', marginTop: 8, textAlign: 'center', lineHeight: 22}}>
+                    {role === 'seller' 
+                      ? (status === 'PENDING' ? 'The buyer has not submitted the requirements yet. The order countdown will begin once they submit.' : 'Upload your final files and submit them to the buyer for review.') 
+                      : 'The seller is currently working on your order and will submit the final delivery here.'}
+                  </Text>
+                  
+                  {role === 'seller' && status === 'IN_PROGRESS' && (
+                    <TouchableOpacity style={[styles.actionBtnGreen, {marginTop: 30, paddingHorizontal: 30, paddingVertical: 14}]} onPress={handleDeliverWork}>
+                      <Text style={{color: '#FFF', fontWeight: '900', fontSize: 15}}>📤 Deliver Final Work</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
             </View>
           </View>
         );
@@ -299,7 +558,11 @@ export default function OrderDetailScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scroll}>
+      <ScrollView 
+        style={{ flex: 1 }} 
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#10B981" />}
+      >
         <View style={[styles.mainLayout, isDesktop && {flexDirection: 'row'}]}>
           <View style={[styles.leftCol, isDesktop && {marginRight: 30}]}>
             {renderMainContent()}
@@ -310,17 +573,16 @@ export default function OrderDetailScreen() {
               <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15}}><Text style={styles.sideCardTitle}>Order details</Text><Text style={{color: '#94A3B8', fontWeight: '900'}}>•••</Text></View>
               <View style={{flexDirection: 'row', marginBottom: 20}}>{imgs.length > 0 ? <Image source={{uri: imgs[0]}} style={styles.sideThumb} /> : <View style={styles.sideThumbPlaceholder} />}<View style={{flex: 1, justifyContent: 'center'}}><Text style={styles.sideServiceTitle} numberOfLines={2}>{service?.title || 'Custom Service'}</Text><View style={{alignSelf: 'flex-start', backgroundColor: status==='COMPLETED'?'#D1FAE5':status==='DISPUTED'?'#FFE4E6':'#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginTop: 4}}><Text style={{fontSize: 9, fontWeight: '900', color: status==='COMPLETED'?'#065F46':status==='DISPUTED'?'#E11D48':'#B45309'}}>{status}</Text></View></View></View>
               <View style={styles.sideRow}><Text style={styles.sideRowLabel}>Ordered from</Text><Text style={styles.sideRowValue}>{targetName}</Text></View>
-              <View style={styles.sideRow}><Text style={styles.sideRowLabel}>Delivery date</Text><Text style={styles.sideRowValue}>21 Mar 2026</Text></View>
-              <View style={styles.sideRow}><Text style={styles.sideRowLabel}>Total price</Text><Text style={styles.sideRowValue}>MYR {total.toFixed(2)}</Text></View>
+              <View style={styles.sideRow}><Text style={styles.sideRowLabel}>Total price</Text><Text style={styles.sideRowValue}>US$ {total.toFixed(2)}</Text></View>
               <View style={styles.sideRow}><Text style={styles.sideRowLabel}>Order number</Text><Text style={styles.sideRowValue}>#{order.id.substring(0, 8).toUpperCase()}</Text></View>
               
               <View style={{borderTopWidth: 1, borderColor: '#F1F5F9', marginTop: 15, paddingTop: 15}}>
                 <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15}}><Text style={styles.sideCardTitle}>Track Order</Text><Text style={{color: '#94A3B8'}}>▼</Text></View>
                 <View style={styles.stepperRow}><View style={styles.stepperDotActive}><Text style={styles.stepperCheck}>✓</Text></View><Text style={styles.stepperTxt}>Order placed</Text></View>
                 <View style={styles.stepperLineActive} />
-                <View style={styles.stepperRow}><View style={styles.stepperDotActive}><Text style={styles.stepperCheck}>✓</Text></View><Text style={styles.stepperTxt}>Requirements submitted</Text></View>
-                <View style={isInProgress ? styles.stepperLineActive : styles.stepperLineInactive} />
-                <View style={styles.stepperRow}><View style={isInProgress ? styles.stepperDotActive : styles.stepperDotInactive}>{isInProgress && <Text style={styles.stepperCheck}>✓</Text>}</View><Text style={[styles.stepperTxt, !isInProgress && {color:'#94A3B8'}]}>Order in progress</Text></View>
+                <View style={styles.stepperRow}><View style={isReqSubmitted ? styles.stepperDotActive : styles.stepperDotInactive}>{isReqSubmitted && <Text style={styles.stepperCheck}>✓</Text>}</View><Text style={[styles.stepperTxt, !isReqSubmitted && {color:'#94A3B8'}]}>Requirements submitted</Text></View>
+                <View style={isStarted ? styles.stepperLineActive : styles.stepperLineInactive} />
+                <View style={styles.stepperRow}><View style={isStarted ? styles.stepperDotActive : styles.stepperDotInactive}>{isStarted && <Text style={styles.stepperCheck}>✓</Text>}</View><Text style={[styles.stepperTxt, !isStarted && {color:'#94A3B8'}]}>Order in progress</Text></View>
                 <View style={isDelivered ? styles.stepperLineActive : styles.stepperLineInactive} />
                 <View style={styles.stepperRow}><View style={isDelivered ? styles.stepperDotActive : styles.stepperDotInactive}>{isDelivered && <Text style={styles.stepperCheck}>✓</Text>}</View><Text style={[styles.stepperTxt, !isDelivered && {color:'#94A3B8'}]}>Delivery reviewed</Text></View>
                 <View style={isCompleted ? styles.stepperLineActive : styles.stepperLineInactive} />
@@ -338,7 +600,6 @@ export default function OrderDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* 🎯 原生弹窗：买家提交申诉/要求重做的系统弹窗 */}
       <Modal visible={isDisputeModalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.disputeModalContent}>
@@ -353,13 +614,11 @@ export default function OrderDetailScreen() {
         </View>
       </Modal>
 
-      {/* 🎯 原生弹窗：卖家申请撤回完成状态（Request Reversion） */}
       <Modal visible={isSellerRevertModalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.disputeModalContent}>
             <Text style={styles.disputeModalTitle}>Request Order Reversion</Text>
             <Text style={styles.disputeModalDesc}>Why do you need to revert this order back to 'In Progress'? This will alert our 5minute support staff to verify the request.</Text>
-            
             <View style={{marginBottom: 15}}>
               {REVERT_REASONS.map((reason, idx) => (
                 <TouchableOpacity key={idx} style={styles.radioRow} onPress={() => setSelectedRevertReason(reason)}>
@@ -370,35 +629,20 @@ export default function OrderDetailScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-
             {selectedRevertReason?.includes('Other') && (
-              <TextInput 
-                style={[styles.disputeInput, {minHeight: 80, marginBottom: 15}]} 
-                multiline numberOfLines={3} 
-                placeholder="Please provide details..."
-                value={revertExtraDetails}
-                onChangeText={setRevertExtraDetails}
-                placeholderTextColor="#94A3B8"
-              />
+              <TextInput style={[styles.disputeInput, {minHeight: 80, marginBottom: 15}]} multiline numberOfLines={3} placeholder="Please provide details..." value={revertExtraDetails} onChangeText={setRevertExtraDetails} placeholderTextColor="#94A3B8" />
             )}
-
             <View style={styles.disputeModalActions}>
-              <TouchableOpacity style={styles.disputeCancelBtn} onPress={() => setIsSellerRevertModalVisible(false)} disabled={submittingRevert}>
-                <Text style={styles.disputeCancelTxt}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.disputeSubmitBtn, {backgroundColor: '#EA580C'}]} onPress={submitSellerRevert} disabled={submittingRevert}>
-                {submittingRevert ? <ActivityIndicator color="#FFF" /> : <Text style={styles.disputeSubmitTxt}>Submit Request</Text>}
-              </TouchableOpacity>
+              <TouchableOpacity style={styles.disputeCancelBtn} onPress={() => setIsSellerRevertModalVisible(false)} disabled={submittingRevert}><Text style={styles.disputeCancelTxt}>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.disputeSubmitBtn, {backgroundColor: '#EA580C'}]} onPress={submitSellerRevert} disabled={submittingRevert}>{submittingRevert ? <ActivityIndicator color="#FFF" /> : <Text style={styles.disputeSubmitTxt}>Submit Request</Text>}</TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
-
     </SafeAreaView>
   );
 }
 
-// 🎯 极度完美的混合样式表
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' },
@@ -424,7 +668,8 @@ const styles = StyleSheet.create({
 
   tabContentBox: { backgroundColor: '#FFF', borderRadius: 12, padding: 25, borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 4, elevation: 1 },
   timelineRow: { flexDirection: 'row', paddingBottom: 30, position: 'relative' },
-  timelineLine: { position: 'absolute', left: 15, top: 35, bottom: -5, width: 2, backgroundColor: '#E2E8F0' },
+  timelineLine: { position: 'absolute', left: 15, top: 35, bottom: -5, width: 2, backgroundColor: '#10B981' },
+  timelineLineInactive: { position: 'absolute', left: 15, top: 35, bottom: -5, width: 2, backgroundColor: '#E2E8F0' },
   timelineIconBox: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginRight: 15, zIndex: 2 },
   timelineIcon: { fontSize: 14 },
   timelineContent: { flex: 1, paddingTop: 6 },
@@ -453,6 +698,7 @@ const styles = StyleSheet.create({
   reqOptional: { color: '#94A3B8', fontWeight: '400' },
   reqAnswer: { fontSize: 13, color: '#94A3B8', fontStyle: 'italic' },
   reqAnswerFilled: { fontSize: 13, color: '#334155', lineHeight: 20 },
+  reqInput: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 15, fontSize: 14, color: '#1E293B', minHeight: 100, textAlignVertical: 'top', marginTop: 10 },
 
   sideCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 20, marginBottom: 20, borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 4, elevation: 1 },
   sideCardTitle: { fontSize: 15, fontWeight: '900', color: '#1E293B' },
@@ -506,6 +752,8 @@ const styles = StyleSheet.create({
   actionDownloadBtn: { backgroundColor: '#111111', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 20 },
   actionDownloadBtnTxt: { color: '#FFF', fontSize: 13, fontWeight: '800' },
 
+  actionBtnGreen: { backgroundColor: '#10B981', borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   disputeModalContent: { width: '100%', maxWidth: 500, backgroundColor: '#FFF', borderRadius: 16, padding: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 10 },
   disputeModalTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 8 },

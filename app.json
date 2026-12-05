@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "5minapp",
+    "name": "5min",
+    "shortName": "5min",
     "slug": "5minapp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +13,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FDCB02",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -22,7 +23,15 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "5min - Local Skilled Services",
+      "shortName": "5min",
+      "description": "Find Trusted Local Skilled Workers Near You",
+      "themeColor": "#FDCB02",
+      "backgroundColor": "#1E1E1E",
+      "display": "standalone",
+      "startUrl": "/",
+      "lang": "en"
     },
     "plugins": [
       "expo-router",
@@ -31,7 +40,7 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#FDCB02"
         }
       ]
     ],
