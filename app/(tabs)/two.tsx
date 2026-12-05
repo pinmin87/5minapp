@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：7天清算引擎 + Carsome 黄统一主题)
+// app/(tabs)/two.tsx (完整无损版：页面内注册登录状态提示条 + 7天清算引擎 + Carsome 黄统一主题)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -374,6 +374,7 @@ export default function ProfileScreen() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [authFeedback, setAuthFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   useFocusEffect(useCallback(() => {
     if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
@@ -897,17 +898,43 @@ export default function ProfileScreen() {
   };
 
   const handleAuth = async () => {
-    if (!authEmail || !authPassword) return showCustomAlert('Required', 'Please enter email and password');
-    setAuthLoading(true);
-    if (isLoginMode) {
-      const { error } = await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword });
-      if (error) showCustomAlert('Sign In Error', error.message);
-    } else {
-      const { error } = await supabase.auth.signUp({ email: authEmail, password: authPassword });
-      if (error) showCustomAlert('Sign Up Error', error.message);
-      else showCustomAlert('Success', 'Account created! Check your email or sign in now.', true);
+    setAuthFeedback(null);
+    const cleanEmail = authEmail.trim();
+    if (!cleanEmail || !authPassword) {
+      setAuthFeedback({ type: 'error', text: '⚠️ Please enter both email address and password.' });
+      return;
     }
-    setAuthLoading(false);
+    if (!isLoginMode && authPassword.length < 6) {
+      setAuthFeedback({ type: 'error', text: '⚠️ Password must be at least 6 characters.' });
+      return;
+    }
+
+    setAuthLoading(true);
+    try {
+      if (isLoginMode) {
+        const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: authPassword });
+        if (error) {
+          setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
+        }
+      } else {
+        const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password: authPassword });
+        if (error) {
+          setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
+        } else if (data?.session) {
+          setAuthFeedback({ type: 'success', text: '✅ Account created! Signing you in...' });
+        } else {
+          setAuthFeedback({
+            type: 'success',
+            text: '✅ Account created! Please check your email inbox (and Spam folder) to click the confirmation link, then Sign In below.',
+          });
+          setIsLoginMode(true);
+        }
+      }
+    } catch (err: any) {
+      setAuthFeedback({ type: 'error', text: `❌ ${err.message || 'Network error'}` });
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   if (loading && !refreshing) return <SafeAreaView style={styles.safeArea}><ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 50 }} /></SafeAreaView>;
@@ -916,27 +943,80 @@ export default function ProfileScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex1}>
-          <View style={styles.loginContainer}>
+          <ScrollView contentContainerStyle={styles.loginContainer} keyboardShouldPersistTaps="handled">
             <View style={styles.brandBox}>
               <View style={styles.brandBadge}><Text style={styles.brandEmoji}>⚡️</Text></View>
               <Text style={styles.brandTitle}>5minute.</Text>
               <Text style={styles.brandSub}>{isLoginMode ? 'Sign in to your account' : 'Create a new account'}</Text>
             </View>
+
+            {authFeedback && (
+              <View
+                style={{
+                  backgroundColor: authFeedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
+                  borderColor: authFeedback.type === 'success' ? '#10B981' : '#F43F5E',
+                  borderWidth: 1,
+                  borderRadius: 10,
+                  padding: 14,
+                  marginBottom: 20,
+                }}
+              >
+                <Text
+                  style={{
+                    color: authFeedback.type === 'success' ? '#065F46' : '#BE123C',
+                    fontSize: 13,
+                    fontWeight: '700',
+                    lineHeight: 19,
+                  }}
+                >
+                  {authFeedback.text}
+                </Text>
+              </View>
+            )}
+
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Email Address</Text>
-              <TextInput style={styles.input} placeholder="you@example.com" placeholderTextColor="#94A3B8" value={authEmail} onChangeText={setAuthEmail} autoCapitalize="none" keyboardType="email-address" />
+              <TextInput
+                style={styles.input}
+                placeholder="you@example.com"
+                placeholderTextColor="#94A3B8"
+                value={authEmail}
+                onChangeText={(t) => {
+                  setAuthEmail(t);
+                  if (authFeedback) setAuthFeedback(null);
+                }}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
             </View>
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Password</Text>
-              <TextInput style={styles.input} placeholder="••••••••" placeholderTextColor="#94A3B8" value={authPassword} onChangeText={setAuthPassword} secureTextEntry />
+              <TextInput
+                style={styles.input}
+                placeholder="••••••••"
+                placeholderTextColor="#94A3B8"
+                value={authPassword}
+                onChangeText={(t) => {
+                  setAuthPassword(t);
+                  if (authFeedback) setAuthFeedback(null);
+                }}
+                secureTextEntry
+              />
             </View>
             <TouchableOpacity style={styles.primaryBtn} onPress={handleAuth} disabled={authLoading}>
               {authLoading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>}
             </TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryBtn} onPress={() => setIsLoginMode(!isLoginMode)} disabled={authLoading}>
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={() => {
+                setIsLoginMode(!isLoginMode);
+                setAuthFeedback(null);
+              }}
+              disabled={authLoading}
+            >
               <Text style={styles.secondaryBtnTxt}>{isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}</Text>
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     );
@@ -977,7 +1057,19 @@ export default function ProfileScreen() {
                   <MenuItem title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
                 </View>
               )}
-              <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0 }]}><MenuItem icon="🚪" title="Sign out" onPress={async () => { await supabase.auth.signOut(); router.replace('/(tabs)/two'); }} isLast /></View>
+              <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0 }]}>
+                <MenuItem
+                  icon="🚪"
+                  title="Sign out"
+                  onPress={async () => {
+                    await supabase.auth.signOut();
+                    setUser(null);
+                    setProfile(null);
+                    setAuthFeedback(null);
+                  }}
+                  isLast
+                />
+              </View>
             </ScrollView>
           )}
 
@@ -1303,7 +1395,7 @@ const styles = StyleSheet.create({
   statusTagLocalReadOnly: { paddingHorizontal: 8, borderRadius: 4 }, statusTagTxtLocalReadOnly: { fontWeight: '900' },
   mainArea: { flex: 1, backgroundColor: '#FFF' }, tabsHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 30 }, tabItem: { paddingVertical: 16, marginRight: 30, borderBottomWidth: 2, borderColor: 'transparent' }, tabItemActive: { borderColor: '#FDCB02' }, tabTxt: { fontSize: 16, fontWeight: '600', color: '#94A3B8' }, tabTxtActive: { color: '#1E293B', fontWeight: '800' },
   flCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 24, marginBottom: 20, borderWidth: 1, borderColor: '#E2E8F0' }, flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, flLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#F1F5F9' }, flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 6 }, flSendBtnTxt: { color: '#1E1E1E', fontSize: 13, fontWeight: '900' },
-  loginContainer: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, paddingBottom: 50, backgroundColor: '#FFF' }, brandBox: { alignItems: 'center', marginBottom: 40 }, brandBadge: { width: 64, height: 64, borderRadius: 16, backgroundColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }, brandEmoji: { fontSize: 32 }, brandTitle: { fontSize: 28, fontWeight: '900', color: '#1E1E1E', marginBottom: 8 }, brandSub: { fontSize: 15, color: '#64748B', fontWeight: '500' }, inputGroup: { marginBottom: 20 }, inputLabel: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 8 },
+  loginContainer: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40, backgroundColor: '#FFF' }, brandBox: { alignItems: 'center', marginBottom: 40 }, brandBadge: { width: 64, height: 64, borderRadius: 16, backgroundColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }, brandEmoji: { fontSize: 32 }, brandTitle: { fontSize: 28, fontWeight: '900', color: '#1E1E1E', marginBottom: 8 }, brandSub: { fontSize: 15, color: '#64748B', fontWeight: '500' }, inputGroup: { marginBottom: 20 }, inputLabel: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 8 },
   primaryBtn: { backgroundColor: '#FDCB02', paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginTop: 10 }, primaryBtnTxt: { color: '#1E1E1E', fontWeight: '900', fontSize: 16 },
   secondaryBtn: { paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginTop: 10, backgroundColor: '#F8FAFC' }, secondaryBtnTxt: { color: '#64748B', fontWeight: '700', fontSize: 15 },
   acctCard: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 15 }, acctCardIcon: { fontSize: 24, marginBottom: 12 }, acctCardTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 6 },
