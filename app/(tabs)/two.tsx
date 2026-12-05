@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：页面内注册登录状态提示条 + 7天清算引擎 + Carsome 黄统一主题)
+// app/(tabs)/two.tsx (完整无损版：邮箱验证后首次登录欢迎弹窗 + 页面内状态提示条 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -912,20 +912,28 @@ export default function ProfileScreen() {
     setAuthLoading(true);
     try {
       if (isLoginMode) {
-        const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: authPassword });
+        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: authPassword });
         if (error) {
           setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
+        } else if (data?.user) {
+          const createdAt = new Date(data.user.created_at).getTime();
+          const lastSignIn = data.user.last_sign_in_at ? new Date(data.user.last_sign_in_at).getTime() : createdAt;
+          const isFirstTimeLogin = Math.abs(lastSignIn - createdAt) < 120000;
+
+          if (isFirstTimeLogin) {
+            showCustomAlert('Success', 'Account created successfully! Welcome to 5minute.', true);
+          }
         }
       } else {
         const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password: authPassword });
         if (error) {
           setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
         } else if (data?.session) {
-          setAuthFeedback({ type: 'success', text: '✅ Account created! Signing you in...' });
+          showCustomAlert('Success', 'Account created successfully! Welcome to 5minute.', true);
         } else {
           setAuthFeedback({
             type: 'success',
-            text: '✅ Account created! Please check your email inbox (and Spam folder) to click the confirmation link, then Sign In below.',
+            text: '✅ Verification email sent! Please check your inbox (and Spam folder) to confirm your email, then Sign In below.',
           });
           setIsLoginMode(true);
         }
