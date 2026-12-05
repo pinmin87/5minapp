@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：邮箱验证后首次登录欢迎弹窗 + 页面内状态提示条 + 7天清算引擎)
+// app/(tabs)/two.tsx (完整无损版：Admin后台入口 + 邮箱验证后首次登录欢迎弹窗 + 页面内状态提示条 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -239,7 +239,7 @@ const SellerServicesLocal = (props: any) => {
           {imgs.length > 0 ? <Image source={{ uri: imgs[0] }} style={styles.gigThumb} /> : <View style={styles.gigThumbPlaceholder} />}
           <View style={styles.gigTitleBox}>
             <Text style={styles.gigTitle} numberOfLines={2}>{item.title}</Text>
-            <Text style={styles.gigPrice}>Starting at ${item.price_lite}</Text>
+            <Text style={styles.gigPrice}>Starting at MYR {item.price_lite}</Text>
           </View>
         </View>
         <View style={styles.gigFooterRow}>
@@ -1042,6 +1042,26 @@ export default function ProfileScreen() {
           {activeView === 'menu' && (
             <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}>
               <TouchableOpacity style={styles.switchRoleBtn} onPress={handleToggleRole}><Text style={styles.switchRoleBtnTxt}>{role === 'buyer' ? 'Switch to Service Provider' : 'Switch to Buyer'}</Text></TouchableOpacity>
+
+              {user?.email?.toLowerCase() === 'cosmoseedssg@gmail.com' && (
+                <TouchableOpacity
+                  style={{
+                    backgroundColor: '#1E1E1E',
+                    borderRadius: 8,
+                    paddingVertical: 14,
+                    alignItems: 'center',
+                    marginBottom: 20,
+                    borderWidth: 1.5,
+                    borderColor: '#FDCB02',
+                  }}
+                  onPress={() => router.push('/admin')}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '900', color: '#FDCB02' }}>
+                    🛡️ Admin Control Panel (Platform Manager)
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               {role === 'seller' && (<View style={styles.strengthBox}><View style={styles.strengthHeader}><Text style={styles.strengthTitle}>Profile Strength</Text><Text style={[styles.strengthPct, { color: '#1E1E1E' }]}>{currentStrength}%</Text></View><View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: `${currentStrength}%`, backgroundColor: '#FDCB02' }]} /></View></View>)}
 
               {role === 'buyer' && (
@@ -1393,7 +1413,7 @@ const styles = StyleSheet.create({
   customCheckboxChecked: { backgroundColor: '#FDCB02', borderColor: '#FDCB02' },
   customCheckmark: { color: '#1E1E1E', fontSize: 12, fontWeight: '900' },
   profileHeader: { flexDirection: 'row', alignItems: 'center', paddingTop: 20, paddingBottom: 15 }, avatarPlaceholder: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#FEF9C3', borderWidth: 1, borderColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginRight: 15 }, userName: { fontSize: 18, fontWeight: '800', color: '#111' }, userEmail: { fontSize: 13, color: '#64748B', marginTop: 2 },
-  switchRoleBtn: { borderWidth: 1.5, borderColor: '#1E1E1E', backgroundColor: '#FDCB02', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginBottom: 20 }, switchRoleBtnTxt: { fontSize: 15, fontWeight: '900', color: '#1E1E1E' },
+  switchRoleBtn: { borderWidth: 1.5, borderColor: '#1E1E1E', backgroundColor: '#FDCB02', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginBottom: 12 }, switchRoleBtnTxt: { fontSize: 15, fontWeight: '900', color: '#1E1E1E' },
   strengthBox: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 20 }, strengthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, strengthTitle: { fontSize: 12, fontWeight: '800', color: '#1E293B' }, strengthPct: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' }, progressBarBg: { height: 6, backgroundColor: '#E2E8F0', borderRadius: 3, overflow: 'hidden' }, progressBarFill: { height: 6, borderRadius: 3 },
   scrollSettings: { flexGrow: 1, paddingBottom: 150, paddingHorizontal: 0 },
   createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 }, createNewBtnTxtLocal: { color: '#1E1E1E', fontSize: 13, fontWeight: '900' },
