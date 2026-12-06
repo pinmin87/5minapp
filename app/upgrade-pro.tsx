@@ -1,7 +1,7 @@
-// app/upgrade-pro.tsx (商家订阅中心 + 前100名冷启动30天免费体验 + 4大站内广告位购买)
+// app/upgrade-pro.tsx (修复空profile报错 + 移除Payment Reference输入框 + 无限轮播广告池商业模型)
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 export default function UpgradeProScreen() {
@@ -13,11 +13,11 @@ export default function UpgradeProScreen() {
   const [activeTab, setActiveTab] = useState<'plans' | 'ads'>('plans');
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
+  const [currentUser, setCurrentUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [settings, setSettings] = useState<any>(null);
   const [earlyBirdClaimedCount, setEarlyBirdClaimedCount] = useState(0);
   const [myRequests, setMyRequests] = useState<any[]>([]);
-  const [paymentRef, setPaymentRef] = useState('');
   const [adBillingCycle, setAdBillingCycle] = useState<'weekly' | 'monthly'>('weekly');
 
   const showBanner = (type: 'error' | 'success', text: string) => {
@@ -33,15 +33,16 @@ export default function UpgradeProScreen() {
         router.replace('/(tabs)/two');
         return;
       }
+      setCurrentUser(session.user);
 
       const [profRes, setRes, reqRes, trialCountRes] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', session.user.id).single(),
+        supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle(),
         supabase.from('monetization_settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('monetization_requests').select('*').eq('seller_id', session.user.id).order('created_at', { ascending: false }),
         supabase.from('monetization_requests').select('id', { count: 'exact', head: true }).eq('request_type', 'early_bird_trial'),
       ]);
 
-      setProfile(profRes.data);
+      setProfile(profRes.data || null);
       setSettings(setRes.data || {
         pro_monthly_myr: 59,
         pro_yearly_myr: 590,
@@ -74,6 +75,7 @@ export default function UpgradeProScreen() {
   }, []);
 
   const handleClaimEarlyBird = async () => {
+    if (!currentUser?.id) return;
     if (!profile?.license_verified) {
       showBanner('error', '⚠️ Early-Bird 30-Day Pro Trial requires an Official Verified License (SSM / CIDB / ACRA). Please submit your license in Provider Profile first.');
       return;
@@ -90,10 +92,12 @@ export default function UpgradeProScreen() {
 
     setSubmitting(true);
     try {
+      const sellerName = profile?.display_name || profile?.full_name || currentUser.email?.split('@')[0] || 'Provider';
       const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+
       await supabase.from('monetization_requests').insert({
-        seller_id: profile.id,
-        seller_name: profile.display_name || profile.full_name || 'Provider',
+        seller_id: currentUser.id,
+        seller_name: sellerName,
         request_type: 'early_bird_trial',
         item_code: 'monthly',
         item_label: 'Early-Bird 30-Day Pro Trial (First 100 Verified)',
@@ -103,11 +107,15 @@ export default function UpgradeProScreen() {
         approved_at: new Date().toISOString(),
       });
 
-      await supabase.from('profiles').update({
+      await supabase.from('profiles').upsert({
+        id: currentUser.id,
+        display_name: sellerName,
+        full_name: sellerName,
+        is_seller: true,
         is_subscribed: true,
         subscription_plan: 'monthly',
         subscription_expires_at: expiresAt,
-      }).eq('id', profile.id);
+      });
 
       showBanner('success', '🎉 Congratulations! Your 30-Day Pro Subscription & WhatsApp Direct Button are now LIVE!');
       await loadData();
@@ -125,23 +133,37 @@ export default function UpgradeProScreen() {
     durationDays: number,
     amountMyr: number
   ) => {
+    if (!currentUser?.id) {
+      showBanner('error', '🔒 Please sign in first.');
+      return;
+    }
     setSubmitting(true);
     try {
+      const sellerName = profile?.display_name || profile?.full_name || currentUser.email?.split('@')[0] || 'Provider';
+
+      // 确保 profiles 表存在当前用户记录，防止外键或空对象异常
+      if (!profile) {
+        await supabase.from('profiles').upsert({
+          id: currentUser.id,
+          display_name: sellerName,
+          full_name: sellerName,
+          is_seller: true,
+        });
+      }
+
       const { error } = await supabase.from('monetization_requests').insert({
-        seller_id: profile.id,
-        seller_name: profile.display_name || profile.full_name || 'Provider',
+        seller_id: currentUser.id,
+        seller_name: sellerName,
         request_type: requestType,
         item_code: itemCode,
         item_label: itemLabel,
         duration_days: durationDays,
         amount_myr: amountMyr,
         status: 'pending',
-        payment_ref: paymentRef.trim() || 'DuitNow / Bank Transfer Pending',
       });
       if (error) throw error;
 
-      setPaymentRef('');
-      showBanner('success', `✅ Request submitted for "${itemLabel}" (MYR ${amountMyr})! Admin will activate it once payment is verified.`);
+      showBanner('success', `✅ Request submitted for "${itemLabel}" (MYR ${amountMyr})! Admin will activate it shortly.`);
       await loadData();
     } catch (err: any) {
       showBanner('error', `❌ Submission failed: ${err.message}`);
@@ -169,25 +191,25 @@ export default function UpgradeProScreen() {
   const adSlots = [
     {
       code: 'hero_banner',
-      title: '1. Home Hero Top Banner (首页顶部轮播大图)',
-      desc: 'Full-width top banner on Home screen linking directly to your profile or service.',
-      limit: 'Max 5 slots nationwide',
+      title: '1. Regional Home Hero Banner (按州属首页轮播大图)',
+      desc: 'Full-width top banner shown to buyers in your selected State/Region with smart rotation.',
+      tag: 'Smart State Rotation · High Visibility',
       weekly: settings.ad_hero_weekly_myr,
       monthly: settings.ad_hero_monthly_myr,
     },
     {
       code: 'category_top',
-      title: '2. Category & District Top 3 (类目与县市置顶)',
-      desc: 'Rank Top 3 in your service category & state/district with ⚡️ SPONSORED badge.',
-      limit: 'Max 3 slots per category/state',
+      title: '2. Category & District Sponsored Pool (类目与县市轮播置顶)',
+      desc: 'Appear at the top of your service category & covered districts with ⚡️ SPONSORED badge.',
+      tag: 'District & Category Targeted Rotation',
       weekly: settings.ad_category_weekly_myr,
       monthly: settings.ad_category_monthly_myr,
     },
     {
       code: 'featured_strip',
-      title: '3. Home Featured Providers Strip (首页本地精选)',
-      desc: 'Highlighted business card on Home screen with avatar, areas & direct WhatsApp.',
-      limit: 'Max 8 slots per state',
+      title: '3. Local Featured Providers Carousel (本地精选服务商横幅)',
+      desc: 'Highlighted business card on Home screen showing your avatar, districts & direct WhatsApp.',
+      tag: 'Local Area Rotation · Direct WhatsApp',
       weekly: settings.ad_featured_weekly_myr,
       monthly: settings.ad_featured_monthly_myr,
     },
@@ -241,20 +263,8 @@ export default function UpgradeProScreen() {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.refBox}>
-          <Text style={styles.refLabel}>Payment Reference / DuitNow / Bank Slip Note (Optional)</Text>
-          <TextInput
-            style={styles.refInput}
-            placeholder="e.g. DuitNow Ref #882910 or Company Name"
-            placeholderTextColor="#94A3B8"
-            value={paymentRef}
-            onChangeText={setPaymentRef}
-          />
-        </View>
-
         {activeTab === 'plans' ? (
           <>
-            {/* Free Plan */}
             <View style={styles.planCard}>
               <View style={styles.planHeader}>
                 <Text style={styles.planName}>🆓 Free Starter</Text>
@@ -266,7 +276,6 @@ export default function UpgradeProScreen() {
               <Text style={styles.planBulletMuted}>• WhatsApp Direct button locked on profile</Text>
             </View>
 
-            {/* Pro Monthly */}
             <View style={[styles.planCard, styles.planCardHighlight]}>
               <View style={styles.planHeader}>
                 <Text style={styles.planName}>👑 Pro Monthly</Text>
@@ -287,7 +296,6 @@ export default function UpgradeProScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Pro Yearly */}
             <View style={[styles.planCard, styles.planCardDark]}>
               <View style={styles.planHeader}>
                 <Text style={[styles.planName, { color: '#FDCB02' }]}>🏆 Pro Yearly (Save 2 Months)</Text>
@@ -331,14 +339,14 @@ export default function UpgradeProScreen() {
               return (
                 <View key={ad.code} style={styles.planCard}>
                   <Text style={styles.planName}>{ad.title}</Text>
-                  <Text style={styles.limitTag}>{ad.limit}</Text>
+                  <Text style={styles.limitTag}>⚡ {ad.tag}</Text>
                   <Text style={styles.adDesc}>{ad.desc}</Text>
                   <TouchableOpacity
                     style={styles.subscribeBtn}
                     onPress={() => handleSubmitOrder('ad_boost', ad.code, `${ad.title} (${days} Days)`, days, price)}
                     disabled={submitting}
                   >
-                    <Text style={styles.subscribeBtnTxt}>Book Ad Slot · MYR {price} / {adBillingCycle === 'weekly' ? 'Week' : 'Month'}</Text>
+                    <Text style={styles.subscribeBtnTxt}>Book Ad Boost · MYR {price} / {adBillingCycle === 'weekly' ? 'Week' : 'Month'}</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -346,7 +354,7 @@ export default function UpgradeProScreen() {
 
             <View style={styles.planCard}>
               <Text style={styles.planName}>4. Urgent Job Lead Direct Push (需求大厅急单直推)</Text>
-              <Text style={styles.limitTag}>Pro Subscribers Only · Per Lead Push</Text>
+              <Text style={styles.limitTag}>⚡ Pro Subscribers Only · Per Lead Push</Text>
               <Text style={styles.adDesc}>Pin your provider card at the top when a buyer posts a new job in your covered districts.</Text>
               <TouchableOpacity
                 style={styles.subscribeBtn}
@@ -405,9 +413,6 @@ const styles = StyleSheet.create({
   earlyBirdDesc: { fontSize: 12, color: '#475569', lineHeight: 18, marginBottom: 12 },
   earlyBirdBtn: { backgroundColor: '#1E1E1E', paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
   earlyBirdBtnTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '900' },
-  refBox: { backgroundColor: '#FFF', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
-  refLabel: { fontSize: 11, fontWeight: '800', color: '#64748B', marginBottom: 6 },
-  refInput: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13, color: '#1E293B' },
   planCard: { backgroundColor: '#FFF', borderRadius: 14, padding: 18, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 14 },
   planCardHighlight: { borderColor: '#FDCB02', borderWidth: 2 },
   planCardDark: { backgroundColor: '#1E1E1E', borderColor: '#FDCB02', borderWidth: 1.5 },

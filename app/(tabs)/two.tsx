@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：Pro订阅与广告入口 + 多角色Admin入口 + 11项完整度同步 + 7天清算引擎)
+// app/(tabs)/two.tsx (完整无损版：Pro订阅置顶 + 多角色Admin入口 + 11项完整度同步 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -471,7 +471,7 @@ export default function ProfileScreen() {
         setIsAdminStaff(!!roleData?.role);
       }
 
-      const { data: pData } = await supabase.from('profiles').select('*').eq('id', currentUserId).single();
+      const { data: pData } = await supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle();
       if (pData) {
         setProfile(pData); setAcceptingOrders(pData.accepts_custom_orders !== false);
         const dName = pData.display_name || pData.full_name || '';
@@ -518,7 +518,6 @@ export default function ProfileScreen() {
         setBoughtOrders(bOrders);
         setReceivedOrders(rOrders);
 
-        // 🚀 7天清算期结算引擎（优先扣除平台抽佣后的 seller_net_payout）
         let activeAmt = 0, clearingAmt = 0, availableAmt = 0, totalEarnedAmt = 0, expensesAmt = 0;
         const now = new Date().getTime();
 
@@ -1103,13 +1102,13 @@ export default function ProfileScreen() {
 
               {role === 'seller' && (
                 <View style={styles.menuSectionWrapper}>
-                  <MenuItem title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
-                  <MenuItem title="Provider Profile" onPress={() => router.push('/become-seller')} />
                   <MenuItem
                     title="👑 Pro Subscription & Ads Boost"
                     badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
                     onPress={() => router.push('/upgrade-pro')}
                   />
+                  <MenuItem title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
+                  <MenuItem title="Provider Profile" onPress={() => router.push('/become-seller')} />
                   <MenuItem title="Manage Services" onPress={() => setActiveView('seller_services')} />
                   <MenuItem title="Earnings" onPress={() => setActiveView('seller_earnings')} />
                   <MenuItem title="Account settings" onPress={() => setActiveView('account_settings')} />
