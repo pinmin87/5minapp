@@ -1,4 +1,4 @@
-// app/(tabs)/explore.tsx (15大本地全服务分类 + MYR本地化 + PWA可见提示条 + Carsome 黄统一版)
+// app/(tabs)/explore.tsx (15大本地全服务分类 + MYR本地化 + 订阅套餐数量上限联动 + Carsome黄统一版)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -174,6 +174,7 @@ export default function CreateServiceScreen() {
   const [isPublishUnlocked, setIsPublishUnlocked] = useState(false);
   const [isStrengthChecking, setIsStrengthChecking] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [limitReachedUpgrade, setLimitReachedUpgrade] = useState(false);
 
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
@@ -285,6 +286,7 @@ export default function CreateServiceScreen() {
   const publishService = async () => {
     Keyboard.dismiss();
     setFeedback(null);
+    setLimitReachedUpgrade(false);
 
     const parsedLite = parseFloat(pLite) || 0;
     if (!title.trim() || parsedLite <= 0) {
@@ -297,6 +299,21 @@ export default function CreateServiceScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         showBanner('error', '🔒 Please sign in before submitting a service.');
+        setLoading(false);
+        return;
+      }
+
+      // 联动校验订阅套餐服务上架上限（Free 2个 / Pro Monthly 10个 / Pro Yearly 无限）
+      const [{ data: prof }, { count: svcCount }] = await Promise.all([
+        supabase.from('profiles').select('is_subscribed, subscription_plan').eq('id', session.user.id).maybeSingle(),
+        supabase.from('services').select('id', { count: 'exact', head: true }).eq('seller_id', session.user.id),
+      ]);
+
+      const plan = prof?.is_subscribed ? (prof?.subscription_plan || 'monthly') : 'free';
+      const maxAllowed = plan === 'yearly' ? 9999 : plan === 'monthly' ? 10 : 2;
+      if ((svcCount || 0) >= maxAllowed) {
+        setLimitReachedUpgrade(true);
+        showBanner('error', `⚠️ Your ${plan.toUpperCase()} plan allows up to ${maxAllowed} services. Upgrade to Pro for more listings & WhatsApp Direct!`);
         setLoading(false);
         return;
       }
@@ -374,7 +391,7 @@ export default function CreateServiceScreen() {
           <Text style={{ fontSize: 60, marginBottom: 20 }}>🔒</Text>
           <Text style={{ fontSize: 20, fontWeight: '900', color: '#1E293B', marginBottom: 12, textAlign: 'center' }}>Publishing Feature Locked</Text>
           <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', marginBottom: 30, lineHeight: 22, paddingHorizontal: 15 }}>
-            To maintain market quality, you must complete filling out your <Text style={{ fontWeight: 'bold', color: '#1E1E1E' }}>Country</Text>, <Text style={{ fontWeight: 'bold', color: '#1E1E1E' }}>About (Bio)</Text>, and <Text style={{ fontWeight: 'bold', color: '#1E1E1E' }}>Skills and Expertise</Text> before posting live services.
+            To maintain market quality, you must complete filling out your <Text style={{ fontWeight: 'bold', color: '#1E1E1E' }}>Service Area</Text>, <Text style={{ fontWeight: 'bold', color: '#1E1E1E' }}>About (Bio)</Text>, and <Text style={{ fontWeight: 'bold', color: '#1E1E1E' }}>Skills and Expertise</Text> before posting live services.
           </Text>
           <TouchableOpacity style={{ backgroundColor: '#FDCB02', paddingVertical: 16, paddingHorizontal: 30, borderRadius: 12 }} onPress={() => router.push('/become-seller')}>
             <Text style={{ color: '#1E1E1E', fontSize: 14, fontWeight: '900' }}>Complete Profile Requirements 👉</Text>
@@ -414,6 +431,14 @@ export default function CreateServiceScreen() {
             >
               {feedback.text}
             </Text>
+            {limitReachedUpgrade && (
+              <TouchableOpacity
+                style={{ backgroundColor: '#FDCB02', paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginTop: 10 }}
+                onPress={() => router.push('/upgrade-pro')}
+              >
+                <Text style={{ color: '#1E1E1E', fontSize: 12, fontWeight: '900' }}>👑 Upgrade to Pro Plan Now 👉</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
 

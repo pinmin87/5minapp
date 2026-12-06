@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：多角色Admin入口 + 邮箱验证后首次登录欢迎弹窗 + 页面内状态提示条 + 7天清算引擎)
+// app/(tabs)/two.tsx (完整无损版：Pro订阅与广告入口 + 多角色Admin入口 + 11项完整度同步 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -7,8 +7,8 @@ import { supabase } from '../../lib/supabase';
 
 const SERVICE_STATUS_TABS = ['ACTIVE', 'PENDING APPROVAL', 'REQUIRES MODIFICATION', 'DRAFT', 'DENIED', 'PAUSED'];
 const BILLING_TABS = ['Billing history', 'Billing info', 'Balances', 'Payment methods', 'Ongoing payments'];
-const STANDARD_COUNTRIES = ['Malaysia', 'Singapore', 'United States', 'Argentina', 'Australia', 'Austria', 'Belgium', 'Brazil', 'Canada', 'Chile', 'China', 'Denmark', 'Egypt', 'Finland', 'France', 'Germany', 'Hong Kong', 'India', 'Indonesia', 'Ireland', 'Israel', 'Italy', 'Japan', 'Mexico', 'Netherlands', 'New Zealand', 'Norway', 'Philippines', 'Poland', 'Portugal', 'Saudi Arabia', 'South Africa', 'South Korea', 'Spain', 'Sweden', 'Switzerland', 'Thailand', 'Turkey', 'United Arab Emirates', 'United Kingdom', 'Vietnam'];
-const STANDARD_LANGUAGES = ['English', 'Mandarin', 'Malay', 'Tamil', 'Hindi', 'Spanish', 'French', 'German', 'Japanese', 'Korean', 'Arabic', 'Russian'];
+const STANDARD_COUNTRIES = ['Malaysia', 'Singapore'];
+const STANDARD_LANGUAGES = ['English', 'Mandarin', 'Malay', 'Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese'];
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const MOCK_INVOICES = [
@@ -67,10 +67,13 @@ if (!g.CatDoesStore) {
   };
 }
 
-const MenuItem = ({ icon, title, onPress, isLast = false }: any) => (
+const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '' }: any) => (
   <TouchableOpacity activeOpacity={0.6} style={[styles.menuItem, !isLast && styles.menuItemBorder]} onPress={onPress}>
     {icon && <Text style={styles.menuIcon}>{icon}</Text>}
     <Text style={styles.menuTitle}>{title}</Text>
+    {badgeText ? (
+      <View style={styles.menuBadge}><Text style={styles.menuBadgeTxt}>{badgeText}</Text></View>
+    ) : null}
   </TouchableOpacity>
 );
 
@@ -322,6 +325,7 @@ const SellerEarningsLocal = (props: any) => {
   const renderItem = ({ item }: { item: any }) => {
     const isCompleted = item.status === 'completed';
     if (!isCompleted) return null;
+    const netAmt = Number(item.seller_net_payout) || Number(item.price_paid) || Number(item.service?.price_lite) || 0;
     return (
       <TouchableOpacity activeOpacity={0.7} style={styles.transactionRow} onPress={() => router.push({ pathname: '/order-detail', params: { id: item.id } })}>
         <View style={{ flex: 1 }}>
@@ -329,7 +333,7 @@ const SellerEarningsLocal = (props: any) => {
           <Text style={styles.trxMeta}>{formatDate(item.updated_at || item.created_at)}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={[styles.trxAmount, { color: '#15803D' }]}>+MYR {(item.price_paid || item.service?.price_lite || 0).toFixed(2)}</Text>
+          <Text style={[styles.trxAmount, { color: '#15803D' }]}>+MYR {netAmt.toFixed(2)}</Text>
         </View>
       </TouchableOpacity>
     );
@@ -473,7 +477,11 @@ export default function ProfileScreen() {
         const dName = pData.display_name || pData.full_name || '';
         setBillName(dName); setBuyerName(dName);
         if (pData.speak_language) setBuyerLanguages(pData.speak_language);
-        if (pData.country) { setBillCountry(pData.country); setBuyerCountry(pData.country); }
+        if (pData.country) {
+          const baseCountry = pData.country.split('·')[0].trim();
+          setBillCountry(baseCountry || 'Malaysia');
+          setBuyerCountry(baseCountry || 'Malaysia');
+        }
       }
 
       const { data: rawOrders, error } = await supabase
@@ -510,25 +518,25 @@ export default function ProfileScreen() {
         setBoughtOrders(bOrders);
         setReceivedOrders(rOrders);
 
-        // 🚀 7天清算期结算引擎
+        // 🚀 7天清算期结算引擎（优先扣除平台抽佣后的 seller_net_payout）
         let activeAmt = 0, clearingAmt = 0, availableAmt = 0, totalEarnedAmt = 0, expensesAmt = 0;
         const now = new Date().getTime();
 
         rOrders.forEach((o: any) => {
-          const price = Number(o.price_paid) || Number(o.service?.price_lite) || 0;
+          const netPrice = Number(o.seller_net_payout) || Number(o.base_amount) || Number(o.price_paid) || Number(o.service?.price_lite) || 0;
           const orderStatus = (o.status || '').toLowerCase();
 
           if (orderStatus === 'in_progress' || orderStatus === 'pending' || orderStatus === 'delivered') {
-            activeAmt += price;
+            activeAmt += netPrice;
           } else if (orderStatus === 'completed') {
-            totalEarnedAmt += price;
+            totalEarnedAmt += netPrice;
             const completedDate = new Date(o.updated_at || o.created_at).getTime();
             const daysPassed = (now - completedDate) / (1000 * 3600 * 24);
 
             if (daysPassed < 7) {
-              clearingAmt += price;
+              clearingAmt += netPrice;
             } else {
-              availableAmt += price;
+              availableAmt += netPrice;
             }
           }
         });
@@ -754,7 +762,7 @@ export default function ProfileScreen() {
                 <TextInput style={styles.formInput} value={billZip} onChangeText={setBillZip} placeholder="Enter postal code" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Tax ID / SSM No.</Text>
+                <Text style={styles.formLabel}>Tax ID / SSM / ACRA No.</Text>
                 <TextInput style={styles.formInput} value={billTax} onChangeText={setBillTax} placeholder="Optional" placeholderTextColor="#94A3B8" />
               </View>
 
@@ -1047,7 +1055,13 @@ export default function ProfileScreen() {
       <View style={styles.container}>
         <View style={styles.profileHeader}>
           <View style={styles.avatarPlaceholder}>{profile?.avatar_url ? (<Image source={{ uri: profile.avatar_url }} style={{ width: 50, height: 50, borderRadius: 25 }} />) : (<Text style={{ fontSize: 24 }}>⚡️</Text>)}</View>
-          <View style={{ flex: 1 }}><Text style={styles.userName} numberOfLines={1}>{profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}</Text><Text style={styles.userEmail} numberOfLines={1}>{user?.email}</Text></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.userName} numberOfLines={1}>{profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}</Text>
+            <Text style={styles.userEmail} numberOfLines={1}>{user?.email}</Text>
+          </View>
+          {profile?.is_subscribed && (
+            <View style={styles.proTagHeader}><Text style={styles.proTagHeaderTxt}>👑 PRO</Text></View>
+          )}
         </View>
 
         <View style={{ flex: 1, width: '100%' }}>
@@ -1091,6 +1105,11 @@ export default function ProfileScreen() {
                 <View style={styles.menuSectionWrapper}>
                   <MenuItem title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
                   <MenuItem title="Provider Profile" onPress={() => router.push('/become-seller')} />
+                  <MenuItem
+                    title="👑 Pro Subscription & Ads Boost"
+                    badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
+                    onPress={() => router.push('/upgrade-pro')}
+                  />
                   <MenuItem title="Manage Services" onPress={() => setActiveView('seller_services')} />
                   <MenuItem title="Earnings" onPress={() => setActiveView('seller_earnings')} />
                   <MenuItem title="Account settings" onPress={() => setActiveView('account_settings')} />
@@ -1280,7 +1299,7 @@ export default function ProfileScreen() {
                   <Text style={styles.filterOptionTxt}>{opt}</Text>
                 </TouchableOpacity>
               ))}
-              {filterModal.type === 'Currency' && ['All Currencies', 'MYR', 'USD'].map(opt => (
+              {filterModal.type === 'Currency' && ['All Currencies', 'MYR', 'SGD'].map(opt => (
                 <TouchableOpacity key={opt} style={styles.filterOptionBtn} onPress={() => { setBillingFilterCurrency(opt); setFilterModal({ visible: false, type: 'Currency' }); }}>
                   <Text style={styles.filterOptionTxt}>{opt}</Text>
                 </TouchableOpacity>
@@ -1422,10 +1441,14 @@ const styles = StyleSheet.create({
   filterOptionBtn: { padding: 16, borderBottomWidth: 1, borderColor: '#F1F5F9', backgroundColor: '#FFF' }, filterOptionTxt: { fontSize: 15, fontWeight: '600', color: '#1E293B' },
   menuSectionWrapper: { borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingBottom: 10, marginBottom: 15 },
   menuItemBorder: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }, menuIcon: { fontSize: 18, marginRight: 12, width: 24, textAlign: 'center' }, menuTitle: { flex: 1, fontSize: 16, fontWeight: '600', color: '#334155' }, menuItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  menuBadge: { backgroundColor: '#FEF9C3', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: '#FDCB02' },
+  menuBadgeTxt: { fontSize: 10, fontWeight: '900', color: '#1E1E1E' },
   customCheckbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1.5, borderColor: '#CBD5E1', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
   customCheckboxChecked: { backgroundColor: '#FDCB02', borderColor: '#FDCB02' },
   customCheckmark: { color: '#1E1E1E', fontSize: 12, fontWeight: '900' },
   profileHeader: { flexDirection: 'row', alignItems: 'center', paddingTop: 20, paddingBottom: 15 }, avatarPlaceholder: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#FEF9C3', borderWidth: 1, borderColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginRight: 15 }, userName: { fontSize: 18, fontWeight: '800', color: '#111' }, userEmail: { fontSize: 13, color: '#64748B', marginTop: 2 },
+  proTagHeader: { backgroundColor: '#1E1E1E', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: '#FDCB02' },
+  proTagHeaderTxt: { fontSize: 11, fontWeight: '900', color: '#FDCB02' },
   switchRoleBtn: { borderWidth: 1.5, borderColor: '#1E1E1E', backgroundColor: '#FDCB02', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginBottom: 12 }, switchRoleBtnTxt: { fontSize: 15, fontWeight: '900', color: '#1E1E1E' },
   strengthBox: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 20 }, strengthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, strengthTitle: { fontSize: 12, fontWeight: '800', color: '#1E293B' }, strengthPct: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' }, progressBarBg: { height: 6, backgroundColor: '#E2E8F0', borderRadius: 3, overflow: 'hidden' }, progressBarFill: { height: 6, borderRadius: 3 },
   scrollSettings: { flexGrow: 1, paddingBottom: 150, paddingHorizontal: 0 },

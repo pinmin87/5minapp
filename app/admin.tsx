@@ -1,8 +1,9 @@
-// app/admin.tsx (5minute 5级权限总控台 + 销售报表 + 订单账单 + 客服/纠纷隔离中心)
+// app/admin.tsx (5minute 5级权限总控台 + 商业变现中心 + 销售报表 + 订单账单 + 客服/纠纷隔离)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AdminChatTab from '../components/admin/AdminChatTab';
+import AdminMonetizationTab from '../components/admin/AdminMonetizationTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
 import AdminOverviewTab from '../components/admin/AdminOverviewTab';
 import AdminReportsTab from '../components/admin/AdminReportsTab';
@@ -12,15 +13,16 @@ import AdminUsersTab from '../components/admin/AdminUsersTab';
 import { supabase } from '../lib/supabase';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
-  owner: ['overview', 'reports', 'services', 'users', 'orders', 'chat', 'roles'],
-  manager: ['overview', 'reports', 'services', 'users', 'orders', 'chat', 'roles'],
+  owner: ['overview', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'roles'],
+  manager: ['overview', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'roles'],
   super_admin: ['services', 'users', 'chat'],
   operations_manager: ['overview', 'reports', 'orders', 'chat'],
-  accountant: ['overview', 'reports', 'orders'],
+  accountant: ['overview', 'monetization', 'reports', 'orders'],
 };
 
 const ALL_TABS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'monetization', label: 'Monetization' },
   { key: 'reports', label: 'Reports' },
   { key: 'services', label: 'Services' },
   { key: 'users', label: 'Users' },
@@ -177,6 +179,13 @@ export default function AdminDashboardScreen() {
               onSwitchTab={setActiveTab}
               canDownload={isOwner}
               showBanner={showBanner}
+            />
+          )}
+          {activeTab === 'monetization' && (
+            <AdminMonetizationTab
+              canEditPricing={isOwner}
+              showBanner={showBanner}
+              onRefreshParent={fetchAllAdminData}
             />
           )}
           {activeTab === 'reports' && (
