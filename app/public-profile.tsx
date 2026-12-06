@@ -1,4 +1,4 @@
-// app/public-profile.tsx (全链路联动版：MYR币种 + 完整资质作品集展示 + 一键分享链接 + Carsome黄主题)
+// app/public-profile.tsx (全链路联动版：精确州县市覆盖标签 + 官方核验执照勋章 + MYR币种)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, Image, Linking, Platform, SafeAreaView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-const parseJsonArray = (val: any) => {
+const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
   if (Array.isArray(val)) return val;
   try { return JSON.parse(val); } catch { return []; }
@@ -138,15 +138,15 @@ export default function PublicProfileScreen() {
   const sellerName = profile.display_name || profile.full_name || 'Verified Expert';
   const joinDate = profile.created_at ? new Date(profile.created_at).getFullYear() : '2026';
 
-  let displayLangs: string[] = [];
-  if (profile.speak_language) {
-    displayLangs = profile.speak_language.split(',').map((s: string) => s.trim()).filter(Boolean);
-  }
+  const displayLangs = profile.speak_language
+    ? profile.speak_language.split(',').map((s: string) => s.trim()).filter(Boolean)
+    : [];
 
-  let displaySkills: string[] = [];
-  if (profile.skills_and_expertise) {
-    displaySkills = profile.skills_and_expertise.split(',').map((s: string) => s.trim()).filter(Boolean);
-  }
+  const displaySkills = profile.skills_and_expertise
+    ? profile.skills_and_expertise.split(',').map((s: string) => s.trim()).filter(Boolean)
+    : [];
+
+  const coverageDistricts = parseJsonArray(profile.service_areas);
 
   const renderHeader = () => (
     <View style={styles.headerSection}>
@@ -160,12 +160,18 @@ export default function PublicProfileScreen() {
           <View style={styles.onlineDot} />
         </View>
         <Text style={styles.name}>{sellerName}</Text>
-        <Text style={styles.tagline}>{profile.title || (profile.is_seller ? 'Verified Service Provider' : '5minute Member')}</Text>
+        <Text style={styles.tagline}>{profile.title || (profile.is_seller ? 'Service Provider' : '5minute Member')}</Text>
+
+        {profile.license_verified && (
+          <View style={styles.verifiedPill}>
+            <Text style={styles.verifiedPillTxt}>🏅 VERIFIED LICENSE & CREDENTIALS</Text>
+          </View>
+        )}
 
         <View style={styles.ratingRow}>
           <Text style={styles.star}>★</Text>
           <Text style={styles.ratingScore}>5.0</Text>
-          <Text style={styles.ratingCount}>({profile.is_seller ? 'Verified Pro' : 'Verified Member'})</Text>
+          <Text style={styles.ratingCount}>({profile.is_seller ? 'Active Pro' : 'Member'})</Text>
         </View>
 
         {isOwner ? (
@@ -187,11 +193,59 @@ export default function PublicProfileScreen() {
       </View>
 
       <View style={styles.statsGrid}>
-        <View style={styles.statBox}><Text style={styles.statLabel}>Region / Service Area</Text><Text style={styles.statValue}>{profile.country || 'Malaysia'}</Text></View>
-        <View style={styles.statBox}><Text style={styles.statLabel}>Member since</Text><Text style={styles.statValue}>{joinDate}</Text></View>
-        <View style={styles.statBox}><Text style={styles.statLabel}>Experience</Text><Text style={styles.statValue}>{profile.work_experience || 'Verified'}</Text></View>
-        <View style={styles.statBox}><Text style={styles.statLabel}>Custom Orders</Text><Text style={styles.statValue}>{profile.accepts_custom_orders !== false ? '✅ Accepting' : '⏸️ Paused'}</Text></View>
+        <View style={styles.statBox}>
+          <Text style={styles.statLabel}>State / Region</Text>
+          <Text style={styles.statValue}>{profile.service_state || profile.country || 'Malaysia'}</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={styles.statLabel}>Member since</Text>
+          <Text style={styles.statValue}>{joinDate}</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={styles.statLabel}>Experience</Text>
+          <Text style={styles.statValue}>{profile.work_experience || 'Experienced'}</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={styles.statLabel}>Custom Orders</Text>
+          <Text style={styles.statValue}>{profile.accepts_custom_orders !== false ? '✅ Accepting' : '⏸️ Paused'}</Text>
+        </View>
       </View>
+
+      {/* 独立展示：服务覆盖县市区域 */}
+      {coverageDistricts.length > 0 && (
+        <View style={styles.aboutSection}>
+          <Text style={styles.sectionTitle}>📍 Service Coverage Areas ({profile.service_state || 'Malaysia'})</Text>
+          <View style={styles.skillsWrapper}>
+            {coverageDistricts.map((area: string, idx: number) => (
+              <View key={idx} style={styles.areaBadge}>
+                <Text style={styles.areaBadgeTxt}>{area}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* 独立展示：可核验执照与专业证书 */}
+      {(profile.certifications || profile.license_doc_url || profile.education) && (
+        <View style={[styles.aboutSection, profile.license_verified && { borderColor: '#10B981', borderWidth: 1.5 }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>🏅 Licenses & Certifications</Text>
+            <View style={[styles.statusPill, profile.license_verified ? styles.statusPillGreen : styles.statusPillGray]}>
+              <Text style={[styles.statusPillTxt, { color: profile.license_verified ? '#065F46' : '#64748B' }]}>
+                {profile.license_verified ? '✅ VERIFIED' : 'UNVERIFIED'}
+              </Text>
+            </View>
+          </View>
+
+          {profile.certifications ? <Text style={styles.bioText}>• {profile.certifications}</Text> : null}
+          {profile.education ? <Text style={styles.bioText}>• Education: {profile.education}</Text> : null}
+          {profile.license_doc_url ? (
+            <TouchableOpacity style={[styles.linkBtn, { marginTop: 10 }]} onPress={() => Linking.openURL(profile.license_doc_url)}>
+              <Text style={styles.linkBtnTxt}>📄 View Supporting License / Certificate →</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      )}
 
       <View style={styles.aboutSection}>
         <Text style={styles.sectionTitle}>About {sellerName}</Text>
@@ -216,15 +270,6 @@ export default function PublicProfileScreen() {
             <Text style={styles.bioText}>No skills listed yet.</Text>
           )}
         </View>
-
-        {(profile.education || profile.certifications) && (
-          <>
-            <View style={styles.divider} />
-            <Text style={styles.sectionTitle}>Licenses, Certifications & Education</Text>
-            {profile.certifications ? <Text style={styles.bioText}>🏅 {profile.certifications}</Text> : null}
-            {profile.education ? <Text style={styles.bioText}>🎓 {profile.education}</Text> : null}
-          </>
-        )}
 
         {(profile.portfolio_website || profile.intro_video) && (
           <>
@@ -320,7 +365,9 @@ const styles = StyleSheet.create({
   avatarInitial: { fontSize: 36, fontWeight: '900', color: '#1E1E1E' },
   onlineDot: { position: 'absolute', bottom: 5, right: 5, width: 20, height: 20, borderRadius: 10, backgroundColor: '#10B981', borderWidth: 3, borderColor: '#FFF' },
   name: { fontSize: 22, fontWeight: '900', color: '#1E293B', marginBottom: 4 },
-  tagline: { fontSize: 14, color: '#64748B', fontWeight: '600', marginBottom: 10, textAlign: 'center' },
+  tagline: { fontSize: 14, color: '#64748B', fontWeight: '600', marginBottom: 8, textAlign: 'center' },
+  verifiedPill: { backgroundColor: '#DCFCE7', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: '#10B981', marginBottom: 10 },
+  verifiedPillTxt: { fontSize: 11, fontWeight: '900', color: '#065F46' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
   star: { color: '#F59E0B', fontSize: 16, marginRight: 4, marginTop: -2 },
   ratingScore: { fontSize: 15, fontWeight: '900', color: '#1E293B', marginRight: 6 },
@@ -337,9 +384,15 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '900', color: '#1E293B', marginBottom: 12 },
   bioText: { fontSize: 14, color: '#475569', lineHeight: 22 },
   divider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 20 },
-  skillsWrapper: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  skillsWrapper: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   skillChip: { backgroundColor: '#FEFCE8', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#FDCB02' },
   skillTxt: { fontSize: 13, color: '#1E293B', fontWeight: '700' },
+  areaBadge: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
+  areaBadgeTxt: { fontSize: 12, color: '#1E293B', fontWeight: '700' },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusPillGreen: { backgroundColor: '#DCFCE7' },
+  statusPillGray: { backgroundColor: '#F1F5F9' },
+  statusPillTxt: { fontSize: 10, fontWeight: '900' },
   linkBtn: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
   linkBtnTxt: { fontSize: 13, fontWeight: '800', color: '#2563EB' },
   listContent: { paddingBottom: 120 },

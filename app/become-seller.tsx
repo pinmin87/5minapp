@@ -1,4 +1,4 @@
-// app/become-seller.tsx (全链路联动版：补齐11项完整度字段 + 本地服务区域 + PWA防遮挡 + Carsome黄)
+// app/become-seller.tsx (全链路联动版：马来西亚州县市多选 + 独立可核验执照板块 + 11项完整度 + Carsome黄)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -7,23 +7,42 @@ import { supabase } from '../lib/supabase';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Arabic', 'Bengali', 'Danish', 'Dutch', 'French', 'German', 'Hindi', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Portuguese', 'Russian', 'Spanish', 'Tamil', 'Thai', 'Turkish', 'Vietnamese'];
-const ALL_COUNTRIES = ['Malaysia', 'Singapore', 'United States', 'Indonesia', 'Thailand', 'Brunei', 'Philippines', 'Vietnam', 'China', 'Hong Kong', 'Taiwan', 'Australia', 'United Kingdom', 'Canada', 'New Zealand', 'India', 'Japan', 'South Korea', 'France', 'Germany', 'Italy', 'Spain', 'UAE', 'Saudi Arabia'];
-const SERVICE_AREAS_MY_SG = [
-  'Johor Bahru (JB / Skudai / Mount Austin / Kulai)',
-  'Kuala Lumpur & Selangor (Klang Valley)',
-  'Penang (Island & Butterworth)',
-  'Melaka & Negeri Sembilan',
-  'Perak (Ipoh)',
-  'Sabah & Sarawak',
-  'All Malaysia (Nationwide / Remote)',
-  'Singapore (Islandwide)',
-];
+const ALL_COUNTRIES = ['Malaysia', 'Singapore', 'Indonesia', 'Thailand', 'Brunei', 'Philippines', 'Vietnam', 'China', 'Hong Kong', 'Taiwan', 'Australia', 'United Kingdom', 'United States', 'Canada', 'New Zealand', 'India', 'Japan', 'South Korea'];
+
+// 马来西亚全州与主要县市字典（供前后筛查精准匹配）
+export const MALAYSIA_LOCATIONS: Record<string, string[]> = {
+  'Johor': ['Johor Bahru (JB)', 'Skudai', 'Mount Austin', 'Iskandar Puteri / Nusajaya', 'Bukit Indah', 'Kulai', 'Senai', 'Pasir Gudang', 'Masai', 'Ulu Tiram', 'Pekan Nanas', 'Pontian', 'Batu Pahat', 'Kluang', 'Muar', 'Segamat', 'Kota Tinggi', 'Mersing'],
+  'Kuala Lumpur': ['KLCC / Bukit Bintang', 'Cheras', 'Kepong', 'Mont Kiara / Sri Hartamas', 'Bangsar / Mid Valley', 'Setapak / Wangsa Maju', 'Sentul', 'Seputeh / Old Klang Road', 'Taman Tun Dr Ismail (TTDI)', 'Bukit Jalil / Sri Petaling'],
+  'Selangor': ['Petaling Jaya (PJ)', 'Subang Jaya / USJ', 'Shah Alam', 'Puchong', 'Klang', 'Kajang', 'Cheras Selangor', 'Seri Kembangan', 'Cyberjaya', 'Sepang', 'Ampang', 'Damansara / Kota Damansara', 'Rawang', 'Sungai Buloh', 'Bangi'],
+  'Penang': ['George Town', 'Bayan Lepas', 'Gelugor', 'Tanjung Tokong / Tanjung Bungah', 'Air Itam', 'Butterworth', 'Bukit Mertajam', 'Batu Kawan', 'Nibong Tebal', 'Kepala Batas'],
+  'Melaka': ['Melaka City', 'Ayer Keroh', 'Batu Berendam', 'Cheng', 'Alor Gajah', 'Jasin', 'Klebang'],
+  'Negeri Sembilan': ['Seremban', 'Nilai', 'Port Dickson', 'Senawang', 'Bahau', 'Tampin'],
+  'Perak': ['Ipoh', 'Taiping', 'Sitiawan / Manjung', 'Teluk Intan', 'Kampar', 'Batu Gajah', 'Sungai Siput'],
+  'Pahang': ['Kuantan', 'Bentong / Genting', 'Temerloh', 'Cameron Highlands', 'Raub', 'Pekan'],
+  'Kedah': ['Alor Setar', 'Sungai Petani', 'Kulim', 'Langkawi', 'Jitra'],
+  'Kelantan': ['Kota Bharu', 'Pasir Mas', 'Tanah Merah', 'Tumpat'],
+  'Terengganu': ['Kuala Terengganu', 'Kemaman', 'Dungun', 'Besut'],
+  'Perlis': ['Kangar', 'Arau', 'Padang Besar'],
+  'Putrajaya': ['All Putrajaya Precincts'],
+  'Sabah': ['Kota Kinabalu', 'Sandakan', 'Tawau', 'Lahad Datu', 'Penampang', 'Keningau'],
+  'Sarawak': ['Kuching', 'Miri', 'Sibu', 'Bintulu', 'Kota Samarahan'],
+  'All Malaysia': ['Nationwide / Remote Service'],
+};
+
+const MALAYSIA_STATES = Object.keys(MALAYSIA_LOCATIONS);
+
+const parseJsonArray = (val: any): string[] => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try { return JSON.parse(val); } catch { return []; }
+};
 
 export default function BecomeSellerScreen() {
   const navigation = useNavigation();
   const scrollRef = useRef<ScrollView>(null);
 
   const [loading, setLoading] = useState(false);
+  const [uploadingLicense, setUploadingLicense] = useState(false);
   const [initLoading, setInitLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
@@ -31,20 +50,30 @@ export default function BecomeSellerScreen() {
   const [displayName, setDisplayName] = useState('');
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
+
+  // 地区与服务覆盖州县市
   const [country, setCountry] = useState('Malaysia');
-  const [serviceArea, setServiceArea] = useState('');
+  const [serviceState, setServiceState] = useState('Johor');
+  const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
+  const [customArea, setCustomArea] = useState('');
+
   const [title, setTitle] = useState('');
   const [about, setAbout] = useState('');
   const [skills, setSkills] = useState('');
   const [workExp, setWorkExp] = useState('');
   const [education, setEducation] = useState('');
+
+  // 独立可核验执照与证书
   const [certifications, setCertifications] = useState('');
+  const [licenseDocUrl, setLicenseDocUrl] = useState('');
+  const [licenseVerified, setLicenseVerified] = useState(false);
+
   const [introVideo, setIntroVideo] = useState('');
   const [portfolio, setPortfolio] = useState('');
 
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isCountryOpen, setIsCountryOpen] = useState(false);
-  const [isAreaOpen, setIsAreaOpen] = useState(false);
+  const [isStateOpen, setIsStateOpen] = useState(false);
 
   const showBanner = (type: 'error' | 'success', text: string) => {
     setFeedback({ type, text });
@@ -59,13 +88,31 @@ export default function BecomeSellerScreen() {
         if (data) {
           setAvatarUrl(data.avatar_url || '');
           setDisplayName(data.display_name || data.full_name || '');
-          setCountry(data.country || 'Malaysia');
+
+          const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
+          setCountry(ALL_COUNTRIES.includes(rawCountry) ? rawCountry : 'Malaysia');
+
+          if (data.service_state && MALAYSIA_STATES.includes(data.service_state)) {
+            setServiceState(data.service_state);
+          }
+
+          const savedAreas = parseJsonArray(data.service_areas);
+          if (savedAreas.length > 0) {
+            const stateList = MALAYSIA_LOCATIONS[data.service_state || 'Johor'] || [];
+            const matched = savedAreas.filter((a) => stateList.includes(a));
+            const extra = savedAreas.filter((a) => !stateList.includes(a));
+            setSelectedAreas(matched);
+            if (extra.length > 0) setCustomArea(extra.join(', '));
+          }
+
           setTitle(data.title || '');
           setAbout(data.about || '');
           setSkills(data.skills_and_expertise || '');
           setWorkExp(data.work_experience || '');
           setEducation(data.education || '');
           setCertifications(data.certifications || '');
+          setLicenseDocUrl(data.license_doc_url || '');
+          setLicenseVerified(!!data.license_verified);
           setIntroVideo(data.intro_video || '');
           setPortfolio(data.portfolio_website || '');
 
@@ -85,13 +132,17 @@ export default function BecomeSellerScreen() {
     fetchProfile();
   }, []);
 
-  // 实时计算与 two.tsx 完全一致的 11 项资料完整度
   const finalLangPreview = [...selectedLangs, ...(customLang.trim() ? [customLang.trim()] : [])].join(', ');
+  const finalAreasPreview = [
+    ...selectedAreas,
+    ...customArea.split(',').map((s) => s.trim()).filter(Boolean),
+  ];
+
   const strengthFields = [
     displayName,
     finalLangPreview,
     title,
-    country,
+    country && (country !== 'Malaysia' || finalAreasPreview.length > 0) ? 'ok' : '',
     about,
     skills,
     workExp,
@@ -134,11 +185,59 @@ export default function BecomeSellerScreen() {
     }
   };
 
+  const pickLicenseDoc = async () => {
+    setFeedback(null);
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      quality: 0.5,
+    });
+
+    if (!result.canceled) {
+      setUploadingLicense(true);
+      try {
+        const img = result.assets[0];
+        const fileName = `license_${Date.now()}.jpg`;
+        const response = await fetch(img.uri);
+        const blob = await response.blob();
+
+        const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+        if (uploadError) throw uploadError;
+
+        const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
+        setLicenseDocUrl(data.publicUrl);
+        setLicenseVerified(false); // 重新上传证件后重置为待核验
+        showBanner('success', '✅ License / Certificate image uploaded! Save profile to submit for Admin verification.');
+      } catch (err: any) {
+        showBanner('error', `❌ Document upload failed: ${err.message}`);
+      } finally {
+        setUploadingLicense(false);
+      }
+    }
+  };
+
   const toggleLanguage = (lang: string) => {
     if (selectedLangs.includes(lang)) {
-      setSelectedLangs(selectedLangs.filter(l => l !== lang));
+      setSelectedLangs(selectedLangs.filter((l) => l !== lang));
     } else {
       setSelectedLangs([...selectedLangs, lang]);
+    }
+  };
+
+  const toggleDistrict = (area: string) => {
+    if (selectedAreas.includes(area)) {
+      setSelectedAreas(selectedAreas.filter((a) => a !== area));
+    } else {
+      setSelectedAreas([...selectedAreas, area]);
+    }
+  };
+
+  const selectAllDistrictsInState = () => {
+    const allInState = MALAYSIA_LOCATIONS[serviceState] || [];
+    if (selectedAreas.length === allInState.length) {
+      setSelectedAreas([]);
+    } else {
+      setSelectedAreas([...allInState]);
     }
   };
 
@@ -156,15 +255,20 @@ export default function BecomeSellerScreen() {
       return;
     }
 
+    if (country === 'Malaysia' && finalAreasPreview.length === 0) {
+      showBanner('error', `⚠️ Please select at least one district/city in ${serviceState} that you cover.`);
+      return;
+    }
+
     setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please sign in first.');
 
-      // 若选择了具体服务区域，自动拼接到 Country 方便前后台统一展示（不破坏现有数据库列结构）
-      const formattedRegion = serviceArea.trim()
-        ? `${country || 'Malaysia'} · ${serviceArea.trim()}`
-        : (country || 'Malaysia');
+      const formattedCountrySummary =
+        country === 'Malaysia'
+          ? `Malaysia · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`
+          : country;
 
       const updates = {
         id: session.user.id,
@@ -173,12 +277,16 @@ export default function BecomeSellerScreen() {
         full_name: displayName.trim(),
         speak_language: finalLangs.join(', '),
         title: title.trim(),
-        country: formattedRegion,
+        country: formattedCountrySummary,
+        service_state: country === 'Malaysia' ? serviceState : country,
+        service_areas: country === 'Malaysia' ? finalAreasPreview : [],
         about: about.trim(),
         skills_and_expertise: skills.trim(),
         work_experience: workExp.trim(),
         education: education.trim(),
         certifications: certifications.trim(),
+        license_doc_url: licenseDocUrl.trim(),
+        license_verified: licenseVerified,
         intro_video: introVideo.trim(),
         portfolio_website: portfolio.trim(),
         is_seller: true,
@@ -187,7 +295,7 @@ export default function BecomeSellerScreen() {
       const { error } = await supabase.from('profiles').upsert(updates);
       if (error) throw error;
 
-      showBanner('success', '✅ Provider profile saved & synced across platform! Redirecting...');
+      showBanner('success', '✅ Provider profile & service coverage synced across platform! Redirecting...');
       setTimeout(() => {
         router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
       }, 900);
@@ -207,6 +315,8 @@ export default function BecomeSellerScreen() {
   };
 
   if (initLoading) return <View style={styles.center}><ActivityIndicator size="large" color="#FDCB02" /></View>;
+
+  const currentStateDistricts = MALAYSIA_LOCATIONS[serviceState] || [];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -243,7 +353,6 @@ export default function BecomeSellerScreen() {
           </View>
         )}
 
-        {/* 实时资料完整度进度条（与 two.tsx 完全同步） */}
         <View style={styles.strengthCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
             <Text style={styles.strengthLabel}>Profile Strength (Synced with Dashboard)</Text>
@@ -254,8 +363,8 @@ export default function BecomeSellerScreen() {
           </View>
           <Text style={styles.strengthHint}>
             {country && about.trim() && skills.trim()
-              ? '✅ Service publishing unlocked! Fill more fields to reach 100%.'
-              : '⚠️ Complete Country, About & Skills to unlock publishing live services.'}
+              ? '✅ Service publishing unlocked! Complete more fields to reach 100%.'
+              : '⚠️ Complete Service Area, About & Skills to unlock publishing live services.'}
           </Text>
         </View>
 
@@ -271,6 +380,7 @@ export default function BecomeSellerScreen() {
           <Text style={styles.avatarHint}>Clear logo or profile photo builds trust with local customers.</Text>
         </View>
 
+        {/* 板块 1：基本认证信息 */}
         <View style={styles.formBox}>
           <Text style={styles.sectionHeader}>1. Mandatory Credentials</Text>
 
@@ -304,69 +414,167 @@ export default function BecomeSellerScreen() {
             </ScrollView>
           )}
           <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Not found? Type other languages here" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
+        </View>
 
-          <View style={styles.divider} />
-
-          <Text style={styles.sectionHeader}>2. Service Coverage & Core Expertise</Text>
+        {/* 板块 2：精细化服务覆盖州属与县市（供买家精准筛选） */}
+        <View style={[styles.formBox, { marginTop: 16 }]}>
+          <Text style={styles.sectionHeader}>2. Service Coverage Area (State & Districts)</Text>
+          <Text style={styles.subHelper}>Select the exact State and Districts/Cities you serve so local buyers can filter and find you quickly.</Text>
 
           <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsCountryOpen(!isCountryOpen)}>
-            <Text style={styles.dropdownTriggerTxt}>{country || 'Select Country...'}</Text>
+          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}>
+            <Text style={styles.dropdownTriggerTxt}>{country}</Text>
             <Text style={styles.arrowIcon}>{isCountryOpen ? '▲' : '▼'}</Text>
           </TouchableOpacity>
 
           {isCountryOpen && (
             <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
               {ALL_COUNTRIES.map(c => (
-                <TouchableOpacity key={c} style={styles.menuItemRow} onPress={() => { setCountry(c.split(' · ')[0]); setIsCountryOpen(false); }}>
-                  <Text style={[styles.menuItemText, country.startsWith(c) && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {country.startsWith(c) ? '📍 ' : ''}{c}
+                <TouchableOpacity key={c} style={styles.menuItemRow} onPress={() => { setCountry(c); setIsCountryOpen(false); }}>
+                  <Text style={[styles.menuItemText, country === c && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    {country === c ? '📍 ' : ''}{c}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
           )}
 
-          <Text style={styles.label}>Service Coverage Area / City (Quick Pick or Type)</Text>
-          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsAreaOpen(!isAreaOpen)}>
-            <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{serviceArea || 'Select coverage area (e.g. Johor Bahru, KL)...'}</Text>
-            <Text style={styles.arrowIcon}>{isAreaOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
+          {country === 'Malaysia' && (
+            <>
+              <Text style={styles.label}>State in Malaysia <Text style={{ color: '#EF4444' }}>*</Text></Text>
+              <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
+                <Text style={styles.dropdownTriggerTxt}>🇲🇾 {serviceState}</Text>
+                <Text style={styles.arrowIcon}>{isStateOpen ? '▲' : '▼'}</Text>
+              </TouchableOpacity>
 
-          {isAreaOpen && (
-            <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-              {SERVICE_AREAS_MY_SG.map(area => (
-                <TouchableOpacity key={area} style={styles.menuItemRow} onPress={() => { setServiceArea(area); setIsAreaOpen(false); }}>
-                  <Text style={[styles.menuItemText, serviceArea === area && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {serviceArea === area ? '📌 ' : ''}{area}
+              {isStateOpen && (
+                <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+                  {MALAYSIA_STATES.map(st => (
+                    <TouchableOpacity
+                      key={st}
+                      style={styles.menuItemRow}
+                      onPress={() => {
+                        setServiceState(st);
+                        setSelectedAreas([]);
+                        setIsStateOpen(false);
+                      }}
+                    >
+                      <Text style={[styles.menuItemText, serviceState === st && { fontWeight: '900', color: '#1E1E1E' }]}>
+                        {serviceState === st ? '📌 ' : ''}{st}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
+                <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+                  Districts / Cities Covered in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
+                </Text>
+                <TouchableOpacity onPress={selectAllDistrictsInState}>
+                  <Text style={styles.selectAllTxt}>
+                    {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
                   </Text>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
+              </View>
+
+              <View style={styles.chipsContainer}>
+                {currentStateDistricts.map((area) => {
+                  const active = selectedAreas.includes(area);
+                  return (
+                    <TouchableOpacity
+                      key={area}
+                      style={[styles.areaChip, active && styles.areaChipActive]}
+                      onPress={() => toggleDistrict(area)}
+                    >
+                      <Text style={[styles.areaChipTxt, active && styles.areaChipTxtActive]}>
+                        {active ? '✓ ' : '+ '}{area}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.label}>Additional Towns / Taman (Optional, separate with commas)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Taman Molek, Setia Tropika, Bandar Dato Onn"
+                placeholderTextColor="#94A3B8"
+                value={customArea}
+                onChangeText={setCustomArea}
+              />
+            </>
           )}
-          <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Or type specific areas (e.g. Skudai, Mount Austin, Bukit Indah)" placeholderTextColor="#94A3B8" value={serviceArea} onChangeText={setServiceArea} />
+        </View>
+
+        {/* 板块 3：独立可核验执照与专业证书 */}
+        <View style={[styles.formBox, { marginTop: 16, borderColor: licenseVerified ? '#10B981' : '#E2E8F0' }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>3. Verifiable Licenses & Certifications</Text>
+            <View style={[styles.verifyBadge, licenseVerified ? styles.verifyBadgeDone : styles.verifyBadgePending]}>
+              <Text style={[styles.verifyBadgeTxt, { color: licenseVerified ? '#065F46' : '#854D0E' }]}>
+                {licenseVerified ? '✅ VERIFIED BY 5MINUTE' : '⏳ PENDING VERIFICATION'}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.subHelper}>
+            Submit your SSM Registration, CIDB Green Card, Suruhanjaya Tenaga, or professional certificates for official platform verification.
+          </Text>
+
+          <Text style={styles.label}>License / Registration Details & Numbers</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. SSM: 202403123456 / CIDB Green Card / Suruhanjaya Tenaga PW4"
+            placeholderTextColor="#94A3B8"
+            value={certifications}
+            onChangeText={(txt) => {
+              setCertifications(txt);
+              if (licenseVerified) setLicenseVerified(false);
+            }}
+          />
+
+          <Text style={styles.label}>Supporting Certificate / License Photo or Document Link</Text>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+            <TouchableOpacity style={styles.uploadDocBtn} onPress={pickLicenseDoc} disabled={uploadingLicense}>
+              {uploadingLicense ? (
+                <ActivityIndicator size="small" color="#1E1E1E" />
+              ) : (
+                <Text style={styles.uploadDocBtnTxt}>📎 Upload Certificate Photo</Text>
+              )}
+            </TouchableOpacity>
+            {licenseDocUrl ? <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>✓ Document Attached</Text> : null}
+          </View>
+          <TextInput
+            style={styles.input}
+            placeholder="Or paste Google Drive / PDF certificate URL..."
+            placeholderTextColor="#94A3B8"
+            value={licenseDocUrl}
+            onChangeText={(txt) => {
+              setLicenseDocUrl(txt);
+              if (licenseVerified) setLicenseVerified(false);
+            }}
+            autoCapitalize="none"
+          />
+        </View>
+
+        {/* 板块 4：专业技能、经验与作品集 */}
+        <View style={[styles.formBox, { marginTop: 16 }]}>
+          <Text style={styles.sectionHeader}>4. Expertise, Experience & Portfolio</Text>
 
           <Text style={styles.label}>Headline / Trade Title</Text>
           <TextInput style={styles.input} placeholder="e.g. Licensed Aircond Technician / Web Designer" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
 
           <Text style={styles.label}>About (Experience & Service Guarantees) <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TextInput style={[styles.input, { height: 90 }]} placeholder="Introduce your years of experience, service coverage area, warranty, and guarantees..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
+          <TextInput style={[styles.input, { height: 90 }]} placeholder="Introduce your years of experience, warranty, and service standards..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
 
           <Text style={styles.label}>Skills and Expertise (Separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
           <TextInput style={styles.input} placeholder="e.g. Aircond Servicing, Chemical Cleaning, Wiring, Plumbing" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
-
-          <View style={styles.divider} />
-
-          <Text style={styles.sectionHeader}>3. Credentials & Portfolio (100% Strength)</Text>
 
           <Text style={styles.label}>Work Experience / Years in Business</Text>
           <TextInput style={styles.input} placeholder="e.g. 8 Years in HVAC & Residential Aircond Servicing" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
 
           <Text style={styles.label}>Education / Technical Training</Text>
           <TextInput style={styles.input} placeholder="e.g. Diploma in Electrical Engineering / Technical Vocational" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
-
-          <Text style={styles.label}>Licenses & Certifications (CIDB / SSM / Suruhanjaya Tenaga)</Text>
-          <TextInput style={styles.input} placeholder="e.g. CIDB Green Card / SSM Registered / Suruhanjaya Tenaga" placeholderTextColor="#94A3B8" value={certifications} onChangeText={setCertifications} />
 
           <Text style={styles.label}>Portfolio / Facebook / Instagram / Website Link</Text>
           <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={portfolio} onChangeText={setPortfolio} autoCapitalize="none" />
@@ -379,7 +587,6 @@ export default function BecomeSellerScreen() {
           {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save Provider Profile ⚡️</Text>}
         </TouchableOpacity>
 
-        {/* 物理防遮挡占位 */}
         <View style={{ height: 150, width: '100%' }} />
       </ScrollView>
     </SafeAreaView>
@@ -408,18 +615,30 @@ const styles = StyleSheet.create({
   avatarPlaceholderTxt: { fontSize: 12, fontWeight: '700', color: '#64748B' },
   avatarHint: { fontSize: 12, color: '#64748B', marginTop: 10, fontWeight: '500' },
   formBox: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' },
-  sectionHeader: { fontSize: 12, fontWeight: '900', color: '#1E1E1E', backgroundColor: '#FDCB02', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, textTransform: 'uppercase', marginBottom: 10, marginTop: 6 },
-  label: { fontSize: 12, fontWeight: '700', color: '#64748B', marginBottom: 6, marginTop: 12 },
+  sectionHeader: { fontSize: 12, fontWeight: '900', color: '#1E1E1E', backgroundColor: '#FDCB02', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, textTransform: 'uppercase', marginBottom: 10, marginTop: 4 },
+  subHelper: { fontSize: 11, color: '#64748B', lineHeight: 16, marginBottom: 8 },
+  label: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 6, marginTop: 12 },
   input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 12, fontSize: 14, color: '#334155', backgroundColor: '#F8FAFC' },
   dropdownTrigger: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 12, backgroundColor: '#F8FAFC' },
-  dropdownTriggerTxt: { fontSize: 14, color: '#334155', flex: 1 },
+  dropdownTriggerTxt: { fontSize: 14, color: '#334155', flex: 1, fontWeight: '600' },
   arrowIcon: { fontSize: 12, color: '#94A3B8' },
-  dropdownMenuBox: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 4, padding: 4, maxHeight: 200 },
+  dropdownMenuBox: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 4, padding: 4, maxHeight: 210 },
   menuGroupTitle: { fontSize: 10, fontWeight: '900', color: '#94A3B8', padding: 6, backgroundColor: '#F8FAFC', textTransform: 'uppercase' },
   menuItemRow: { padding: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   menuItemText: { fontSize: 13, color: '#64748B' },
   menuItemTextActive: { color: '#1E1E1E', fontWeight: 'bold' },
-  divider: { height: 1, backgroundColor: '#E2E8F0', marginVertical: 20 },
+  selectAllTxt: { fontSize: 12, fontWeight: '800', color: '#D97706', textDecorationLine: 'underline' },
+  chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  areaChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
+  areaChipActive: { backgroundColor: '#FEF9C3', borderColor: '#FDCB02' },
+  areaChipTxt: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  areaChipTxtActive: { color: '#1E1E1E', fontWeight: '800' },
+  verifyBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  verifyBadgeDone: { backgroundColor: '#DCFCE7' },
+  verifyBadgePending: { backgroundColor: '#FEF9C3' },
+  verifyBadgeTxt: { fontSize: 10, fontWeight: '900' },
+  uploadDocBtn: { backgroundColor: '#F1F5F9', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
+  uploadDocBtnTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   submitBtn: { backgroundColor: '#FDCB02', padding: 18, borderRadius: 12, alignItems: 'center', marginTop: 25 },
   submitBtnTxt: { fontSize: 16, fontWeight: '900', color: '#1E1E1E' }
 });
