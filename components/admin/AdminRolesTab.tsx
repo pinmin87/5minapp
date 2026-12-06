@@ -12,17 +12,44 @@ const ROLE_RANK: Record<string, number> = {
 };
 
 const ROLE_OPTIONS = [
-  { key: 'owner', label: 'Owner (最高权限)', desc: 'Full access + Download/Export all data + Delete any records & manage all admins' },
-  { key: 'manager', label: 'Manager (全权经理)', desc: 'Full access (no data download/delete), can delete services & remove lower-rank staff' },
-  { key: 'super_admin', label: 'Super Admin (业务主管)', desc: 'Manage Services approval, Users (Providers/Buyers) & Support Chat' },
-  { key: 'operations_manager', label: 'Operations Manager (运营调度)', desc: 'View Platform Overview, Orders/Escrow tracking & Support Chat' },
-  { key: 'accountant', label: 'Accountant (财务管账)', desc: 'View Financial Overview & Orders/Billing records only' },
+  {
+    key: 'owner',
+    label: 'Owner (最高所有者)',
+    canControl: 'Overview, Reports, Services, Users, Orders & Invoices, Support Chat, Team & Roles, Download CSV & Delete Any Record',
+    cannotControl: 'None (Full System Control)',
+  },
+  {
+    key: 'manager',
+    label: 'Manager (全权经理)',
+    canControl: 'Overview, Reports, Services (incl. Delete Service), Users (Suspend/Reactivate), Orders, Support Chat, Remove Lower-Rank Staff',
+    cannotControl: 'Download/Export CSV Data, Delete User/Billing Records, Remove Owner or Fellow Manager',
+  },
+  {
+    key: 'super_admin',
+    label: 'Super Admin (业务主管)',
+    canControl: 'Services Approval (Approve/Reject), Users Directory, Customer Support Chat',
+    cannotControl: 'Financial Overview, Sales Reports, Orders & Invoices, Team & Roles',
+  },
+  {
+    key: 'operations_manager',
+    label: 'Operations Manager (运营调度)',
+    canControl: 'Platform Overview, Sales Reports, Orders & Invoices Tracking, Customer Support Chat',
+    cannotControl: 'Services Approval, Users Management, Team & Roles, Data Export',
+  },
+  {
+    key: 'accountant',
+    label: 'Accountant (财务管账)',
+    canControl: 'Financial Overview, Sales Reports (Daily/Weekly/Monthly/Yearly), Orders & Invoice Payment Status',
+    cannotControl: 'Services Approval, Users Management, Support Chat, Team & Roles, Data Export',
+  },
 ];
 
 export default function AdminRolesTab({ currentRole, showBanner }: any) {
   const [admins, setAdmins] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmRemoveEmail, setConfirmRemoveEmail] = useState<string | null>(null);
+  const [removingEmail, setRemovingEmail] = useState<string | null>(null);
 
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
@@ -48,7 +75,7 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
       return;
     }
     if (cleanEmail === 'cosmoseedssg@gmail.com') {
-      showBanner('error', '⚠️ Primary Owner role is protected.');
+      showBanner('error', '⚠️ Primary Owner account cannot be modified.');
       return;
     }
 
@@ -77,7 +104,7 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
     }
   };
 
-  const handleRemoveAdmin = async (adm: any) => {
+  const executeRemoveAdmin = async (adm: any) => {
     if (adm.email.toLowerCase() === 'cosmoseedssg@gmail.com') {
       showBanner('error', '⚠️ Primary Owner cannot be removed.');
       return;
@@ -88,22 +115,74 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
       return;
     }
 
+    setRemovingEmail(adm.email);
     try {
       const { error } = await supabase.from('admin_roles').delete().eq('email', adm.email);
       if (error) throw error;
-      showBanner('success', `✅ Removed ${adm.email} from Admin Team.`);
+      setConfirmRemoveEmail(null);
+      showBanner('success', `🗑️ Removed ${adm.email} from Admin Team.`);
       await fetchAdmins();
     } catch (err: any) {
       showBanner('error', `❌ Error: ${err.message}`);
+    } finally {
+      setRemovingEmail(null);
     }
   };
 
-  // Manager 只能分配比自己低级（rank < 4）的职位；Owner 可分配全部职位
   const assignableRoles = ROLE_OPTIONS.filter((r) => currentRole === 'owner' || (ROLE_RANK[r.key] || 0) < myRank);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-      <Text style={styles.sectionTitle}>Add / Update Admin Team Member</Text>
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+      <Text style={styles.sectionTitle}>Active Admin Team ({admins.length})</Text>
+      {loading ? (
+        <ActivityIndicator color="#FDCB02" style={{ marginBottom: 20 }} />
+      ) : (
+        <View style={{ marginBottom: 24 }}>
+          {admins.map((adm) => {
+            const isPrimaryOwner = adm.email.toLowerCase() === 'cosmoseedssg@gmail.com';
+            const canRemove = !isPrimaryOwner && (currentRole === 'owner' || (ROLE_RANK[adm.role] || 0) < myRank);
+            const isConfirming = confirmRemoveEmail === adm.email;
+            const isBusy = removingEmail === adm.email;
+
+            return (
+              <View key={adm.email} style={styles.adminCard}>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                    <Text style={styles.adminName}>{adm.name || 'Admin'}</Text>
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeTxt}>{adm.role.replace('_', ' ').toUpperCase()}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.adminEmail}>{adm.email}</Text>
+                </View>
+
+                {canRemove && (
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {isBusy ? (
+                      <ActivityIndicator size="small" color="#E11D48" />
+                    ) : isConfirming ? (
+                      <>
+                        <TouchableOpacity style={styles.confirmDelBtn} onPress={() => executeRemoveAdmin(adm)}>
+                          <Text style={styles.confirmDelTxt}>Confirm Delete</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.cancelDelBtn} onPress={() => setConfirmRemoveEmail(null)}>
+                          <Text style={styles.cancelDelTxt}>Cancel</Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <TouchableOpacity style={styles.removeBtn} onPress={() => setConfirmRemoveEmail(adm.email)}>
+                        <Text style={styles.removeBtnTxt}>🗑 Remove</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      <Text style={styles.sectionTitle}>Add / Update Team Member</Text>
       <View style={styles.formCard}>
         <Text style={styles.label}>Staff Email (Must match their registered 5minute email)</Text>
         <TextInput
@@ -125,7 +204,7 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
           onChangeText={setNewName}
         />
 
-        <Text style={styles.label}>Select Permission Role</Text>
+        <Text style={styles.label}>Assign Role</Text>
         {assignableRoles.map((r) => {
           const active = selectedRole === r.key;
           return (
@@ -134,11 +213,12 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
               style={[styles.roleOption, active && styles.roleOptionActive]}
               onPress={() => setSelectedRole(r.key)}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
                 <Text style={{ fontSize: 14, marginRight: 8 }}>{active ? '🟡' : '⚪'}</Text>
                 <Text style={styles.roleTitle}>{r.label}</Text>
               </View>
-              <Text style={styles.roleDesc}>{r.desc}</Text>
+              <Text style={styles.canTxt}>✅ Can Control: {r.canControl}</Text>
+              <Text style={styles.cannotTxt}>🚫 Cannot Control: {r.cannotControl}</Text>
             </TouchableOpacity>
           );
         })}
@@ -148,33 +228,14 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.sectionTitle}>Active Admin Team ({admins.length})</Text>
-      {loading ? (
-        <ActivityIndicator color="#FDCB02" />
-      ) : (
-        admins.map((adm) => {
-          const isPrimaryOwner = adm.email.toLowerCase() === 'cosmoseedssg@gmail.com';
-          const canRemove = !isPrimaryOwner && (currentRole === 'owner' || (ROLE_RANK[adm.role] || 0) < myRank);
-          return (
-            <View key={adm.email} style={styles.adminCard}>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-                  <Text style={styles.adminName}>{adm.name || 'Admin'}</Text>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeTxt}>{adm.role.replace('_', ' ').toUpperCase()}</Text>
-                  </View>
-                </View>
-                <Text style={styles.adminEmail}>{adm.email}</Text>
-              </View>
-              {canRemove && (
-                <TouchableOpacity style={styles.removeBtn} onPress={() => handleRemoveAdmin(adm)}>
-                  <Text style={styles.removeBtnTxt}>Remove</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          );
-        })
-      )}
+      <Text style={styles.sectionTitle}>Role Permission Matrix (Reference)</Text>
+      {ROLE_OPTIONS.map((r) => (
+        <View key={r.key} style={styles.matrixCard}>
+          <Text style={styles.matrixTitle}>{r.label}</Text>
+          <Text style={styles.canTxt}>✅ Can Access: {r.canControl}</Text>
+          <Text style={styles.cannotTxt}>🚫 Restricted: {r.cannotControl}</Text>
+        </View>
+      ))}
     </ScrollView>
   );
 }
@@ -188,7 +249,8 @@ const styles = StyleSheet.create({
   roleOption: { padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', marginBottom: 8 },
   roleOptionActive: { borderColor: '#FDCB02', backgroundColor: '#FEFCE8' },
   roleTitle: { fontSize: 14, fontWeight: '900', color: '#1E293B' },
-  roleDesc: { fontSize: 11, color: '#64748B', marginLeft: 22, lineHeight: 16 },
+  canTxt: { fontSize: 11, color: '#15803D', fontWeight: '600', marginLeft: 22, marginBottom: 3, lineHeight: 16 },
+  cannotTxt: { fontSize: 11, color: '#BE123C', fontWeight: '600', marginLeft: 22, lineHeight: 16 },
   addBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 14 },
   addBtnTxt: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
   adminCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 10 },
@@ -196,6 +258,12 @@ const styles = StyleSheet.create({
   badge: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
   badgeTxt: { fontSize: 10, fontWeight: '900', color: '#FDCB02' },
   adminEmail: { fontSize: 12, color: '#64748B' },
-  removeBtn: { backgroundColor: '#FFF1F2', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },
-  removeBtnTxt: { fontSize: 12, fontWeight: '800', color: '#E11D48' }
+  removeBtn: { backgroundColor: '#FFF1F2', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: '#FECDD3' },
+  removeBtnTxt: { fontSize: 12, fontWeight: '800', color: '#E11D48' },
+  confirmDelBtn: { backgroundColor: '#E11D48', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6 },
+  confirmDelTxt: { fontSize: 11, fontWeight: '900', color: '#FFF' },
+  cancelDelBtn: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6 },
+  cancelDelTxt: { fontSize: 11, fontWeight: '800', color: '#334155' },
+  matrixCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 10 },
+  matrixTitle: { fontSize: 13, fontWeight: '900', color: '#1E293B', marginBottom: 6 }
 });
