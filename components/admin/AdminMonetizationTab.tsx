@@ -1,11 +1,11 @@
-// components/admin/AdminMonetizationTab.tsx
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
 export default function AdminMonetizationTab({ canEditPricing, showBanner, onRefreshParent }: any) {
-  const [subTab, setSubTab] = useState<'requests' | 'pricing'>('requests');
+  const [subTab, setSubTab] = useState<'requests' | 'active_ads' | 'pricing'>('requests');
   const [requests, setRequests] = useState<any[]>([]);
+  const [activeAds, setActiveAds] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -13,11 +13,13 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
   const loadMonetization = async () => {
     setLoading(true);
-    const [reqRes, setRes] = await Promise.all([
+    const [reqRes, adsRes, setRes] = await Promise.all([
       supabase.from('monetization_requests').select('*').order('created_at', { ascending: false }),
+      supabase.from('active_ads').select('*').order('created_at', { ascending: false }),
       supabase.from('monetization_settings').select('*').eq('id', 1).maybeSingle(),
     ]);
     setRequests(reqRes.data || []);
+    setActiveAds(adsRes.data || []);
     setSettings(setRes.data || {});
     setLoading(false);
   };
@@ -36,6 +38,12 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         approved_at: new Date().toISOString(),
       }).eq('id', req.id);
 
+      const { data: sellerProf } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', req.seller_id)
+        .maybeSingle();
+
       if (req.request_type === 'subscription') {
         await supabase.from('profiles').update({
           is_subscribed: true,
@@ -46,13 +54,28 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         await supabase.from('profiles').update({
           is_featured_ad: true,
         }).eq('id', req.seller_id);
+
+        // 全链路联动：自动写入 active_ads 表，前台首页/分类/急单池即刻轮播上线
+        await supabase.from('active_ads').insert({
+          seller_id: req.seller_id,
+          seller_name: sellerProf?.display_name || sellerProf?.full_name || req.seller_name || 'Verified Provider',
+          ad_slot: req.item_code,
+          headline: sellerProf?.title || sellerProf?.about?.slice(0, 70) || 'Trusted Local Specialist · Fast Response',
+          banner_image_url: sellerProf?.avatar_url || '',
+          target_state: sellerProf?.service_state || 'All Malaysia',
+          target_category: sellerProf?.skills_and_expertise || 'All',
+          whatsapp_number: sellerProf?.whatsapp_number || '',
+          is_subscribed: !!sellerProf?.is_subscribed,
+          expires_at: expiresAt,
+          is_active: true,
+        });
       }
 
-      showBanner('success', `✅ Approved "${req.item_label}" for ${req.seller_name}!`);
+      showBanner('success', `Approved & Activated "${req.item_label}" for ${req.seller_name}!`);
       await loadMonetization();
       onRefreshParent?.();
     } catch (err: any) {
-      showBanner('error', `❌ Approve failed: ${err.message}`);
+      showBanner('error', `Approve failed: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -62,10 +85,24 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     setBusyId(req.id);
     try {
       await supabase.from('monetization_requests').update({ status: 'rejected' }).eq('id', req.id);
-      showBanner('success', `⚠️ Request rejected.`);
+      showBanner('success', 'Request rejected.');
       await loadMonetization();
     } catch (err: any) {
-      showBanner('error', `❌ Error: ${err.message}`);
+      showBanner('error', `Error: ${err.message}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleAdStatus = async (ad: any) => {
+    setBusyId(ad.id);
+    try {
+      const nextActive = !ad.is_active;
+      await supabase.from('active_ads').update({ is_active: nextActive }).eq('id', ad.id);
+      showBanner('success', nextActive ? 'Ad placement resumed.' : 'Ad placement paused.');
+      await loadMonetization();
+    } catch (err: any) {
+      showBanner('error', `Error: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -97,9 +134,9 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       };
       const { error } = await supabase.from('monetization_settings').upsert(payload);
       if (error) throw error;
-      showBanner('success', '✅ Global subscription, commission & ad rates updated across platform!');
+      showBanner('success', 'Global subscription, commission & ad rates updated across platform!');
     } catch (err: any) {
-      showBanner('error', `❌ Save failed: ${err.message}`);
+      showBanner('error', `Save failed: ${err.message}`);
     } finally {
       setSavingSettings(false);
     }
@@ -115,10 +152,13 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     <View style={styles.container}>
       <View style={styles.switchRow}>
         <TouchableOpacity style={[styles.swBtn, subTab === 'requests' && styles.swBtnActive]} onPress={() => setSubTab('requests')}>
-          <Text style={[styles.swTxt, subTab === 'requests' && styles.swTxtActive]}>💰 Sub & Ad Orders ({pendingCount} Pending)</Text>
+          <Text style={[styles.swTxt, subTab === 'requests' && styles.swTxtActive]}>Orders ({pendingCount})</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.swBtn, subTab === 'active_ads' && styles.swBtnActive]} onPress={() => setSubTab('active_ads')}>
+          <Text style={[styles.swTxt, subTab === 'active_ads' && styles.swTxtActive]}>Live Ads ({activeAds.filter(a => a.is_active).length})</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.swBtn, subTab === 'pricing' && styles.swBtnActive]} onPress={() => setSubTab('pricing')}>
-          <Text style={[styles.swTxt, subTab === 'pricing' && styles.swTxtActive]}>⚙️ Rates & Pricing</Text>
+          <Text style={[styles.swTxt, subTab === 'pricing' && styles.swTxtActive]}>Rates</Text>
         </TouchableOpacity>
       </View>
 
@@ -142,15 +182,14 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                   <Text style={styles.reqAmt}>MYR {Number(r.amount_myr).toFixed(2)}</Text>
                 </View>
                 <Text style={styles.reqTitle}>{r.item_label}</Text>
-                {r.payment_ref ? <Text style={styles.reqRef}>Ref: {r.payment_ref}</Text> : null}
 
                 {r.status === 'pending' ? (
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                     <TouchableOpacity style={styles.approveBtn} onPress={() => handleApproveRequest(r)} disabled={busyId === r.id}>
-                      <Text style={styles.approveTxt}>✅ Approve & Activate</Text>
+                      <Text style={styles.approveTxt}>Approve & Activate</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.rejectBtn} onPress={() => handleRejectRequest(r)} disabled={busyId === r.id}>
-                      <Text style={styles.rejectTxt}>❌ Reject</Text>
+                      <Text style={styles.rejectTxt}>Reject</Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
@@ -158,6 +197,32 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                     ● {r.status.toUpperCase()}
                   </Text>
                 )}
+              </View>
+            ))
+          )}
+        </ScrollView>
+      ) : subTab === 'active_ads' ? (
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }}>
+          <Text style={styles.secHead}>Active Ad Placements ({activeAds.length})</Text>
+          {activeAds.length === 0 ? (
+            <Text style={styles.emptyTxt}>No active ad placements yet. Approve an ad order to publish it live.</Text>
+          ) : (
+            activeAds.map((ad) => (
+              <View key={ad.id} style={styles.reqCard}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <Text style={styles.reqSeller}>{ad.seller_name}</Text>
+                  <View style={styles.slotPill}>
+                    <Text style={styles.slotPillTxt}>{ad.ad_slot.replace('_', ' ').toUpperCase()}</Text>
+                  </View>
+                </View>
+                <Text style={styles.reqTitle}>Region: {ad.target_state || 'All'} · Expires: {new Date(ad.expires_at).toLocaleDateString('en-GB')}</Text>
+                <TouchableOpacity
+                  style={[styles.toggleAdBtn, ad.is_active ? styles.pauseAdBtn : styles.resumeAdBtn]}
+                  onPress={() => handleToggleAdStatus(ad)}
+                  disabled={busyId === ad.id}
+                >
+                  <Text style={styles.toggleAdTxt}>{ad.is_active ? 'Pause Ad Placement' : 'Resume Ad Placement'}</Text>
+                </TouchableOpacity>
               </View>
             ))
           )}
@@ -210,13 +275,13 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
           <Text style={styles.secHead}>3. Featured Ad Placements (MYR)</Text>
           <View style={styles.box}>
             {[
-              { key: 'ad_hero_weekly_myr', label: 'Home Hero Banner - Weekly (MYR)' },
-              { key: 'ad_hero_monthly_myr', label: 'Home Hero Banner - Monthly (MYR)' },
-              { key: 'ad_category_weekly_myr', label: 'Category Top 3 - Weekly (MYR)' },
-              { key: 'ad_category_monthly_myr', label: 'Category Top 3 - Monthly (MYR)' },
-              { key: 'ad_featured_weekly_myr', label: 'Home Featured Strip - Weekly (MYR)' },
-              { key: 'ad_featured_monthly_myr', label: 'Home Featured Strip - Monthly (MYR)' },
-              { key: 'ad_urgent_lead_myr', label: 'Urgent Job Lead Push (MYR)' },
+              { key: 'ad_hero_weekly_myr', label: '1. Regional Home Hero Banner - Weekly (MYR)' },
+              { key: 'ad_hero_monthly_myr', label: '1. Regional Home Hero Banner - Monthly (MYR)' },
+              { key: 'ad_category_weekly_myr', label: '2. Category & District Pool - Weekly (MYR)' },
+              { key: 'ad_category_monthly_myr', label: '2. Category & District Pool - Monthly (MYR)' },
+              { key: 'ad_featured_weekly_myr', label: '3. Local Featured Carousel - Weekly (MYR)' },
+              { key: 'ad_featured_monthly_myr', label: '3. Local Featured Carousel - Monthly (MYR)' },
+              { key: 'ad_urgent_lead_myr', label: '4. Urgent Job Lead Direct Push (MYR)' },
             ].map((f) => (
               <View key={f.key} style={styles.fieldRow}>
                 <Text style={styles.fLabel}>{f.label}</Text>
@@ -233,10 +298,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
           {canEditPricing ? (
             <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSettings} disabled={savingSettings}>
-              {savingSettings ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.saveBtnTxt}>Save Global Pricing Rules ⚡️</Text>}
+              {savingSettings ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.saveBtnTxt}>Save Global Pricing Rules</Text>}
             </TouchableOpacity>
           ) : (
-            <Text style={styles.readOnlyNote}>🔒 Only Platform Owner can edit global rates.</Text>
+            <Text style={styles.readOnlyNote}>Only Platform Owner can edit global rates.</Text>
           )}
         </ScrollView>
       )}
@@ -259,8 +324,13 @@ const styles = StyleSheet.create({
   reqCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 },
   reqSeller: { fontSize: 14, fontWeight: '900', color: '#1E293B' },
   reqAmt: { fontSize: 15, fontWeight: '900', color: '#15803D' },
-  reqTitle: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 4 },
-  reqRef: { fontSize: 11, color: '#64748B' },
+  reqTitle: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 },
+  slotPill: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  slotPillTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
+  toggleAdBtn: { marginTop: 10, paddingVertical: 9, borderRadius: 8, alignItems: 'center' },
+  pauseAdBtn: { backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3' },
+  resumeAdBtn: { backgroundColor: '#DCFCE7' },
+  toggleAdTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   approveBtn: { flex: 1, backgroundColor: '#FDCB02', paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
   approveTxt: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' },
   rejectBtn: { flex: 1, backgroundColor: '#FFF1F2', paddingVertical: 10, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: '#FECDD3' },

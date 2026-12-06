@@ -1,14 +1,15 @@
-// app/(tabs)/index.tsx (5minute 本地全服务 + PWA 完整规范版)
+// app/(tabs)/index.tsx (5minute 本地全服务 + 4大广告位全链路联动 + 州属地区筛选 + MYR统一版)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { LocalFeaturedProvidersCarousel, RegionalHeroBannerCarousel } from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import { supabase } from '../../lib/supabase';
 
-// 🎯 热门搜索标签字典（贴合本地生活与专业服务）
 const POPULAR_SEARCHES = ['house cleaning', 'aircond servicing', 'plumbing repair', 'house moving', 'car wash', 'logo design', 'cctv installation', 'tuition', 'accounting'];
 
-// 🎯 第一轨：高转化率爆款细分
+const QUICK_STATES = ['All', 'Johor', 'Kuala Lumpur', 'Selangor', 'Penang', 'Melaka', 'Negeri Sembilan', 'Perak', 'Sabah', 'Sarawak', 'Singapore'];
+
 const POPULAR_CATEGORIES = [
   { name: 'House Cleaning', icon: '🧹', color: '#FFFBEB' },
   { name: 'Air Conditioning', icon: '❄️', color: '#EFF6FF' },
@@ -17,7 +18,6 @@ const POPULAR_CATEGORIES = [
   { name: 'Logo Design', icon: '🎨', color: '#F0FDFA' }
 ];
 
-// 🎯 第二轨：15个本地与专业全服务分类架构
 const COMPLETE_CATEGORY_ARCH = [
   {
     mainTitle: 'Home Services & Cleaning',
@@ -453,28 +453,57 @@ const COMPLETE_CATEGORY_ARCH = [
 
 export default function HomeScreen() {
   const [services, setServices] = useState<any[]>([]);
+  const [activeAds, setActiveAds] = useState<any[]>([]);
+  const [selectedState, setSelectedState] = useState<string>('All');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCat, setExpandedCat] = useState<string | null>(null);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
 
-  const fetchAllServices = async () => {
+  const fetchAllMarketData = async () => {
     try {
-      const { data, error } = await supabase
-        .from('services')
-        .select('*, profiles(full_name)')
-        .order('created_at', { ascending: false });
+      const [servicesRes, adsRes] = await Promise.all([
+        supabase
+          .from('services')
+          .select('*, profiles(full_name, display_name, service_state, country, account_status, is_featured_ad, license_verified)')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('active_ads')
+          .select('*')
+          .eq('is_active', true)
+          .order('created_at', { ascending: false }),
+      ]);
 
-      if (!error && data) {
-        const activeServices = data.filter(item => {
-          if (!item.status) return true;
-          return item.status.toLowerCase() === 'active';
-        });
+      const validAds = (adsRes.data || []).filter(
+        (ad: any) => !ad.expires_at || new Date(ad.expires_at).getTime() >= Date.now()
+      );
+      setActiveAds(validAds);
+
+      // 收集购买了第2类广告位（Category & District Sponsored Pool）的商家ID
+      const categorySponsoredSellerIds = new Set(
+        validAds.filter((a: any) => a.ad_slot === 'category_top').map((a: any) => a.seller_id)
+      );
+
+      if (!servicesRes.error && servicesRes.data) {
+        const activeServices = servicesRes.data
+          .filter((item: any) => {
+            const st = (item.status || 'active').toLowerCase();
+            const sellerSuspended = item.profiles?.account_status === 'deactivated';
+            return st === 'active' && !sellerSuspended;
+          })
+          .map((item: any) => ({
+            ...item,
+            isSponsoredService:
+              categorySponsoredSellerIds.has(item.seller_id) || !!item.profiles?.is_featured_ad,
+          }))
+          // 将购买了置顶池广告的服务排在前面
+          .sort((a: any, b: any) => (b.isSponsoredService ? 1 : 0) - (a.isSponsoredService ? 1 : 0));
+
         setServices(activeServices);
       }
     } catch (err) {
-      console.error('首页拉取云端数据失败:', err);
+      console.error('Home data load error:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -482,12 +511,12 @@ export default function HomeScreen() {
   };
 
   useEffect(() => {
-    fetchAllServices();
+    fetchAllMarketData();
   }, []);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    fetchAllServices();
+    fetchAllMarketData();
   }, []);
 
   const parseJsonArray = (val: any) => {
@@ -505,6 +534,16 @@ export default function HomeScreen() {
   const toggleCategory = (mainTitle: string) => {
     setExpandedCat(prev => (prev === mainTitle ? null : mainTitle));
   };
+
+  // 按买家选中的州属/地区过滤下方服务列表
+  const displayedServices = services.filter((item) => {
+    if (selectedState === 'All') return true;
+    const st = (item.profiles?.service_state || '').toLowerCase();
+    const ctry = (item.profiles?.country || '').toLowerCase();
+    const target = selectedState.toLowerCase();
+    if (target === 'singapore') return ctry.includes('singapore') || st.includes('region');
+    return st === target || st === 'all malaysia' || ctry.includes(target);
+  });
 
   return (
     <SafeAreaView style={styles.container}>
@@ -553,9 +592,26 @@ export default function HomeScreen() {
             </View>
           )}
         </View>
+
+        {/* 州属 / 地区快速过滤栏（同步联动广告展示与服务列表） */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={{ gap: 8 }}>
+          {QUICK_STATES.map((st) => {
+            const active = selectedState === st;
+            return (
+              <TouchableOpacity
+                key={st}
+                style={[styles.stateChip, active && styles.stateChipActive]}
+                onPress={() => setSelectedState(st)}
+              >
+                <Text style={[styles.stateChipTxt, active && styles.stateChipTxtActive]}>
+                  {st === 'All' ? 'All Locations' : st}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {/* 📱 仅在手机/桌面网页端显示 PWA 添加到主屏幕提示横幅 */}
       <InstallPwaBanner />
 
       <ScrollView 
@@ -563,6 +619,9 @@ export default function HomeScreen() {
         contentContainerStyle={styles.mainScrollContainer}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" colors={['#FDCB02']} />}
       >
+        {/* 广告位 1：Regional Home Hero Banner */}
+        <RegionalHeroBannerCarousel ads={activeAds} selectedState={selectedState} />
+
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionMainTitle}>Popular Services</Text>
         </View>
@@ -581,7 +640,12 @@ export default function HomeScreen() {
           ))}
         </ScrollView>
 
-        <View style={[styles.sectionHeaderRow, { marginTop: 25 }]}>
+        {/* 广告位 3：Local Featured Providers Carousel */}
+        <View style={{ marginTop: 22 }}>
+          <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedState} />
+        </View>
+
+        <View style={[styles.sectionHeaderRow, { marginTop: 10 }]}>
           <Text style={styles.sectionMainTitle}>Explore All Categories</Text>
         </View>
         
@@ -630,40 +694,49 @@ export default function HomeScreen() {
         </View>
 
         <View style={[styles.sectionHeaderRow, { marginTop: 30 }]}>
-          <Text style={styles.sectionMainTitle}>Recently Viewed & More</Text>
+          <Text style={styles.sectionMainTitle}>
+            {selectedState === 'All' ? 'Featured & Recent Services' : `Services in ${selectedState}`}
+          </Text>
         </View>
 
         {loading ? (
           <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
-        ) : services.length === 0 ? (
+        ) : displayedServices.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>📦 No service gigs live on market yet.</Text>
-            <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: '#CBD5E1' }]}>(Pull down to refresh)</Text>
+            <Text style={styles.emptyText}>No active services found in {selectedState} yet.</Text>
+            <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: '#CBD5E1' }]}>(Pull down to refresh or switch location)</Text>
           </View>
         ) : (
           <View style={styles.waterfallGrid}>
-            {services.map((item, idx) => {
+            {displayedServices.map((item, idx) => {
               const safeImgs = parseJsonArray(item.image_urls);
               const stableReviewCount = item.review_count || ((idx * 17 + 14) % 85) + 12;
+              const sellerLabel = item.profiles?.display_name || item.profiles?.full_name || 'Verified Pro';
               return (
                 <TouchableOpacity 
                   key={item.id}
                   activeOpacity={0.9}
-                  style={styles.productFeedCard}
+                  style={[styles.productFeedCard, item.isSponsoredService && styles.sponsoredCardBorder]}
                   onPress={() => router.push({ pathname: '/service-detail', params: { id: item.id } })}
                 >
+                  {item.isSponsoredService && (
+                    <View style={styles.sponsoredCornerBadge}>
+                      <Text style={styles.sponsoredCornerTxt}>SPONSORED</Text>
+                    </View>
+                  )}
+
                   {safeImgs.length > 0 ? (
                     <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
                   ) : (
-                    <View style={[styles.productCoverImg, { backgroundColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center' }]}>
-                      <Text style={{ color: '#94A3B8', fontSize: 12 }}>No Cover</Text>
+                    <View style={[styles.productCoverImg, { backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center' }]}>
+                      <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
                     </View>
                   )}
 
                   <View style={styles.productCardContent}>
                     <View style={styles.expertRow}>
-                      <View style={styles.miniAvatar}><Text style={{ fontSize: 10 }}>⭐</Text></View>
-                      <Text style={styles.expertName} numberOfLines={1}>{item.profiles?.full_name || 'Verified Pro'}</Text>
+                      <View style={styles.miniAvatar}><Text style={{ fontSize: 10 }}>{item.profiles?.license_verified ? '🏅' : '⭐'}</Text></View>
+                      <Text style={styles.expertName} numberOfLines={1}>{sellerLabel}</Text>
                     </View>
 
                     <Text style={styles.productTitleText} numberOfLines={2}>{item.title}</Text>
@@ -678,7 +751,7 @@ export default function HomeScreen() {
 
                     <View style={styles.priceRow}>
                       <Text style={styles.fromTxt}>STARTING AT</Text>
-                      <Text style={styles.actualPrice}>US${item.price_lite}</Text>
+                      <Text style={styles.actualPrice}>MYR {item.price_lite}</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -694,10 +767,10 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   
-  heroBillboard: { backgroundColor: '#1E1E1E', padding: 24, paddingTop: 30, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, zIndex: 10 },
+  heroBillboard: { backgroundColor: '#1E1E1E', padding: 24, paddingTop: 26, paddingBottom: 18, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, zIndex: 10 },
   brandTitle: { fontSize: 24, fontWeight: '900', color: '#FDCB02', letterSpacing: -0.5 },
-  heroSlogan: { fontSize: 18, fontWeight: '800', color: '#FFFFFF', marginTop: 12, lineHeight: 26, letterSpacing: -0.2 },
-  searchBarBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 8, paddingHorizontal: 15, paddingVertical: 14, marginTop: 20 },
+  heroSlogan: { fontSize: 18, fontWeight: '800', color: '#FFFFFF', marginTop: 10, lineHeight: 26, letterSpacing: -0.2 },
+  searchBarBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 8, paddingHorizontal: 15, paddingVertical: 13, marginTop: 16 },
   searchIcon: { fontSize: 18, marginRight: 10, opacity: 0.8 },
   searchInput: {
     flex: 1,
@@ -709,7 +782,12 @@ const styles = StyleSheet.create({
     }),
   },
 
-  searchDropdown: { position: 'absolute', top: 75, left: 0, right: 0, backgroundColor: '#FFF', borderRadius: 8, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 10, zIndex: 1000 },
+  stateChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#334155' },
+  stateChipActive: { backgroundColor: '#FDCB02' },
+  stateChipTxt: { fontSize: 11, fontWeight: '700', color: '#E2E8F0' },
+  stateChipTxtActive: { color: '#1E1E1E', fontWeight: '900' },
+
+  searchDropdown: { position: 'absolute', top: 72, left: 0, right: 0, backgroundColor: '#FFF', borderRadius: 8, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 10, zIndex: 1000 },
   dropdownHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
   dropdownIcon: { fontSize: 16, marginRight: 8 },
   popularTitle: { fontSize: 12, fontWeight: '800', color: '#1E293B', letterSpacing: 1 },
@@ -717,8 +795,8 @@ const styles = StyleSheet.create({
   searchTag: { backgroundColor: '#F1F5F9', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
   searchTagTxt: { fontSize: 13, color: '#475569', fontWeight: '600' },
 
-  mainScrollContainer: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 130 }, 
-  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 15 },
+  mainScrollContainer: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 140 }, 
+  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, marginBottom: 14 },
   sectionMainTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', letterSpacing: -0.3 },
 
   popularRowScroll: { paddingBottom: 5, gap: 12 },
@@ -744,7 +822,10 @@ const styles = StyleSheet.create({
   microCatGoArrow: { fontSize: 11, color: '#CBD5E1' },
 
   waterfallGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  productFeedCard: { backgroundColor: '#FFFFFF', width: '48%', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden', marginBottom: 6 },
+  productFeedCard: { backgroundColor: '#FFFFFF', width: '48%', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden', marginBottom: 6, position: 'relative' },
+  sponsoredCardBorder: { borderColor: '#FDCB02', borderWidth: 2 },
+  sponsoredCornerBadge: { position: 'absolute', top: 8, left: 8, backgroundColor: '#1E1E1E', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, zIndex: 5, borderWidth: 1, borderColor: '#FDCB02' },
+  sponsoredCornerTxt: { fontSize: 8, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.5 },
   productCoverImg: { width: '100%', height: 120, resizeMode: 'cover' },
   productCardContent: { padding: 12 },
   expertRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
