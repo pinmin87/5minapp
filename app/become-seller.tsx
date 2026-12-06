@@ -1,4 +1,4 @@
-// app/become-seller.tsx (全链路联动版：仅限Malaysia & Singapore + 州县市多选 + 独立可核验执照板块 + Carsome黄)
+// app/become-seller.tsx (全链路联动版：WhatsApp直联配置 + 官方公开库执照分类 + 州县市多选 + Carsome黄)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +9,26 @@ const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
 const ALLOWED_COUNTRIES = ['Malaysia', 'Singapore'];
 
-// 马来西亚全州与主要县市字典
+// 新马官方免费公开可查的执照类型
+const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
+  Malaysia: [
+    'SSM Business Registration (MyData / e-Info Public Check)',
+    'CIDB Contractor Registration (CIMS Official Check)',
+    'Suruhanjaya Tenaga (EC / ST Electrician & Gas License)',
+    'SPAN (Water / Plumbing Permit)',
+    'DBKL / MBJB / MBPJ Local Council Business License',
+    'Other Official Trade Certificate',
+  ],
+  Singapore: [
+    'ACRA BizFile+ UEN Registration (Public Check)',
+    'BCA Registered Contractor / Builder (Directory Check)',
+    'EMA Licensed Electrical / Gas Worker (Public Register)',
+    'PUB Licensed Plumber (Public Register)',
+    'NEA Cleaning / Pest Control License',
+    'Other Official Trade Certificate',
+  ],
+};
+
 export const MALAYSIA_LOCATIONS: Record<string, string[]> = {
   'Johor': ['Johor Bahru (JB)', 'Skudai', 'Mount Austin', 'Iskandar Puteri / Nusajaya', 'Bukit Indah', 'Kulai', 'Senai', 'Pasir Gudang', 'Masai', 'Ulu Tiram', 'Pekan Nanas', 'Pontian', 'Batu Pahat', 'Kluang', 'Muar', 'Segamat', 'Kota Tinggi', 'Mersing'],
   'Kuala Lumpur': ['KLCC / Bukit Bintang', 'Cheras', 'Kepong', 'Mont Kiara / Sri Hartamas', 'Bangsar / Mid Valley', 'Setapak / Wangsa Maju', 'Sentul', 'Seputeh / Old Klang Road', 'Taman Tun Dr Ismail (TTDI)', 'Bukit Jalil / Sri Petaling'],
@@ -29,7 +48,6 @@ export const MALAYSIA_LOCATIONS: Record<string, string[]> = {
   'All Malaysia': ['Nationwide / Remote Service'],
 };
 
-// 新加坡区域字典
 export const SINGAPORE_LOCATIONS: Record<string, string[]> = {
   'Central Region': ['Orchard / Somerset', 'Bugis / City Hall', 'Tanjong Pagar / Raffles', 'Novena / Toa Payoh', 'Bishan / Ang Mo Kio', 'Bukit Merah / Tiong Bahru', 'Queenstown / Holland Village', 'Geylang / Kallang'],
   'East Region': ['Tampines', 'Bedok', 'Pasir Ris', 'Paya Lebar / Eunos', 'Changi / Simei', 'Marine Parade / Katong'],
@@ -56,10 +74,14 @@ export default function BecomeSellerScreen() {
 
   const [avatarUrl, setAvatarUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [isSubscribed, setIsSubscribed] = useState(false);
+  const [isFeaturedAd, setIsFeaturedAd] = useState(false);
+  const [subscriptionPlan, setSubscriptionPlan] = useState('free');
+
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
 
-  // 国家与服务覆盖州/区域及县市
   const [country, setCountry] = useState<'Malaysia' | 'Singapore'>('Malaysia');
   const [serviceState, setServiceState] = useState('Johor');
   const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
@@ -71,7 +93,8 @@ export default function BecomeSellerScreen() {
   const [workExp, setWorkExp] = useState('');
   const [education, setEducation] = useState('');
 
-  // 独立可核验执照与证书
+  // 官方免费公开机构可核验执照
+  const [licenseType, setLicenseType] = useState(OFFICIAL_LICENSE_TYPES.Malaysia[0]);
   const [certifications, setCertifications] = useState('');
   const [licenseDocUrl, setLicenseDocUrl] = useState('');
   const [licenseVerified, setLicenseVerified] = useState(false);
@@ -82,6 +105,7 @@ export default function BecomeSellerScreen() {
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isCountryOpen, setIsCountryOpen] = useState(false);
   const [isStateOpen, setIsStateOpen] = useState(false);
+  const [isLicTypeOpen, setIsLicTypeOpen] = useState(false);
 
   const showBanner = (type: 'error' | 'success', text: string) => {
     setFeedback({ type, text });
@@ -96,6 +120,10 @@ export default function BecomeSellerScreen() {
         if (data) {
           setAvatarUrl(data.avatar_url || '');
           setDisplayName(data.display_name || data.full_name || '');
+          setWhatsappNumber(data.whatsapp_number || '');
+          setIsSubscribed(!!data.is_subscribed);
+          setIsFeaturedAd(!!data.is_featured_ad);
+          setSubscriptionPlan(data.subscription_plan || 'free');
 
           const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
           const resolvedCountry: 'Malaysia' | 'Singapore' = rawCountry === 'Singapore' ? 'Singapore' : 'Malaysia';
@@ -122,6 +150,7 @@ export default function BecomeSellerScreen() {
           setSkills(data.skills_and_expertise || '');
           setWorkExp(data.work_experience || '');
           setEducation(data.education || '');
+          setLicenseType(data.license_type || OFFICIAL_LICENSE_TYPES[resolvedCountry][0]);
           setCertifications(data.certifications || '');
           setLicenseDocUrl(data.license_doc_url || '');
           setLicenseVerified(!!data.license_verified);
@@ -223,7 +252,7 @@ export default function BecomeSellerScreen() {
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setLicenseDocUrl(data.publicUrl);
         setLicenseVerified(false);
-        showBanner('success', '✅ License / Certificate image uploaded! Save profile to submit for Admin verification.');
+        showBanner('success', '✅ Official document uploaded! Save profile for Admin verification.');
       } catch (err: any) {
         showBanner('error', `❌ Document upload failed: ${err.message}`);
       } finally {
@@ -280,6 +309,9 @@ export default function BecomeSellerScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please sign in first.');
 
+      // 清洗 WhatsApp 号码（仅保留数字，自动补全 60/65 区号前缀提示）
+      const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
+
       const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
 
       const updates = {
@@ -287,6 +319,7 @@ export default function BecomeSellerScreen() {
         avatar_url: avatarUrl,
         display_name: displayName.trim(),
         full_name: displayName.trim(),
+        whatsapp_number: cleanWa,
         speak_language: finalLangs.join(', '),
         title: title.trim(),
         country: formattedCountrySummary,
@@ -296,6 +329,7 @@ export default function BecomeSellerScreen() {
         skills_and_expertise: skills.trim(),
         work_experience: workExp.trim(),
         education: education.trim(),
+        license_type: licenseType,
         certifications: certifications.trim(),
         license_doc_url: licenseDocUrl.trim(),
         license_verified: licenseVerified,
@@ -307,7 +341,7 @@ export default function BecomeSellerScreen() {
       const { error } = await supabase.from('profiles').upsert(updates);
       if (error) throw error;
 
-      showBanner('success', '✅ Provider profile & service coverage synced across platform! Redirecting...');
+      showBanner('success', '✅ Provider profile synced across platform! Redirecting...');
       setTimeout(() => {
         router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
       }, 900);
@@ -363,6 +397,23 @@ export default function BecomeSellerScreen() {
           </View>
         )}
 
+        {/* 订阅与广告推广状态横幅（前台与后台实时同步） */}
+        <View style={[styles.subCard, isSubscribed && styles.subCardActive]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <Text style={styles.subTitle}>
+              {isSubscribed ? `👑 Pro Plan (${subscriptionPlan.toUpperCase()})` : '🆓 Free Basic Plan'}
+            </Text>
+            {isFeaturedAd && (
+              <View style={styles.adBadge}><Text style={styles.adBadgeTxt}>⚡️ SPONSORED AD ACTIVE</Text></View>
+            )}
+          </View>
+          <Text style={styles.subDesc}>
+            {isSubscribed
+              ? '✅ Direct WhatsApp button is LIVE on your public profile so buyers can message you directly!'
+              : '🔒 Upgrade to Pro Subscription to display your WhatsApp button directly on your profile & boost leads.'}
+          </Text>
+        </View>
+
         <View style={styles.strengthCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
             <Text style={styles.strengthLabel}>Profile Strength (Synced with Dashboard)</Text>
@@ -390,12 +441,27 @@ export default function BecomeSellerScreen() {
           <Text style={styles.avatarHint}>Clear logo or profile photo builds trust with local customers.</Text>
         </View>
 
-        {/* 板块 1：基本认证信息 */}
+        {/* 板块 1：基本认证与 WhatsApp 直联 */}
         <View style={styles.formBox}>
-          <Text style={styles.sectionHeader}>1. Mandatory Credentials</Text>
+          <Text style={styles.sectionHeader}>1. Credentials & WhatsApp Contact</Text>
 
           <Text style={styles.label}>Display Name / Business Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
           <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / Alex Studio" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
+
+          <Text style={styles.label}>WhatsApp Business Number (Include Country Code 60 / 65)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
+            placeholderTextColor="#94A3B8"
+            value={whatsappNumber}
+            onChangeText={setWhatsappNumber}
+            keyboardType="phone-pad"
+          />
+          <Text style={styles.subHelper}>
+            {isSubscribed
+              ? '🟢 Active: Buyers can click "WhatsApp Me" on your public profile to chat directly.'
+              : '🔒 Hidden until Pro Subscription is active (buyers can still use in-app chat & packages).'}
+          </Text>
 
           <Text style={styles.label}>Spoken Languages <Text style={{ color: '#EF4444' }}>*</Text></Text>
           <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLangOpen(!isLangOpen)}>
@@ -448,6 +514,7 @@ export default function BecomeSellerScreen() {
                     setCountry(nextC);
                     const nextStates = Object.keys(nextC === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS);
                     setServiceState(nextStates[0]);
+                    setLicenseType(OFFICIAL_LICENSE_TYPES[nextC][0]);
                     setSelectedAreas([]);
                     setIsCountryOpen(false);
                   }}
@@ -526,26 +593,49 @@ export default function BecomeSellerScreen() {
           />
         </View>
 
-        {/* 板块 3：独立可核验执照与专业证书 */}
+        {/* 板块 3：官方免费公开数据库可核验执照与证书 */}
         <View style={[styles.formBox, { marginTop: 16, borderColor: licenseVerified ? '#10B981' : '#E2E8F0' }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>3. Verifiable Licenses & Certifications</Text>
+            <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>3. Official Public-Registry Licenses</Text>
             <View style={[styles.verifyBadge, licenseVerified ? styles.verifyBadgeDone : styles.verifyBadgePending]}>
               <Text style={[styles.verifyBadgeTxt, { color: licenseVerified ? '#065F46' : '#854D0E' }]}>
-                {licenseVerified ? '✅ VERIFIED BY 5MINUTE' : '⏳ PENDING VERIFICATION'}
+                {licenseVerified ? '✅ VERIFIED OFFICIAL' : '⏳ PENDING CHECK'}
               </Text>
             </View>
           </View>
           <Text style={styles.subHelper}>
-            {country === 'Malaysia'
-              ? 'Submit your SSM Registration, CIDB Green Card, Suruhanjaya Tenaga, or trade certificates for official platform verification.'
-              : 'Submit your ACRA BizFile UEN, BCA / EMA license, or professional certificates for official platform verification.'}
+            Free verification against public government registries ({country === 'Malaysia' ? 'SSM, CIDB, Suruhanjaya Tenaga, SPAN' : 'ACRA, BCA, EMA, PUB'}).
           </Text>
 
-          <Text style={styles.label}>License / Registration Details & Numbers</Text>
+          <Text style={styles.label}>Official Registry / License Category</Text>
+          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
+            <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{licenseType}</Text>
+            <Text style={styles.arrowIcon}>{isLicTypeOpen ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+
+          {isLicTypeOpen && (
+            <View style={styles.dropdownMenuBox}>
+              {OFFICIAL_LICENSE_TYPES[country].map((lt) => (
+                <TouchableOpacity
+                  key={lt}
+                  style={styles.menuItemRow}
+                  onPress={() => {
+                    setLicenseType(lt);
+                    setIsLicTypeOpen(false);
+                  }}
+                >
+                  <Text style={[styles.menuItemText, licenseType === lt && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    {licenseType === lt ? '🏅 ' : ''}{lt}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          <Text style={styles.label}>Registration / License Number (For Public Registry Lookup)</Text>
           <TextInput
             style={styles.input}
-            placeholder={country === 'Malaysia' ? 'e.g. SSM: 202403123456 / CIDB Green Card / Suruhanjaya Tenaga' : 'e.g. ACRA UEN: 202412345A / EMA Licensed Electrician'}
+            placeholder={country === 'Malaysia' ? 'e.g. SSM 202403123456 / CIDB 0120240101-JH123456' : 'e.g. ACRA UEN 202412345A / EMA 8/12345'}
             placeholderTextColor="#94A3B8"
             value={certifications}
             onChangeText={(txt) => {
@@ -554,7 +644,7 @@ export default function BecomeSellerScreen() {
             }}
           />
 
-          <Text style={styles.label}>Supporting Certificate / License Photo or Document Link</Text>
+          <Text style={styles.label}>Supporting Certificate Photo or PDF Link</Text>
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 }}>
             <TouchableOpacity style={styles.uploadDocBtn} onPress={pickLicenseDoc} disabled={uploadingLicense}>
               {uploadingLicense ? (
@@ -567,7 +657,7 @@ export default function BecomeSellerScreen() {
           </View>
           <TextInput
             style={styles.input}
-            placeholder="Or paste Google Drive / PDF certificate URL..."
+            placeholder="Or paste certificate URL..."
             placeholderTextColor="#94A3B8"
             value={licenseDocUrl}
             onChangeText={(txt) => {
@@ -622,6 +712,12 @@ const styles = StyleSheet.create({
   backTxt: { fontSize: 15, fontWeight: '700', color: '#64748B' },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
   scroll: { padding: 20 },
+  subCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 },
+  subCardActive: { backgroundColor: '#FEFCE8', borderColor: '#FDCB02', borderWidth: 1.5 },
+  subTitle: { fontSize: 13, fontWeight: '900', color: '#1E1E1E' },
+  subDesc: { fontSize: 11, color: '#475569', lineHeight: 16 },
+  adBadge: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  adBadgeTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
   strengthCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
   strengthLabel: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   strengthVal: { fontSize: 12, fontWeight: '900', color: '#D97706' },
