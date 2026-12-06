@@ -1,4 +1,3 @@
-// app/upgrade-pro.tsx (修复空profile报错 + 移除Payment Reference输入框 + 无限轮播广告池商业模型)
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -77,16 +76,16 @@ export default function UpgradeProScreen() {
   const handleClaimEarlyBird = async () => {
     if (!currentUser?.id) return;
     if (!profile?.license_verified) {
-      showBanner('error', '⚠️ Early-Bird 30-Day Pro Trial requires an Official Verified License (SSM / CIDB / ACRA). Please submit your license in Provider Profile first.');
+      showBanner('error', 'Early-Bird 30-Day Pro Trial requires an Official Verified License (SSM / CIDB / ACRA). Please submit your license in Provider Profile first.');
       return;
     }
     const alreadyClaimed = myRequests.some((r) => r.request_type === 'early_bird_trial');
     if (alreadyClaimed) {
-      showBanner('error', '⚠️ You have already claimed your 30-day Early-Bird Pro Trial.');
+      showBanner('error', 'You have already claimed your 30-day Early-Bird Pro Trial.');
       return;
     }
     if (earlyBirdClaimedCount >= (settings?.early_bird_limit || 100)) {
-      showBanner('error', '⚠️ All 100 Early-Bird slots have been claimed.');
+      showBanner('error', 'All 100 Early-Bird slots have been claimed.');
       return;
     }
 
@@ -117,10 +116,10 @@ export default function UpgradeProScreen() {
         subscription_expires_at: expiresAt,
       });
 
-      showBanner('success', '🎉 Congratulations! Your 30-Day Pro Subscription & WhatsApp Direct Button are now LIVE!');
+      showBanner('success', 'Congratulations! Your 30-Day Pro Subscription & WhatsApp Direct Button are now LIVE.');
       await loadData();
     } catch (err: any) {
-      showBanner('error', `❌ Failed: ${err.message}`);
+      showBanner('error', `Failed: ${err.message}`);
     } finally {
       setSubmitting(false);
     }
@@ -134,14 +133,13 @@ export default function UpgradeProScreen() {
     amountMyr: number
   ) => {
     if (!currentUser?.id) {
-      showBanner('error', '🔒 Please sign in first.');
+      showBanner('error', 'Please sign in first.');
       return;
     }
     setSubmitting(true);
     try {
       const sellerName = profile?.display_name || profile?.full_name || currentUser.email?.split('@')[0] || 'Provider';
 
-      // 确保 profiles 表存在当前用户记录，防止外键或空对象异常
       if (!profile) {
         await supabase.from('profiles').upsert({
           id: currentUser.id,
@@ -163,10 +161,10 @@ export default function UpgradeProScreen() {
       });
       if (error) throw error;
 
-      showBanner('success', `✅ Request submitted for "${itemLabel}" (MYR ${amountMyr})! Admin will activate it shortly.`);
+      showBanner('success', `Request submitted for "${itemLabel}" (MYR ${amountMyr}). Admin will activate it shortly.`);
       await loadData();
     } catch (err: any) {
-      showBanner('error', `❌ Submission failed: ${err.message}`);
+      showBanner('error', `Submission failed: ${err.message}`);
     } finally {
       setSubmitting(false);
     }
@@ -191,7 +189,7 @@ export default function UpgradeProScreen() {
   const adSlots = [
     {
       code: 'hero_banner',
-      title: '1. Regional Home Hero Banner (按州属首页轮播大图)',
+      title: '1. Regional Home Hero Banner',
       desc: 'Full-width top banner shown to buyers in your selected State/Region with smart rotation.',
       tag: 'Smart State Rotation · High Visibility',
       weekly: settings.ad_hero_weekly_myr,
@@ -199,16 +197,16 @@ export default function UpgradeProScreen() {
     },
     {
       code: 'category_top',
-      title: '2. Category & District Sponsored Pool (类目与县市轮播置顶)',
-      desc: 'Appear at the top of your service category & covered districts with ⚡️ SPONSORED badge.',
+      title: '2. Category & District Sponsored Pool',
+      desc: 'Appear at the top of your service category & covered districts with a SPONSORED badge.',
       tag: 'District & Category Targeted Rotation',
       weekly: settings.ad_category_weekly_myr,
       monthly: settings.ad_category_monthly_myr,
     },
     {
       code: 'featured_strip',
-      title: '3. Local Featured Providers Carousel (本地精选服务商横幅)',
-      desc: 'Highlighted business card on Home screen showing your avatar, districts & direct WhatsApp.',
+      title: '3. Local Featured Providers Carousel',
+      desc: 'Highlighted business card on the Home screen showing your avatar, districts & direct WhatsApp.',
       tag: 'Local Area Rotation · Direct WhatsApp',
       weekly: settings.ad_featured_weekly_myr,
       monthly: settings.ad_featured_monthly_myr,
@@ -225,10 +223,10 @@ export default function UpgradeProScreen() {
 
       <View style={styles.tabRow}>
         <TouchableOpacity style={[styles.tabBtn, activeTab === 'plans' && styles.tabBtnActive]} onPress={() => setActiveTab('plans')}>
-          <Text style={[styles.tabTxt, activeTab === 'plans' && styles.tabTxtActive]}>👑 Subscription Plans</Text>
+          <Text style={[styles.tabTxt, activeTab === 'plans' && styles.tabTxtActive]}>Subscription Plans</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.tabBtn, activeTab === 'ads' && styles.tabBtnActive]} onPress={() => setActiveTab('ads')}>
-          <Text style={[styles.tabTxt, activeTab === 'ads' && styles.tabTxtActive]}>📢 Featured Ads</Text>
+          <Text style={[styles.tabTxt, activeTab === 'ads' && styles.tabTxtActive]}>Featured Ads</Text>
         </TouchableOpacity>
       </View>
 
@@ -239,14 +237,13 @@ export default function UpgradeProScreen() {
           </View>
         )}
 
-        {/* 冷启动早鸟横幅 */}
         <View style={styles.earlyBirdCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <Text style={styles.earlyBirdTitle}>🎁 Launch Promo: 30-Day Pro Trial</Text>
+            <Text style={styles.earlyBirdTitle}>Launch Promo: 30-Day Pro Trial</Text>
             <View style={styles.slotBadge}><Text style={styles.slotBadgeTxt}>{remainingEarlyBird} / {settings.early_bird_limit} LEFT</Text></View>
           </View>
           <Text style={styles.earlyBirdDesc}>
-            First {settings.early_bird_limit} Official License-Verified Providers (SSM / CIDB / ACRA) get 30 days of Pro WhatsApp Direct Access FREE!
+            First {settings.early_bird_limit} Official License-Verified Providers (SSM / CIDB / ACRA) get 30 days of Pro WhatsApp Direct Access FREE.
           </Text>
           <TouchableOpacity
             style={[styles.earlyBirdBtn, (!profile?.license_verified || profile?.is_subscribed) && { opacity: 0.65 }]}
@@ -255,10 +252,10 @@ export default function UpgradeProScreen() {
           >
             <Text style={styles.earlyBirdBtnTxt}>
               {profile?.is_subscribed
-                ? '✅ Pro Subscription Already Active'
+                ? 'Pro Subscription Already Active'
                 : profile?.license_verified
-                ? '🚀 Claim 30-Day Free Pro Trial Now'
-                : '🔒 Verify License in Profile to Unlock Free Trial'}
+                ? 'Claim 30-Day Free Pro Trial Now'
+                : 'Verify License in Profile to Unlock Free Trial'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -267,27 +264,27 @@ export default function UpgradeProScreen() {
           <>
             <View style={styles.planCard}>
               <View style={styles.planHeader}>
-                <Text style={styles.planName}>🆓 Free Starter</Text>
+                <Text style={styles.planName}>Free Starter</Text>
                 <Text style={styles.planPrice}>MYR 0</Text>
               </View>
               <Text style={styles.planBullet}>• Up to 2 active service listings</Text>
-              <Text style={styles.planBullet}>• In-app chat & Fiverr 3-tier packages ({settings.comm_free_pct}% commission)</Text>
+              <Text style={styles.planBullet}>• In-app chat & 3-tier service packages ({settings.comm_free_pct}% commission)</Text>
               <Text style={styles.planBullet}>• 3 Job Board quotes / month</Text>
               <Text style={styles.planBulletMuted}>• WhatsApp Direct button locked on profile</Text>
             </View>
 
             <View style={[styles.planCard, styles.planCardHighlight]}>
               <View style={styles.planHeader}>
-                <Text style={styles.planName}>👑 Pro Monthly</Text>
+                <Text style={styles.planName}>Pro Monthly</Text>
                 <Text style={styles.planPrice}>MYR {settings.pro_monthly_myr} <Text style={{ fontSize: 12 }}>/ mo</Text></Text>
               </View>
-              <Text style={styles.planBullet}>• ✅ Unlock Direct WhatsApp Button on Profile & Services (0% offline commission)</Text>
+              <Text style={styles.planBullet}>• Unlock Direct WhatsApp Button on Profile & Services (0% offline commission)</Text>
               <Text style={styles.planBullet}>• Up to 10 active service listings</Text>
               <Text style={styles.planBullet}>• Reduced {settings.comm_monthly_pct}% online package commission</Text>
               <Text style={styles.planBullet}>• Unlimited Job Board quotes & +20% search boost</Text>
               <TouchableOpacity
                 style={styles.subscribeBtn}
-                onPress={() => handleSubmitOrder('subscription', 'monthly', `Pro Monthly Plan (30 Days)`, 30, settings.pro_monthly_myr)}
+                onPress={() => handleSubmitOrder('subscription', 'monthly', 'Pro Monthly Plan (30 Days)', 30, settings.pro_monthly_myr)}
                 disabled={submitting}
               >
                 <Text style={styles.subscribeBtnTxt}>
@@ -298,16 +295,16 @@ export default function UpgradeProScreen() {
 
             <View style={[styles.planCard, styles.planCardDark]}>
               <View style={styles.planHeader}>
-                <Text style={[styles.planName, { color: '#FDCB02' }]}>🏆 Pro Yearly (Save 2 Months)</Text>
+                <Text style={[styles.planName, { color: '#FDCB02' }]}>Pro Yearly (Save 2 Months)</Text>
                 <Text style={[styles.planPrice, { color: '#FFF' }]}>MYR {settings.pro_yearly_myr} <Text style={{ fontSize: 12 }}>/ yr</Text></Text>
               </View>
-              <Text style={[styles.planBullet, { color: '#E2E8F0' }]}>• ✅ Unlock Direct WhatsApp Button + Gold PRO Badge</Text>
+              <Text style={[styles.planBullet, { color: '#E2E8F0' }]}>• Unlock Direct WhatsApp Button + Gold PRO Badge</Text>
               <Text style={[styles.planBullet, { color: '#E2E8F0' }]}>• Unlimited active service listings</Text>
               <Text style={[styles.planBullet, { color: '#E2E8F0' }]}>• Lowest {settings.comm_yearly_pct}% online package commission</Text>
               <Text style={[styles.planBullet, { color: '#E2E8F0' }]}>• +50% top search priority & instant lead alerts</Text>
               <TouchableOpacity
                 style={styles.subscribeBtn}
-                onPress={() => handleSubmitOrder('subscription', 'yearly', `Pro Yearly Plan (365 Days)`, 365, settings.pro_yearly_myr)}
+                onPress={() => handleSubmitOrder('subscription', 'yearly', 'Pro Yearly Plan (365 Days)', 365, settings.pro_yearly_myr)}
                 disabled={submitting}
               >
                 <Text style={styles.subscribeBtnTxt}>
@@ -339,7 +336,7 @@ export default function UpgradeProScreen() {
               return (
                 <View key={ad.code} style={styles.planCard}>
                   <Text style={styles.planName}>{ad.title}</Text>
-                  <Text style={styles.limitTag}>⚡ {ad.tag}</Text>
+                  <Text style={styles.limitTag}>{ad.tag}</Text>
                   <Text style={styles.adDesc}>{ad.desc}</Text>
                   <TouchableOpacity
                     style={styles.subscribeBtn}
@@ -353,12 +350,12 @@ export default function UpgradeProScreen() {
             })}
 
             <View style={styles.planCard}>
-              <Text style={styles.planName}>4. Urgent Job Lead Direct Push (需求大厅急单直推)</Text>
-              <Text style={styles.limitTag}>⚡ Pro Subscribers Only · Per Lead Push</Text>
+              <Text style={styles.planName}>4. Urgent Job Lead Direct Push</Text>
+              <Text style={styles.limitTag}>Pro Subscribers Only · Per Lead Push</Text>
               <Text style={styles.adDesc}>Pin your provider card at the top when a buyer posts a new job in your covered districts.</Text>
               <TouchableOpacity
                 style={styles.subscribeBtn}
-                onPress={() => handleSubmitOrder('ad_boost', 'urgent_lead', 'Urgent Job Lead Push Credit', 7, settings.ad_urgent_lead_myr)}
+                onPress={() => handleSubmitOrder('ad_boost', 'urgent_lead', 'Urgent Job Lead Direct Push', 7, settings.ad_urgent_lead_myr)}
                 disabled={submitting}
               >
                 <Text style={styles.subscribeBtnTxt}>Buy Lead Push · MYR {settings.ad_urgent_lead_myr}</Text>
