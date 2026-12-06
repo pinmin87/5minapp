@@ -1,16 +1,27 @@
-// app/become-seller.tsx (PWA网页端提示条 + Upsert防漏存 + Carsome 黄统一版)
+// app/become-seller.tsx (全链路联动版：补齐11项完整度字段 + 本地服务区域 + PWA防遮挡 + Carsome黄)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Arabic', 'Bengali', 'Danish', 'Dutch', 'French', 'German', 'Hindi', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Portuguese', 'Russian', 'Spanish', 'Tamil', 'Thai', 'Turkish', 'Vietnamese'];
 const ALL_COUNTRIES = ['Malaysia', 'Singapore', 'United States', 'Indonesia', 'Thailand', 'Brunei', 'Philippines', 'Vietnam', 'China', 'Hong Kong', 'Taiwan', 'Australia', 'United Kingdom', 'Canada', 'New Zealand', 'India', 'Japan', 'South Korea', 'France', 'Germany', 'Italy', 'Spain', 'UAE', 'Saudi Arabia'];
+const SERVICE_AREAS_MY_SG = [
+  'Johor Bahru (JB / Skudai / Mount Austin / Kulai)',
+  'Kuala Lumpur & Selangor (Klang Valley)',
+  'Penang (Island & Butterworth)',
+  'Melaka & Negeri Sembilan',
+  'Perak (Ipoh)',
+  'Sabah & Sarawak',
+  'All Malaysia (Nationwide / Remote)',
+  'Singapore (Islandwide)',
+];
 
 export default function BecomeSellerScreen() {
   const navigation = useNavigation();
+  const scrollRef = useRef<ScrollView>(null);
 
   const [loading, setLoading] = useState(false);
   const [initLoading, setInitLoading] = useState(true);
@@ -21,6 +32,7 @@ export default function BecomeSellerScreen() {
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
   const [country, setCountry] = useState('Malaysia');
+  const [serviceArea, setServiceArea] = useState('');
   const [title, setTitle] = useState('');
   const [about, setAbout] = useState('');
   const [skills, setSkills] = useState('');
@@ -32,6 +44,12 @@ export default function BecomeSellerScreen() {
 
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isCountryOpen, setIsCountryOpen] = useState(false);
+  const [isAreaOpen, setIsAreaOpen] = useState(false);
+
+  const showBanner = (type: 'error' | 'success', text: string) => {
+    setFeedback({ type, text });
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
 
   useEffect(() => {
     async function fetchProfile() {
@@ -67,6 +85,24 @@ export default function BecomeSellerScreen() {
     fetchProfile();
   }, []);
 
+  // 实时计算与 two.tsx 完全一致的 11 项资料完整度
+  const finalLangPreview = [...selectedLangs, ...(customLang.trim() ? [customLang.trim()] : [])].join(', ');
+  const strengthFields = [
+    displayName,
+    finalLangPreview,
+    title,
+    country,
+    about,
+    skills,
+    workExp,
+    education,
+    certifications,
+    introVideo,
+    portfolio,
+  ];
+  const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
+  const strengthPct = Math.round((filledCount / 11) * 100);
+
   const pickAvatar = async () => {
     setFeedback(null);
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -89,9 +125,9 @@ export default function BecomeSellerScreen() {
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setAvatarUrl(data.publicUrl);
-        setFeedback({ type: 'success', text: '✅ Profile photo uploaded successfully!' });
+        showBanner('success', '✅ Profile photo uploaded successfully!');
       } catch (err: any) {
-        setFeedback({ type: 'error', text: `❌ Photo upload failed: ${err.message || 'Check avatars bucket permissions'}` });
+        showBanner('error', `❌ Photo upload failed: ${err.message || 'Check avatars bucket permissions'}`);
       } finally {
         setLoading(false);
       }
@@ -109,14 +145,14 @@ export default function BecomeSellerScreen() {
   const handleSubmit = async () => {
     setFeedback(null);
     if (!displayName.trim()) {
-      setFeedback({ type: 'error', text: '⚠️ Display Name / Business Name is required.' });
+      showBanner('error', '⚠️ Display Name / Business Name is required.');
       return;
     }
 
     const finalLangs = [...selectedLangs];
     if (customLang.trim()) finalLangs.push(customLang.trim());
     if (finalLangs.length === 0) {
-      setFeedback({ type: 'error', text: '⚠️ Please select or type at least one spoken language.' });
+      showBanner('error', '⚠️ Please select or type at least one spoken language.');
       return;
     }
 
@@ -125,6 +161,11 @@ export default function BecomeSellerScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please sign in first.');
 
+      // 若选择了具体服务区域，自动拼接到 Country 方便前后台统一展示（不破坏现有数据库列结构）
+      const formattedRegion = serviceArea.trim()
+        ? `${country || 'Malaysia'} · ${serviceArea.trim()}`
+        : (country || 'Malaysia');
+
       const updates = {
         id: session.user.id,
         avatar_url: avatarUrl,
@@ -132,7 +173,7 @@ export default function BecomeSellerScreen() {
         full_name: displayName.trim(),
         speak_language: finalLangs.join(', '),
         title: title.trim(),
-        country: country || 'Malaysia',
+        country: formattedRegion,
         about: about.trim(),
         skills_and_expertise: skills.trim(),
         work_experience: workExp.trim(),
@@ -146,12 +187,12 @@ export default function BecomeSellerScreen() {
       const { error } = await supabase.from('profiles').upsert(updates);
       if (error) throw error;
 
-      setFeedback({ type: 'success', text: '✅ Provider profile saved! Redirecting to your public profile...' });
+      showBanner('success', '✅ Provider profile saved & synced across platform! Redirecting...');
       setTimeout(() => {
         router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
       }, 900);
     } catch (err: any) {
-      setFeedback({ type: 'error', text: `❌ Save failed: ${err.message}` });
+      showBanner('error', `❌ Save failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -177,7 +218,7 @@ export default function BecomeSellerScreen() {
         <View style={{ width: 60 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {feedback && (
           <View
             style={{
@@ -202,6 +243,22 @@ export default function BecomeSellerScreen() {
           </View>
         )}
 
+        {/* 实时资料完整度进度条（与 two.tsx 完全同步） */}
+        <View style={styles.strengthCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+            <Text style={styles.strengthLabel}>Profile Strength (Synced with Dashboard)</Text>
+            <Text style={styles.strengthVal}>{strengthPct}%</Text>
+          </View>
+          <View style={styles.progressBg}>
+            <View style={[styles.progressFill, { width: `${strengthPct}%` }]} />
+          </View>
+          <Text style={styles.strengthHint}>
+            {country && about.trim() && skills.trim()
+              ? '✅ Service publishing unlocked! Fill more fields to reach 100%.'
+              : '⚠️ Complete Country, About & Skills to unlock publishing live services.'}
+          </Text>
+        </View>
+
         <View style={styles.avatarSection}>
           <TouchableOpacity style={styles.avatarBox} onPress={pickAvatar} disabled={loading}>
             {loading ? <ActivityIndicator color="#1E1E1E" /> : avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} /> : (
@@ -211,14 +268,14 @@ export default function BecomeSellerScreen() {
               </View>
             )}
           </TouchableOpacity>
-          <Text style={styles.avatarHint}>Clear profile photo builds trust with local customers.</Text>
+          <Text style={styles.avatarHint}>Clear logo or profile photo builds trust with local customers.</Text>
         </View>
 
         <View style={styles.formBox}>
-          <Text style={styles.sectionHeader}>Mandatory Credentials</Text>
+          <Text style={styles.sectionHeader}>1. Mandatory Credentials</Text>
 
           <Text style={styles.label}>Display Name / Business Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TextInput style={styles.input} placeholder="e.g. Master Tan Services / Alex Studio" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
+          <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / Alex Studio" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
 
           <Text style={styles.label}>Spoken Languages <Text style={{ color: '#EF4444' }}>*</Text></Text>
           <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLangOpen(!isLangOpen)}>
@@ -250,9 +307,9 @@ export default function BecomeSellerScreen() {
 
           <View style={styles.divider} />
 
-          <Text style={styles.sectionHeader}>Service & Experience Details</Text>
+          <Text style={styles.sectionHeader}>2. Service Coverage & Core Expertise</Text>
 
-          <Text style={styles.label}>Country / Service Region</Text>
+          <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
           <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsCountryOpen(!isCountryOpen)}>
             <Text style={styles.dropdownTriggerTxt}>{country || 'Select Country...'}</Text>
             <Text style={styles.arrowIcon}>{isCountryOpen ? '▲' : '▼'}</Text>
@@ -261,31 +318,69 @@ export default function BecomeSellerScreen() {
           {isCountryOpen && (
             <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
               {ALL_COUNTRIES.map(c => (
-                <TouchableOpacity key={c} style={styles.menuItemRow} onPress={() => { setCountry(c); setIsCountryOpen(false); }}>
-                  <Text style={[styles.menuItemText, country === c && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {country === c ? '📍 ' : ''}{c}
+                <TouchableOpacity key={c} style={styles.menuItemRow} onPress={() => { setCountry(c.split(' · ')[0]); setIsCountryOpen(false); }}>
+                  <Text style={[styles.menuItemText, country.startsWith(c) && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    {country.startsWith(c) ? '📍 ' : ''}{c}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
           )}
 
+          <Text style={styles.label}>Service Coverage Area / City (Quick Pick or Type)</Text>
+          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsAreaOpen(!isAreaOpen)}>
+            <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{serviceArea || 'Select coverage area (e.g. Johor Bahru, KL)...'}</Text>
+            <Text style={styles.arrowIcon}>{isAreaOpen ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+
+          {isAreaOpen && (
+            <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+              {SERVICE_AREAS_MY_SG.map(area => (
+                <TouchableOpacity key={area} style={styles.menuItemRow} onPress={() => { setServiceArea(area); setIsAreaOpen(false); }}>
+                  <Text style={[styles.menuItemText, serviceArea === area && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    {serviceArea === area ? '📌 ' : ''}{area}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+          <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Or type specific areas (e.g. Skudai, Mount Austin, Bukit Indah)" placeholderTextColor="#94A3B8" value={serviceArea} onChangeText={setServiceArea} />
+
           <Text style={styles.label}>Headline / Trade Title</Text>
           <TextInput style={styles.input} placeholder="e.g. Licensed Aircond Technician / Web Designer" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
 
-          <Text style={styles.label}>About (Experience & Service Area)</Text>
-          <TextInput style={[styles.input, { height: 80 }]} placeholder="Introduce your years of experience, service coverage area (e.g. Skudai, Mount Austin, JB), and guarantees..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
+          <Text style={styles.label}>About (Experience & Service Guarantees) <Text style={{ color: '#EF4444' }}>*</Text></Text>
+          <TextInput style={[styles.input, { height: 90 }]} placeholder="Introduce your years of experience, service coverage area, warranty, and guarantees..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
 
-          <Text style={styles.label}>Skills and Expertise (Separate with commas)</Text>
-          <TextInput style={styles.input} placeholder="e.g. Aircond Servicing, Wiring, Plumbing, Logo Design" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
+          <Text style={styles.label}>Skills and Expertise (Separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
+          <TextInput style={styles.input} placeholder="e.g. Aircond Servicing, Chemical Cleaning, Wiring, Plumbing" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
 
-          <Text style={styles.label}>Certifications / License (Optional)</Text>
-          <TextInput style={styles.input} placeholder="e.g. CIDB Green Card / Suruhanjaya Tenaga / Diploma" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
+          <View style={styles.divider} />
+
+          <Text style={styles.sectionHeader}>3. Credentials & Portfolio (100% Strength)</Text>
+
+          <Text style={styles.label}>Work Experience / Years in Business</Text>
+          <TextInput style={styles.input} placeholder="e.g. 8 Years in HVAC & Residential Aircond Servicing" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
+
+          <Text style={styles.label}>Education / Technical Training</Text>
+          <TextInput style={styles.input} placeholder="e.g. Diploma in Electrical Engineering / Technical Vocational" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
+
+          <Text style={styles.label}>Licenses & Certifications (CIDB / SSM / Suruhanjaya Tenaga)</Text>
+          <TextInput style={styles.input} placeholder="e.g. CIDB Green Card / SSM Registered / Suruhanjaya Tenaga" placeholderTextColor="#94A3B8" value={certifications} onChangeText={setCertifications} />
+
+          <Text style={styles.label}>Portfolio / Facebook / Instagram / Website Link</Text>
+          <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={portfolio} onChangeText={setPortfolio} autoCapitalize="none" />
+
+          <Text style={styles.label}>Intro Video / Work Demo Link (YouTube / TikTok / Drive)</Text>
+          <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={introVideo} onChangeText={setIntroVideo} autoCapitalize="none" />
         </View>
 
         <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
-          {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save Provider Profile</Text>}
+          {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save Provider Profile ⚡️</Text>}
         </TouchableOpacity>
+
+        {/* 物理防遮挡占位 */}
+        <View style={{ height: 150, width: '100%' }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -298,8 +393,14 @@ const styles = StyleSheet.create({
   backBtn: { paddingVertical: 4 },
   backTxt: { fontSize: 15, fontWeight: '700', color: '#64748B' },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
-  scroll: { padding: 20, paddingBottom: 60 },
-  avatarSection: { alignItems: 'center', marginBottom: 25, marginTop: 10 },
+  scroll: { padding: 20 },
+  strengthCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
+  strengthLabel: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
+  strengthVal: { fontSize: 12, fontWeight: '900', color: '#D97706' },
+  progressBg: { height: 7, backgroundColor: '#E2E8F0', borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
+  progressFill: { height: 7, backgroundColor: '#FDCB02', borderRadius: 4 },
+  strengthHint: { fontSize: 11, color: '#64748B', fontWeight: '600' },
+  avatarSection: { alignItems: 'center', marginBottom: 20, marginTop: 6 },
   avatarBox: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#F1F5F9', borderWidth: 2, borderColor: '#FDCB02', borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   avatarImg: { width: '100%', height: '100%' },
   avatarPlaceholderBox: { alignItems: 'center', justifyContent: 'center' },

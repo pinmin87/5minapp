@@ -13,9 +13,10 @@ export default function AdminUsersTab({ users, onRefresh, showBanner, canDeleteR
     const matchRole = roleFilter === 'all' || (roleFilter === 'seller' ? u.is_seller : !u.is_seller);
     const name = (u.display_name || u.full_name || '').toLowerCase();
     const country = (u.country || '').toLowerCase();
+    const title = (u.title || '').toLowerCase();
     const skills = (u.skills_and_expertise || '').toLowerCase();
     const q = search.toLowerCase();
-    return matchRole && (!q || name.includes(q) || country.includes(q) || skills.includes(q));
+    return matchRole && (!q || name.includes(q) || country.includes(q) || title.includes(q) || skills.includes(q));
   });
 
   const toggleAccountStatus = async (u: any) => {
@@ -54,7 +55,7 @@ export default function AdminUsersTab({ users, onRefresh, showBanner, canDeleteR
       <View style={styles.topBar}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search name, country, or skills..."
+          placeholder="Search name, title, region, or skills..."
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={setSearch}
@@ -94,9 +95,13 @@ export default function AdminUsersTab({ users, onRefresh, showBanner, canDeleteR
                       <View style={styles.suspendedBadge}><Text style={styles.suspendedTxt}>SUSPENDED</Text></View>
                     )}
                   </View>
+                  {u.title ? <Text style={styles.titleTxt}>{u.title}</Text> : null}
                   <Text style={styles.meta}>📍 {u.country || 'Not set'} · 🗣️ {u.speak_language || 'Not set'}</Text>
                   {u.skills_and_expertise ? (
                     <Text style={styles.skills} numberOfLines={1}>🛠️ {u.skills_and_expertise}</Text>
+                  ) : null}
+                  {u.certifications ? (
+                    <Text style={styles.certTxt} numberOfLines={1}>🏅 {u.certifications}</Text>
                   ) : null}
                 </View>
               </View>
@@ -154,6 +159,7 @@ const styles = StyleSheet.create({
   avatarFallback: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#FDCB02' },
   avatarInitial: { fontSize: 18, fontWeight: '900', color: '#1E1E1E' },
   name: { fontSize: 15, fontWeight: '900', color: '#1E293B' },
+  titleTxt: { fontSize: 12, fontWeight: '700', color: '#D97706', marginTop: 2 },
   roleBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   sellerBadge: { backgroundColor: '#FEF9C3' },
   buyerBadge: { backgroundColor: '#E2E8F0' },
@@ -162,6 +168,7 @@ const styles = StyleSheet.create({
   suspendedTxt: { fontSize: 9, fontWeight: '900', color: '#E11D48' },
   meta: { fontSize: 12, color: '#64748B', marginTop: 4 },
   skills: { fontSize: 11, color: '#475569', marginTop: 3 },
+  certTxt: { fontSize: 11, color: '#15803D', fontWeight: '600', marginTop: 2 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderColor: '#F1F5F9' },
   viewBtn: { flex: 1, backgroundColor: '#F8FAFC', paddingVertical: 9, borderRadius: 6, alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1' },
   viewBtnTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
