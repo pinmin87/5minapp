@@ -1,4 +1,4 @@
-// app/become-seller.tsx (全链路联动版：马来西亚州县市多选 + 独立可核验执照板块 + 11项完整度 + Carsome黄)
+// app/become-seller.tsx (全链路联动版：仅限Malaysia & Singapore + 州县市多选 + 独立可核验执照板块 + Carsome黄)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -6,10 +6,10 @@ import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, T
 import { supabase } from '../lib/supabase';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
-const OTHER_LANGS = ['Arabic', 'Bengali', 'Danish', 'Dutch', 'French', 'German', 'Hindi', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Portuguese', 'Russian', 'Spanish', 'Tamil', 'Thai', 'Turkish', 'Vietnamese'];
-const ALL_COUNTRIES = ['Malaysia', 'Singapore', 'Indonesia', 'Thailand', 'Brunei', 'Philippines', 'Vietnam', 'China', 'Hong Kong', 'Taiwan', 'Australia', 'United Kingdom', 'United States', 'Canada', 'New Zealand', 'India', 'Japan', 'South Korea'];
+const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
+const ALLOWED_COUNTRIES = ['Malaysia', 'Singapore'];
 
-// 马来西亚全州与主要县市字典（供前后筛查精准匹配）
+// 马来西亚全州与主要县市字典
 export const MALAYSIA_LOCATIONS: Record<string, string[]> = {
   'Johor': ['Johor Bahru (JB)', 'Skudai', 'Mount Austin', 'Iskandar Puteri / Nusajaya', 'Bukit Indah', 'Kulai', 'Senai', 'Pasir Gudang', 'Masai', 'Ulu Tiram', 'Pekan Nanas', 'Pontian', 'Batu Pahat', 'Kluang', 'Muar', 'Segamat', 'Kota Tinggi', 'Mersing'],
   'Kuala Lumpur': ['KLCC / Bukit Bintang', 'Cheras', 'Kepong', 'Mont Kiara / Sri Hartamas', 'Bangsar / Mid Valley', 'Setapak / Wangsa Maju', 'Sentul', 'Seputeh / Old Klang Road', 'Taman Tun Dr Ismail (TTDI)', 'Bukit Jalil / Sri Petaling'],
@@ -29,7 +29,15 @@ export const MALAYSIA_LOCATIONS: Record<string, string[]> = {
   'All Malaysia': ['Nationwide / Remote Service'],
 };
 
-const MALAYSIA_STATES = Object.keys(MALAYSIA_LOCATIONS);
+// 新加坡区域字典
+export const SINGAPORE_LOCATIONS: Record<string, string[]> = {
+  'Central Region': ['Orchard / Somerset', 'Bugis / City Hall', 'Tanjong Pagar / Raffles', 'Novena / Toa Payoh', 'Bishan / Ang Mo Kio', 'Bukit Merah / Tiong Bahru', 'Queenstown / Holland Village', 'Geylang / Kallang'],
+  'East Region': ['Tampines', 'Bedok', 'Pasir Ris', 'Paya Lebar / Eunos', 'Changi / Simei', 'Marine Parade / Katong'],
+  'North-East Region': ['Sengkang', 'Punggol', 'Hougang', 'Serangoon', 'Seletar'],
+  'North Region': ['Woodlands', 'Yishun', 'Sembawang', 'Admiralty / Marsiling'],
+  'West Region': ['Jurong East / Jurong West', 'Clementi', 'Bukit Batok', 'Choa Chu Kang', 'Bukit Panjang', 'Boon Lay / Pioneer'],
+  'All Singapore': ['Islandwide / Remote Service'],
+};
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
@@ -51,8 +59,8 @@ export default function BecomeSellerScreen() {
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
 
-  // 地区与服务覆盖州县市
-  const [country, setCountry] = useState('Malaysia');
+  // 国家与服务覆盖州/区域及县市
+  const [country, setCountry] = useState<'Malaysia' | 'Singapore'>('Malaysia');
   const [serviceState, setServiceState] = useState('Johor');
   const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   const [customArea, setCustomArea] = useState('');
@@ -90,15 +98,19 @@ export default function BecomeSellerScreen() {
           setDisplayName(data.display_name || data.full_name || '');
 
           const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
-          setCountry(ALL_COUNTRIES.includes(rawCountry) ? rawCountry : 'Malaysia');
+          const resolvedCountry: 'Malaysia' | 'Singapore' = rawCountry === 'Singapore' ? 'Singapore' : 'Malaysia';
+          setCountry(resolvedCountry);
 
-          if (data.service_state && MALAYSIA_STATES.includes(data.service_state)) {
-            setServiceState(data.service_state);
-          }
+          const locationMap = resolvedCountry === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
+          const validStates = Object.keys(locationMap);
+          const resolvedState = data.service_state && validStates.includes(data.service_state)
+            ? data.service_state
+            : validStates[0];
+          setServiceState(resolvedState);
 
           const savedAreas = parseJsonArray(data.service_areas);
           if (savedAreas.length > 0) {
-            const stateList = MALAYSIA_LOCATIONS[data.service_state || 'Johor'] || [];
+            const stateList = locationMap[resolvedState] || [];
             const matched = savedAreas.filter((a) => stateList.includes(a));
             const extra = savedAreas.filter((a) => !stateList.includes(a));
             setSelectedAreas(matched);
@@ -132,6 +144,10 @@ export default function BecomeSellerScreen() {
     fetchProfile();
   }, []);
 
+  const locationDict = country === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
+  const availableStates = Object.keys(locationDict);
+  const currentStateDistricts = locationDict[serviceState] || [];
+
   const finalLangPreview = [...selectedLangs, ...(customLang.trim() ? [customLang.trim()] : [])].join(', ');
   const finalAreasPreview = [
     ...selectedAreas,
@@ -142,7 +158,7 @@ export default function BecomeSellerScreen() {
     displayName,
     finalLangPreview,
     title,
-    country && (country !== 'Malaysia' || finalAreasPreview.length > 0) ? 'ok' : '',
+    finalAreasPreview.length > 0 ? 'ok' : '',
     about,
     skills,
     workExp,
@@ -206,7 +222,7 @@ export default function BecomeSellerScreen() {
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setLicenseDocUrl(data.publicUrl);
-        setLicenseVerified(false); // 重新上传证件后重置为待核验
+        setLicenseVerified(false);
         showBanner('success', '✅ License / Certificate image uploaded! Save profile to submit for Admin verification.');
       } catch (err: any) {
         showBanner('error', `❌ Document upload failed: ${err.message}`);
@@ -233,11 +249,10 @@ export default function BecomeSellerScreen() {
   };
 
   const selectAllDistrictsInState = () => {
-    const allInState = MALAYSIA_LOCATIONS[serviceState] || [];
-    if (selectedAreas.length === allInState.length) {
+    if (selectedAreas.length === currentStateDistricts.length) {
       setSelectedAreas([]);
     } else {
-      setSelectedAreas([...allInState]);
+      setSelectedAreas([...currentStateDistricts]);
     }
   };
 
@@ -255,8 +270,8 @@ export default function BecomeSellerScreen() {
       return;
     }
 
-    if (country === 'Malaysia' && finalAreasPreview.length === 0) {
-      showBanner('error', `⚠️ Please select at least one district/city in ${serviceState} that you cover.`);
+    if (finalAreasPreview.length === 0) {
+      showBanner('error', `⚠️ Please select at least one area in ${serviceState} that you cover.`);
       return;
     }
 
@@ -265,10 +280,7 @@ export default function BecomeSellerScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please sign in first.');
 
-      const formattedCountrySummary =
-        country === 'Malaysia'
-          ? `Malaysia · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`
-          : country;
+      const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
 
       const updates = {
         id: session.user.id,
@@ -278,8 +290,8 @@ export default function BecomeSellerScreen() {
         speak_language: finalLangs.join(', '),
         title: title.trim(),
         country: formattedCountrySummary,
-        service_state: country === 'Malaysia' ? serviceState : country,
-        service_areas: country === 'Malaysia' ? finalAreasPreview : [],
+        service_state: serviceState,
+        service_areas: finalAreasPreview,
         about: about.trim(),
         skills_and_expertise: skills.trim(),
         work_experience: workExp.trim(),
@@ -315,8 +327,6 @@ export default function BecomeSellerScreen() {
   };
 
   if (initLoading) return <View style={styles.center}><ActivityIndicator size="large" color="#FDCB02" /></View>;
-
-  const currentStateDistricts = MALAYSIA_LOCATIONS[serviceState] || [];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -362,7 +372,7 @@ export default function BecomeSellerScreen() {
             <View style={[styles.progressFill, { width: `${strengthPct}%` }]} />
           </View>
           <Text style={styles.strengthHint}>
-            {country && about.trim() && skills.trim()
+            {finalAreasPreview.length > 0 && about.trim() && skills.trim()
               ? '✅ Service publishing unlocked! Complete more fields to reach 100%.'
               : '⚠️ Complete Service Area, About & Skills to unlock publishing live services.'}
           </Text>
@@ -403,7 +413,7 @@ export default function BecomeSellerScreen() {
                   </Text>
                 </TouchableOpacity>
               ))}
-              <Text style={styles.menuGroupTitle}>All Languages (A-Z)</Text>
+              <Text style={styles.menuGroupTitle}>Other Languages</Text>
               {OTHER_LANGS.map(lang => (
                 <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
                   <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
@@ -416,95 +426,104 @@ export default function BecomeSellerScreen() {
           <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Not found? Type other languages here" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
         </View>
 
-        {/* 板块 2：精细化服务覆盖州属与县市（供买家精准筛选） */}
+        {/* 板块 2：精细化服务覆盖州属与县市（仅 Malaysia & Singapore） */}
         <View style={[styles.formBox, { marginTop: 16 }]}>
           <Text style={styles.sectionHeader}>2. Service Coverage Area (State & Districts)</Text>
-          <Text style={styles.subHelper}>Select the exact State and Districts/Cities you serve so local buyers can filter and find you quickly.</Text>
+          <Text style={styles.subHelper}>Select the exact State / Region and Districts you cover so local buyers can filter and find you quickly.</Text>
 
           <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
           <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}>
-            <Text style={styles.dropdownTriggerTxt}>{country}</Text>
+            <Text style={styles.dropdownTriggerTxt}>{country === 'Malaysia' ? '🇲🇾 Malaysia' : '🇸🇬 Singapore'}</Text>
             <Text style={styles.arrowIcon}>{isCountryOpen ? '▲' : '▼'}</Text>
           </TouchableOpacity>
 
           {isCountryOpen && (
-            <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-              {ALL_COUNTRIES.map(c => (
-                <TouchableOpacity key={c} style={styles.menuItemRow} onPress={() => { setCountry(c); setIsCountryOpen(false); }}>
+            <View style={styles.dropdownMenuBox}>
+              {ALLOWED_COUNTRIES.map(c => (
+                <TouchableOpacity
+                  key={c}
+                  style={styles.menuItemRow}
+                  onPress={() => {
+                    const nextC = c as 'Malaysia' | 'Singapore';
+                    setCountry(nextC);
+                    const nextStates = Object.keys(nextC === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS);
+                    setServiceState(nextStates[0]);
+                    setSelectedAreas([]);
+                    setIsCountryOpen(false);
+                  }}
+                >
                   <Text style={[styles.menuItemText, country === c && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {country === c ? '📍 ' : ''}{c}
+                    {country === c ? '📍 ' : ''}{c === 'Malaysia' ? '🇲🇾 Malaysia' : '🇸🇬 Singapore'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          <Text style={styles.label}>
+            {country === 'Malaysia' ? 'State in Malaysia' : 'Region in Singapore'} <Text style={{ color: '#EF4444' }}>*</Text>
+          </Text>
+          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
+            <Text style={styles.dropdownTriggerTxt}>📌 {serviceState}</Text>
+            <Text style={styles.arrowIcon}>{isStateOpen ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+
+          {isStateOpen && (
+            <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+              {availableStates.map(st => (
+                <TouchableOpacity
+                  key={st}
+                  style={styles.menuItemRow}
+                  onPress={() => {
+                    setServiceState(st);
+                    setSelectedAreas([]);
+                    setIsStateOpen(false);
+                  }}
+                >
+                  <Text style={[styles.menuItemText, serviceState === st && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    {serviceState === st ? '📌 ' : ''}{st}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
           )}
 
-          {country === 'Malaysia' && (
-            <>
-              <Text style={styles.label}>State in Malaysia <Text style={{ color: '#EF4444' }}>*</Text></Text>
-              <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
-                <Text style={styles.dropdownTriggerTxt}>🇲🇾 {serviceState}</Text>
-                <Text style={styles.arrowIcon}>{isStateOpen ? '▲' : '▼'}</Text>
-              </TouchableOpacity>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
+            <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+              Areas Covered in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TouchableOpacity onPress={selectAllDistrictsInState}>
+              <Text style={styles.selectAllTxt}>
+                {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-              {isStateOpen && (
-                <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-                  {MALAYSIA_STATES.map(st => (
-                    <TouchableOpacity
-                      key={st}
-                      style={styles.menuItemRow}
-                      onPress={() => {
-                        setServiceState(st);
-                        setSelectedAreas([]);
-                        setIsStateOpen(false);
-                      }}
-                    >
-                      <Text style={[styles.menuItemText, serviceState === st && { fontWeight: '900', color: '#1E1E1E' }]}>
-                        {serviceState === st ? '📌 ' : ''}{st}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              )}
-
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
-                <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
-                  Districts / Cities Covered in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
-                </Text>
-                <TouchableOpacity onPress={selectAllDistrictsInState}>
-                  <Text style={styles.selectAllTxt}>
-                    {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
+          <View style={styles.chipsContainer}>
+            {currentStateDistricts.map((area) => {
+              const active = selectedAreas.includes(area);
+              return (
+                <TouchableOpacity
+                  key={area}
+                  style={[styles.areaChip, active && styles.areaChipActive]}
+                  onPress={() => toggleDistrict(area)}
+                >
+                  <Text style={[styles.areaChipTxt, active && styles.areaChipTxtActive]}>
+                    {active ? '✓ ' : '+ '}{area}
                   </Text>
                 </TouchableOpacity>
-              </View>
+              );
+            })}
+          </View>
 
-              <View style={styles.chipsContainer}>
-                {currentStateDistricts.map((area) => {
-                  const active = selectedAreas.includes(area);
-                  return (
-                    <TouchableOpacity
-                      key={area}
-                      style={[styles.areaChip, active && styles.areaChipActive]}
-                      onPress={() => toggleDistrict(area)}
-                    >
-                      <Text style={[styles.areaChipTxt, active && styles.areaChipTxtActive]}>
-                        {active ? '✓ ' : '+ '}{area}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.label}>Additional Towns / Taman (Optional, separate with commas)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Taman Molek, Setia Tropika, Bandar Dato Onn"
-                placeholderTextColor="#94A3B8"
-                value={customArea}
-                onChangeText={setCustomArea}
-              />
-            </>
-          )}
+          <Text style={styles.label}>Additional Towns / Neighbourhoods (Optional, separate with commas)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={country === 'Malaysia' ? 'e.g. Taman Molek, Setia Tropika, Bandar Dato Onn' : 'e.g. Tampines Hub, Jurong Point'}
+            placeholderTextColor="#94A3B8"
+            value={customArea}
+            onChangeText={setCustomArea}
+          />
         </View>
 
         {/* 板块 3：独立可核验执照与专业证书 */}
@@ -518,13 +537,15 @@ export default function BecomeSellerScreen() {
             </View>
           </View>
           <Text style={styles.subHelper}>
-            Submit your SSM Registration, CIDB Green Card, Suruhanjaya Tenaga, or professional certificates for official platform verification.
+            {country === 'Malaysia'
+              ? 'Submit your SSM Registration, CIDB Green Card, Suruhanjaya Tenaga, or trade certificates for official platform verification.'
+              : 'Submit your ACRA BizFile UEN, BCA / EMA license, or professional certificates for official platform verification.'}
           </Text>
 
           <Text style={styles.label}>License / Registration Details & Numbers</Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. SSM: 202403123456 / CIDB Green Card / Suruhanjaya Tenaga PW4"
+            placeholder={country === 'Malaysia' ? 'e.g. SSM: 202403123456 / CIDB Green Card / Suruhanjaya Tenaga' : 'e.g. ACRA UEN: 202412345A / EMA Licensed Electrician'}
             placeholderTextColor="#94A3B8"
             value={certifications}
             onChangeText={(txt) => {
