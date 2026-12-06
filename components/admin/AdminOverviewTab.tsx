@@ -1,7 +1,7 @@
 // components/admin/AdminOverviewTab.tsx
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-export default function AdminOverviewTab({ users, services, orders, onSwitchTab }: any) {
+export default function AdminOverviewTab({ users, services, orders, onSwitchTab, canDownload, showBanner }: any) {
   const totalUsers = users.length;
   const sellerCount = users.filter((u: any) => u.is_seller).length;
   const buyerCount = totalUsers - sellerCount;
@@ -27,8 +27,40 @@ export default function AdminOverviewTab({ users, services, orders, onSwitchTab 
     }
   });
 
+  const handleExportAllDataCSV = () => {
+    if (!canDownload) return;
+    if (Platform.OS === 'web') {
+      try {
+        const lines = ['Type,ID,Title_Or_Name,Status_Or_Role,Amount_MYR,Date'];
+        users.forEach((u: any) => lines.push(`User,${u.id},"${(u.display_name || u.full_name || '').replace(/"/g, '')}",${u.is_seller ? 'Provider' : 'Buyer'},0,${u.created_at || ''}`));
+        services.forEach((s: any) => lines.push(`Service,${s.id},"${(s.title || '').replace(/"/g, '')}",${s.status || ''},${s.price_lite || 0},${s.created_at || ''}`));
+        orders.forEach((o: any) => lines.push(`Order,${o.id},"${(o.service?.title || 'Order').replace(/"/g, '')}",${o.status || ''},${o.price_paid || o.service?.price_lite || 0},${o.created_at || ''}`));
+
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `5minute_Full_Platform_Export_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showBanner?.('success', '✅ Full platform data exported (CSV).');
+      } catch (e: any) {
+        showBanner?.('error', `Export failed: ${e.message}`);
+      }
+    } else {
+      showBanner?.('success', '✅ CSV export is available on Web / Desktop browser.');
+    }
+  };
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 20, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      {canDownload && (
+        <TouchableOpacity style={styles.exportBtn} onPress={handleExportAllDataCSV}>
+          <Text style={styles.exportBtnTxt}>📥 Download All Platform Data (CSV · Owner Only)</Text>
+        </TouchableOpacity>
+      )}
+
       <Text style={styles.sectionTitle}>Platform Financial Summary (MYR)</Text>
       <View style={styles.heroCard}>
         <Text style={styles.heroLabel}>TOTAL COMPLETED GMV</Text>
@@ -93,6 +125,8 @@ export default function AdminOverviewTab({ users, services, orders, onSwitchTab 
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
+  exportBtn: { backgroundColor: '#1E1E1E', paddingVertical: 14, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', marginBottom: 16, borderWidth: 1.5, borderColor: '#FDCB02' },
+  exportBtnTxt: { color: '#FDCB02', fontSize: 13, fontWeight: '900' },
   sectionTitle: { fontSize: 13, fontWeight: '900', color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12, marginTop: 10 },
   heroCard: { backgroundColor: '#1E1E1E', borderRadius: 16, padding: 22, marginBottom: 20 },
   heroLabel: { fontSize: 11, fontWeight: '800', color: '#FDCB02', letterSpacing: 1, marginBottom: 6 },

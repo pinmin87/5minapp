@@ -1,4 +1,4 @@
-// app/admin.tsx (5minute 多角色权限控制 + Support Chat + 全量数据中心)
+// app/admin.tsx (5minute 5级权限控制中心: Owner / Manager / Super Admin / Operations Manager / Accountant)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -11,8 +11,10 @@ import AdminUsersTab from '../components/admin/AdminUsersTab';
 import { supabase } from '../lib/supabase';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
-  super_admin: ['overview', 'services', 'users', 'orders', 'chat', 'roles'],
-  manager: ['services', 'users', 'chat'],
+  owner: ['overview', 'services', 'users', 'orders', 'chat', 'roles'],
+  manager: ['overview', 'services', 'users', 'orders', 'chat', 'roles'],
+  super_admin: ['services', 'users', 'chat'],
+  operations_manager: ['overview', 'orders', 'chat'],
   accountant: ['overview', 'orders'],
 };
 
@@ -27,7 +29,7 @@ const ALL_TABS = [
 
 export default function AdminDashboardScreen() {
   const [authorized, setAuthorized] = useState<boolean | null>(null);
-  const [adminRole, setAdminRole] = useState<string>('super_admin');
+  const [adminRole, setAdminRole] = useState<string>('owner');
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [banner, setBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
@@ -52,14 +54,16 @@ export default function AdminDashboardScreen() {
         return;
       }
 
-      let resolvedRole: string | null = email === 'cosmoseedssg@gmail.com' ? 'super_admin' : null;
+      let resolvedRole: string | null = email === 'cosmoseedssg@gmail.com' ? 'owner' : null;
       const { data: roleRow } = await supabase
         .from('admin_roles')
         .select('role')
         .eq('email', email)
         .maybeSingle();
 
-      if (roleRow?.role) resolvedRole = roleRow.role;
+      if (roleRow?.role && email !== 'cosmoseedssg@gmail.com') {
+        resolvedRole = roleRow.role;
+      }
 
       if (!resolvedRole) {
         setAuthorized(false);
@@ -112,7 +116,7 @@ export default function AdminDashboardScreen() {
         <Text style={{ fontSize: 48, marginBottom: 12 }}>🚫</Text>
         <Text style={{ fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 8 }}>Access Restricted</Text>
         <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 24, textAlign: 'center' }}>
-          Your email is not assigned to any Admin role. Ask the Super Admin to grant access.
+          Your email is not assigned to any Admin role. Ask the Owner or Manager to grant access.
         </Text>
         <TouchableOpacity style={styles.backHomeBtn} onPress={() => router.replace('/(tabs)')}>
           <Text style={styles.backHomeTxt}>Back to Home</Text>
@@ -122,6 +126,8 @@ export default function AdminDashboardScreen() {
   }
 
   const allowedTabs = ALL_TABS.filter((t) => (ROLE_PERMISSIONS[adminRole] || []).includes(t.key));
+  const isOwner = adminRole === 'owner';
+  const canDeleteServices = adminRole === 'owner' || adminRole === 'manager';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -131,7 +137,7 @@ export default function AdminDashboardScreen() {
         </TouchableOpacity>
         <View style={{ alignItems: 'center' }}>
           <Text style={styles.headerTitle}>🛡️ 5minute Admin</Text>
-          <Text style={styles.headerSub}>Role: {adminRole.toUpperCase()}</Text>
+          <Text style={styles.headerSub}>Role: {adminRole.replace('_', ' ').toUpperCase()}</Text>
         </View>
         <TouchableOpacity onPress={fetchAllAdminData} style={styles.headerBtn}>
           <Text style={styles.refreshTxt}>↻ Refresh</Text>
@@ -161,12 +167,35 @@ export default function AdminDashboardScreen() {
         <View style={styles.center}><ActivityIndicator size="large" color="#FDCB02" /></View>
       ) : (
         <View style={{ flex: 1 }}>
-          {activeTab === 'overview' && <AdminOverviewTab users={users} services={services} orders={orders} onSwitchTab={setActiveTab} />}
-          {activeTab === 'services' && <AdminServicesTab services={services} onRefresh={fetchAllAdminData} showBanner={showBanner} />}
-          {activeTab === 'users' && <AdminUsersTab users={users} onRefresh={fetchAllAdminData} showBanner={showBanner} />}
+          {activeTab === 'overview' && (
+            <AdminOverviewTab
+              users={users}
+              services={services}
+              orders={orders}
+              onSwitchTab={setActiveTab}
+              canDownload={isOwner}
+              showBanner={showBanner}
+            />
+          )}
+          {activeTab === 'services' && (
+            <AdminServicesTab
+              services={services}
+              onRefresh={fetchAllAdminData}
+              showBanner={showBanner}
+              canDeleteServices={canDeleteServices}
+            />
+          )}
+          {activeTab === 'users' && (
+            <AdminUsersTab
+              users={users}
+              onRefresh={fetchAllAdminData}
+              showBanner={showBanner}
+              canDeleteRecords={isOwner}
+            />
+          )}
           {activeTab === 'orders' && <AdminOrdersTab orders={orders} />}
           {activeTab === 'chat' && <AdminChatTab users={users} showBanner={showBanner} />}
-          {activeTab === 'roles' && <AdminRolesTab showBanner={showBanner} />}
+          {activeTab === 'roles' && <AdminRolesTab currentRole={adminRole} showBanner={showBanner} />}
         </View>
       )}
     </SafeAreaView>

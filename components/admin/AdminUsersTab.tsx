@@ -1,10 +1,10 @@
 // components/admin/AdminUsersTab.tsx
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
-export default function AdminUsersTab({ users, onRefresh, showBanner }: any) {
+export default function AdminUsersTab({ users, onRefresh, showBanner, canDeleteRecords }: any) {
   const [roleFilter, setRoleFilter] = useState<'all' | 'seller' | 'buyer'>('all');
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -29,6 +29,21 @@ export default function AdminUsersTab({ users, onRefresh, showBanner }: any) {
       await onRefresh();
     } catch (err: any) {
       showBanner('error', `❌ Error: ${err.message}`);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleDeleteUserProfile = async (u: any) => {
+    if (!canDeleteRecords) return;
+    setUpdatingId(u.id);
+    try {
+      const { error } = await supabase.from('profiles').delete().eq('id', u.id);
+      if (error) throw error;
+      showBanner('success', `🗑️ Profile record for ${u.display_name || u.full_name || 'User'} deleted.`);
+      await onRefresh();
+    } catch (err: any) {
+      showBanner('error', `❌ Delete failed: ${err.message}`);
     } finally {
       setUpdatingId(null);
     }
@@ -106,6 +121,15 @@ export default function AdminUsersTab({ users, onRefresh, showBanner }: any) {
                     </Text>
                   )}
                 </TouchableOpacity>
+                {canDeleteRecords && (
+                  <TouchableOpacity
+                    style={styles.delRecordBtn}
+                    onPress={() => handleDeleteUserProfile(u)}
+                    disabled={updatingId === u.id}
+                  >
+                    <Text style={styles.delRecordTxt}>🗑</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           );
@@ -138,11 +162,13 @@ const styles = StyleSheet.create({
   suspendedTxt: { fontSize: 9, fontWeight: '900', color: '#E11D48' },
   meta: { fontSize: 12, color: '#64748B', marginTop: 4 },
   skills: { fontSize: 11, color: '#475569', marginTop: 3 },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderColor: '#F1F5F9' },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderColor: '#F1F5F9' },
   viewBtn: { flex: 1, backgroundColor: '#F8FAFC', paddingVertical: 9, borderRadius: 6, alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1' },
   viewBtnTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   statusBtn: { flex: 1, paddingVertical: 9, borderRadius: 6, alignItems: 'center' },
   suspendBtn: { backgroundColor: '#FFF1F2' },
   reactivateBtn: { backgroundColor: '#ECFDF5' },
-  statusBtnTxt: { fontSize: 12, fontWeight: '800' }
+  statusBtnTxt: { fontSize: 12, fontWeight: '800' },
+  delRecordBtn: { paddingHorizontal: 12, backgroundColor: '#1E1E1E', borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
+  delRecordTxt: { fontSize: 13 }
 });
