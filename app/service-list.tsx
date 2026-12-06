@@ -1,4 +1,4 @@
-// app/service-list.tsx (15大本地全服务检索 + Carsome 黄统一版)
+// app/service-list.tsx (15大本地全服务检索 + Category & District Sponsored Pool 置顶广告 + MYR统一版)
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -19,7 +19,6 @@ import {
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 
-// 🎯 与首页、发布页、编辑页完全同源的 15 大本地与专业服务分类
 const CATEGORY_OPTIONS = [
   'All Categories',
   'Home Services & Cleaning',
@@ -39,9 +38,30 @@ const CATEGORY_OPTIONS = [
   'Rental & Equipment Services',
 ];
 
-const SELLER_LEVELS = ['Top Rated Provider', 'Level 2', 'Level 1', 'New Provider'];
+const SELLER_LEVELS = ['Official License Verified', 'Pro Subscriber', 'Top Rated (4.8+)'];
 const SELLER_LANGUAGES = ['English', 'Mandarin', 'Malay', 'Tamil'];
-const SELLER_LOCATIONS = ['Malaysia', 'Singapore', 'United States'];
+const SELLER_LOCATIONS = [
+  'Johor',
+  'Kuala Lumpur',
+  'Selangor',
+  'Penang',
+  'Melaka',
+  'Negeri Sembilan',
+  'Perak',
+  'Sabah',
+  'Sarawak',
+  'Singapore',
+];
+
+const parseJsonArray = (val: any) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    return JSON.parse(val);
+  } catch {
+    return [];
+  }
+};
 
 export default function ServiceListScreen() {
   const { categoryName } = useLocalSearchParams();
@@ -91,7 +111,9 @@ export default function ServiceListScreen() {
   const fetchServicesFromCloud = async () => {
     setLoading(true);
     try {
-      let query = supabase.from('services').select('*, profiles(full_name, display_name, speak_language, country, visibility)');
+      let query = supabase
+        .from('services')
+        .select('*, profiles(full_name, display_name, speak_language, country, service_state, service_areas, visibility, account_status, license_verified, is_subscribed, is_featured_ad)');
 
       if (searchQuery && searchQuery !== 'All Services') {
         const safeQuery = searchQuery.replace(/'/g, "''");
@@ -126,17 +148,40 @@ export default function ServiceListScreen() {
           break;
       }
 
-      const { data, error } = await query;
-      if (error) throw error;
+      const [svcRes, adsRes] = await Promise.all([
+        query,
+        supabase.from('active_ads').select('*').eq('is_active', true),
+      ]);
 
-      // 柔性状态过滤（兼容无 status 的早期测试数据）
-      let finalData = (data || []).filter((item: any) => {
-        if (!item.status) return true;
-        return item.status.toLowerCase() === 'active';
+      if (svcRes.error) throw svcRes.error;
+
+      // 同步后台已生效的 Category & District Sponsored Pool 广告
+      const validAds = (adsRes.data || []).filter(
+        (ad: any) => !ad.expires_at || new Date(ad.expires_at).getTime() >= Date.now()
+      );
+      const sponsoredSellerIds = new Set(
+        validAds.filter((a: any) => a.ad_slot === 'category_top').map((a: any) => a.seller_id)
+      );
+
+      let finalData = (svcRes.data || []).filter((item: any) => {
+        const st = (item.status || 'active').toLowerCase();
+        const isSuspended = item.profiles?.account_status === 'deactivated';
+        return st === 'active' && !isSuspended;
       });
 
       if (isPro) {
         finalData = finalData.filter((item: any) => (item.rating || 5) >= 4.8);
+      }
+
+      if (appliedLevels.length > 0) {
+        finalData = finalData.filter((item: any) => {
+          return appliedLevels.every((lvl) => {
+            if (lvl === 'Official License Verified') return !!item.profiles?.license_verified;
+            if (lvl === 'Pro Subscriber') return !!item.profiles?.is_subscribed;
+            if (lvl === 'Top Rated (4.8+)') return (item.rating || 5) >= 4.8;
+            return true;
+          });
+        });
       }
 
       if (appliedOnlineNow) {
@@ -153,11 +198,24 @@ export default function ServiceListScreen() {
       if (appliedLocations.length > 0) {
         finalData = finalData.filter((item: any) => {
           const country = (item.profiles?.country || '').toLowerCase();
-          return appliedLocations.some(loc => country.includes(loc.toLowerCase()));
+          const state = (item.profiles?.service_state || '').toLowerCase();
+          const areas = parseJsonArray(item.profiles?.service_areas).join(' ').toLowerCase();
+          return appliedLocations.some(loc => {
+            const target = loc.toLowerCase();
+            if (target === 'singapore') return country.includes('singapore') || state.includes('region');
+            return state === target || state === 'all malaysia' || country.includes(target) || areas.includes(target);
+          });
         });
       }
 
-      setServices(finalData);
+      const enriched = finalData
+        .map((item: any) => ({
+          ...item,
+          isSponsored: sponsoredSellerIds.has(item.seller_id) || !!item.profiles?.is_featured_ad,
+        }))
+        .sort((a: any, b: any) => (b.isSponsored ? 1 : 0) - (a.isSponsored ? 1 : 0));
+
+      setServices(enriched);
     } catch (error) {
       console.error(error);
     } finally {
@@ -190,16 +248,6 @@ export default function ServiceListScreen() {
     setAppliedLocations([]);
     setIsPro(false);
     setIsInstant(false);
-  };
-
-  const parseJsonArray = (val: any) => {
-    if (!val) return [];
-    if (Array.isArray(val)) return val;
-    try {
-      return JSON.parse(val);
-    } catch {
-      return [];
-    }
   };
 
   const applyFilters = () => {
@@ -277,8 +325,8 @@ export default function ServiceListScreen() {
             isActive={appliedCategory !== 'All Categories'}
             onPress={() => setActiveModal('category')}
           />
-          <FilterButton title="Provider details" isActive={isSellerDetailsActive} onPress={() => setActiveModal('seller')} />
-          <FilterButton title={appliedBudget ? `Up to $${appliedBudget}` : 'Budget'} isActive={!!appliedBudget} onPress={() => setActiveModal('budget')} />
+          <FilterButton title="Region & Provider" isActive={isSellerDetailsActive} onPress={() => setActiveModal('seller')} />
+          <FilterButton title={appliedBudget ? `Up to MYR ${appliedBudget}` : 'Budget'} isActive={!!appliedBudget} onPress={() => setActiveModal('budget')} />
           <FilterButton title={appliedDelivery ? `≤ ${appliedDelivery}d` : 'Schedule / Delivery'} isActive={appliedDelivery !== null} onPress={() => setActiveModal('delivery')} />
 
           <View style={styles.verticalDivider} />
@@ -329,12 +377,19 @@ export default function ServiceListScreen() {
           renderItem={({ item }) => {
             const safeImages = parseJsonArray(item.image_urls);
             const providerName = item.profiles?.display_name || item.profiles?.full_name || 'Verified Pro';
+            const regionLabel = item.profiles?.service_state || item.profiles?.country || '';
             return (
               <TouchableOpacity
-                style={styles.serviceCard}
+                style={[styles.serviceCard, item.isSponsored && styles.sponsoredCard]}
                 activeOpacity={0.9}
                 onPress={() => router.push({ pathname: '/service-detail', params: { id: item.id } })}
               >
+                {item.isSponsored && (
+                  <View style={styles.sponsoredBadge}>
+                    <Text style={styles.sponsoredBadgeTxt}>SPONSORED</Text>
+                  </View>
+                )}
+
                 {safeImages.length > 0 ? (
                   <Image source={{ uri: safeImages[0] }} style={styles.cardImage} />
                 ) : (
@@ -342,20 +397,30 @@ export default function ServiceListScreen() {
                     <Text style={{ color: '#94A3B8', fontWeight: '600' }}>No Cover Photo</Text>
                   </View>
                 )}
-                {item.category_name && (
-                  <Text style={styles.categoryChip} numberOfLines={1}>
-                    {item.category_name}
-                  </Text>
-                )}
+
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                  {item.category_name && (
+                    <Text style={styles.categoryChip} numberOfLines={1}>
+                      {item.category_name}
+                    </Text>
+                  )}
+                  {regionLabel ? (
+                    <Text style={styles.regionChip} numberOfLines={1}>
+                      📍 {regionLabel}
+                    </Text>
+                  ) : null}
+                </View>
+
                 <Text style={styles.serviceTitle} numberOfLines={2}>
                   {item.title}
                 </Text>
                 <View style={styles.metaRow}>
                   <Text style={styles.author}>
-                    ⭐ {item.rating || '5.0'} • {providerName}
+                    {item.profiles?.license_verified ? '🏅 ' : '⭐ '}
+                    {item.rating || '5.0'} • {providerName}
                   </Text>
                   <Text style={styles.price}>
-                    From <Text style={styles.priceNumber}>US${item.price_lite}</Text>
+                    From <Text style={styles.priceNumber}>MYR {item.price_lite}</Text>
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -364,7 +429,7 @@ export default function ServiceListScreen() {
         />
       )}
 
-      {/* ===================== 筛选底盘模态框 ===================== */}
+      {/* Category Modal */}
       <Modal visible={activeModal === 'category'} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
@@ -397,17 +462,42 @@ export default function ServiceListScreen() {
         </View>
       </Modal>
 
+      {/* Region & Provider Details Modal */}
       <Modal visible={activeModal === 'seller'} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Provider details</Text>
+              <Text style={styles.sheetTitle}>Region & Provider Details</Text>
               <TouchableOpacity onPress={() => setActiveModal(null)}>
                 <Text style={styles.sheetClose}>✕</Text>
               </TouchableOpacity>
             </View>
             <ScrollView style={styles.sheetBody}>
-              <Text style={styles.sheetSectionTitle}>Provider level</Text>
+              <Text style={styles.sheetSectionTitle}>Service State / Region</Text>
+              <View style={styles.gridWrap}>
+                {SELLER_LOCATIONS.map(loc => {
+                  const isChecked = tempLocations.includes(loc);
+                  return (
+                    <TouchableOpacity
+                      key={loc}
+                      style={styles.gridCheckboxItem}
+                      onPress={() => {
+                        if (isChecked) setTempLocations(tempLocations.filter(l => l !== loc));
+                        else setTempLocations([...tempLocations, loc]);
+                      }}
+                    >
+                      <View style={[styles.squareBox, isChecked && styles.squareBoxChecked]}>
+                        {isChecked && <Text style={styles.squareCheckTxt}>✓</Text>}
+                      </View>
+                      <Text style={styles.sheetRowText}>{loc}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.dividerLight} />
+
+              <Text style={styles.sheetSectionTitle}>Credentials & Tier</Text>
               <View style={styles.gridWrap}>
                 {SELLER_LEVELS.map(level => {
                   const isChecked = tempLevels.includes(level);
@@ -465,30 +555,6 @@ export default function ServiceListScreen() {
                 })}
               </View>
 
-              <View style={styles.dividerLight} />
-
-              <Text style={styles.sheetSectionTitle}>Service region / country</Text>
-              <View style={styles.gridWrap}>
-                {SELLER_LOCATIONS.map(loc => {
-                  const isChecked = tempLocations.includes(loc);
-                  return (
-                    <TouchableOpacity
-                      key={loc}
-                      style={styles.gridCheckboxItem}
-                      onPress={() => {
-                        if (isChecked) setTempLocations(tempLocations.filter(l => l !== loc));
-                        else setTempLocations([...tempLocations, loc]);
-                      }}
-                    >
-                      <View style={[styles.squareBox, isChecked && styles.squareBoxChecked]}>
-                        {isChecked && <Text style={styles.squareCheckTxt}>✓</Text>}
-                      </View>
-                      <Text style={styles.sheetRowText}>{loc}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
               <View style={{ height: 30 }} />
             </ScrollView>
             <View style={styles.stickyFooter}>
@@ -503,6 +569,7 @@ export default function ServiceListScreen() {
         </View>
       </Modal>
 
+      {/* Budget Modal */}
       <Modal visible={activeModal === 'budget'} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { maxHeight: 300 }]}>
@@ -515,7 +582,7 @@ export default function ServiceListScreen() {
             <View style={styles.sheetBody}>
               <Text style={styles.upToLabel}>Maximum starting price</Text>
               <View style={styles.budgetInputWrap}>
-                <Text style={styles.budgetPrefix}>US$</Text>
+                <Text style={styles.budgetPrefix}>MYR</Text>
                 <TextInput style={styles.budgetInput} keyboardType="numeric" placeholder="e.g. 150" placeholderTextColor="#94A3B8" value={tempBudget} onChangeText={setTempBudget} />
               </View>
             </View>
@@ -531,6 +598,7 @@ export default function ServiceListScreen() {
         </View>
       </Modal>
 
+      {/* Delivery Modal */}
       <Modal visible={activeModal === 'delivery'} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
@@ -567,6 +635,7 @@ export default function ServiceListScreen() {
         </View>
       </Modal>
 
+      {/* Sort Modal */}
       <Modal visible={activeModal === 'sort'} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { maxHeight: 350 }]}>
@@ -632,11 +701,15 @@ const styles = StyleSheet.create({
   sortLabel: { fontSize: 14, color: '#64748B', fontWeight: '500' },
   sortValue: { fontSize: 14, color: '#111', fontWeight: '800' },
 
-  listContent: { padding: 20, paddingBottom: 100 },
-  serviceCard: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#E2E8F0' },
+  listContent: { padding: 20, paddingBottom: 120 },
+  serviceCard: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#E2E8F0', position: 'relative' },
+  sponsoredCard: { borderColor: '#FDCB02', borderWidth: 2, backgroundColor: '#FFFDF5' },
+  sponsoredBadge: { position: 'absolute', top: 24, left: 24, backgroundColor: '#1E1E1E', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, zIndex: 5, borderWidth: 1, borderColor: '#FDCB02' },
+  sponsoredBadgeTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.5 },
   cardImage: { width: '100%', height: 160, borderRadius: 8, marginBottom: 12, backgroundColor: '#F1F5F9' },
   imagePlaceholder: { height: 160, backgroundColor: '#F1F5F9', borderRadius: 8, marginBottom: 12, justifyContent: 'center', alignItems: 'center' },
-  categoryChip: { alignSelf: 'flex-start', backgroundColor: '#FEF9C3', color: '#854D0E', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, marginBottom: 6, overflow: 'hidden' },
+  categoryChip: { alignSelf: 'flex-start', backgroundColor: '#FEF9C3', color: '#854D0E', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, overflow: 'hidden' },
+  regionChip: { alignSelf: 'flex-start', backgroundColor: '#F1F5F9', color: '#334155', fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, overflow: 'hidden' },
   serviceTitle: { fontSize: 16, fontWeight: '700', color: '#111111', marginBottom: 8, lineHeight: 22 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   author: { fontSize: 13, color: '#666666', fontWeight: '500' },
@@ -678,7 +751,6 @@ const styles = StyleSheet.create({
   radioCircle: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#CBD5E1', justifyContent: 'center', alignItems: 'center', marginRight: 15 },
   radioCircleActive: { borderColor: '#1E1E1E' },
   radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FDCB02' },
-  radioLabel: { fontSize: 15, fontWeight: '600', color: '#1E293B' },
 
   stickyFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFF' },
   clearTxt: { fontSize: 15, fontWeight: '700', color: '#64748B' },
