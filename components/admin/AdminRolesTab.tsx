@@ -227,15 +227,6 @@ export default function AdminRolesTab({ currentRole, showBanner }: any) {
           {saving ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.addBtnTxt}>+ Grant Admin Access</Text>}
         </TouchableOpacity>
       </View>
-
-      <Text style={styles.sectionTitle}>Role Permission Matrix (Reference)</Text>
-      {ROLE_OPTIONS.map((r) => (
-        <View key={r.key} style={styles.matrixCard}>
-          <Text style={styles.matrixTitle}>{r.label}</Text>
-          <Text style={styles.canTxt}>✅ Can Access: {r.canControl}</Text>
-          <Text style={styles.cannotTxt}>🚫 Restricted: {r.cannotControl}</Text>
-        </View>
-      ))}
     </ScrollView>
   );
 }
@@ -263,7 +254,5 @@ const styles = StyleSheet.create({
   confirmDelBtn: { backgroundColor: '#E11D48', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6 },
   confirmDelTxt: { fontSize: 11, fontWeight: '900', color: '#FFF' },
   cancelDelBtn: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6 },
-  cancelDelTxt: { fontSize: 11, fontWeight: '800', color: '#334155' },
-  matrixCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 10 },
-  matrixTitle: { fontSize: 13, fontWeight: '900', color: '#1E293B', marginBottom: 6 }
+  cancelDelTxt: { fontSize: 11, fontWeight: '800', color: '#334155' }
 });
