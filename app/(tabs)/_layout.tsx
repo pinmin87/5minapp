@@ -1,7 +1,7 @@
-// app/(tabs)/_layout.tsx (免安装纯净版：自带全局中枢的黑胶囊，完美变身)
+// app/(tabs)/_layout.tsx (自适应手机/电脑响应式 + IMG_2099紧凑悬浮黑胶囊 + 全局角色联动)
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 // 🎯 核心黑科技：全平台 100% 稳定的纯净状态发射塔
 const g = global as any;
@@ -15,17 +15,29 @@ if (!g.CatDoesStore) {
     },
     subscribe(listener: any) {
       this.listeners.push(listener);
-      return () => { this.listeners = this.listeners.filter((l: any) => l !== listener); };
-    }
+      return () => {
+        this.listeners = this.listeners.filter((l: any) => l !== listener);
+      };
+    },
   };
 }
 
 export default function TabLayout() {
-  const [role, setRole] = useState<'buyer'|'seller'>(g.CatDoesStore.role);
+  const [role, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
+  const { width } = useWindowDimensions();
+
+  // 📱💻 跨设备响应式断点：手机窄屏 (<768px) vs 电脑/平板宽屏 (>=768px)
+  const isCompact = width < 768;
+  const isVeryNarrow = width < 380;
+
+  const barHeight = isCompact ? 54 : 58;
+  const horizontalMargin = isCompact ? (isVeryNarrow ? 18 : 28) : Math.max(24, (width - 440) / 2);
+  const bottomOffset = Platform.OS === 'ios' ? (isCompact ? 18 : 22) : isCompact ? 14 : 20;
+  const iconBoxSize = isCompact ? 38 : 42;
+  const iconFontSize = isCompact ? 17 : 18;
 
   useEffect(() => {
-    // 监听全局信号，一旦 Profile 点了切换，底栏瞬间变身！
-    const unsubscribe = g.CatDoesStore.subscribe((newRole: 'buyer'|'seller') => {
+    const unsubscribe = g.CatDoesStore.subscribe((newRole: 'buyer' | 'seller') => {
       setRole(newRole);
     });
     return () => unsubscribe();
@@ -61,49 +73,84 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false, // 极致高冷：隐藏文字
+        tabBarShowLabel: false,
         tabBarStyle: {
           position: 'absolute',
-          bottom: Platform.OS === 'ios' ? 30 : 20,
-          left: 20, right: 20, 
-          backgroundColor: '#222222', // 🎯 高级黑灰底色
-          borderRadius: 40,
-          height: 70,
-          borderTopWidth: 1, borderTopColor: '#333333', 
-          borderWidth: 1, borderColor: '#333333',
-          paddingBottom: 0, paddingHorizontal: 10, 
-          elevation: 15, shadowColor: '#000',
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.5, shadowRadius: 20,
+          bottom: bottomOffset,
+          left: horizontalMargin,
+          right: horizontalMargin,
+          backgroundColor: '#1E1E1E',
+          borderRadius: barHeight / 2,
+          height: barHeight,
+          borderTopWidth: 1,
+          borderTopColor: '#323234',
+          borderWidth: 1,
+          borderColor: '#323234',
+          paddingBottom: 0,
+          paddingHorizontal: isCompact ? 8 : 12,
+          elevation: 12,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.35,
+          shadowRadius: 14,
           zIndex: 9999,
         },
-      }}>
-      
+        tabBarItemStyle: {
+          height: barHeight,
+          justifyContent: 'center',
+          alignItems: 'center',
+        },
+      }}
+    >
       {/* 1. 首屏 */}
       <Tabs.Screen
         name="index"
         options={{
           tabBarIcon: ({ focused }) => (
-            <View style={[styles.iconWrapper, focused && styles.activeIconWrapper]}>
-              <Text style={[styles.emojiIcon, { opacity: focused ? 1 : 0.5 }]}>
-                {role === 'buyer' ? '🏠' : '📈'}
+            <View
+              style={[
+                styles.iconWrapper,
+                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
+                focused && styles.activeIconWrapper,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.emojiIcon,
+                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
+                ]}
+              >
+                {role === 'buyer' ? '⌂' : '📈'}
               </Text>
             </View>
           ),
         }}
       />
-      
+
       {/* 2. 消息中心 (带有粉色角标) */}
       <Tabs.Screen
         name="inbox"
         options={{
           tabBarIcon: ({ focused }) => (
-            <View style={[styles.iconWrapper, focused && styles.activeIconWrapper]}>
-              <Text style={[styles.emojiIcon, { opacity: focused ? 1 : 0.5 }]}>
-                {role === 'buyer' ? '✉️' : '📥'}
+            <View
+              style={[
+                styles.iconWrapper,
+                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
+                focused && styles.activeIconWrapper,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.emojiIcon,
+                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
+                ]}
+              >
+                {role === 'buyer' ? '✉' : '📥'}
               </Text>
               {!focused && (
-                <View style={styles.badge}><Text style={styles.badgeText}>1</Text></View>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>1</Text>
+                </View>
               )}
             </View>
           ),
@@ -115,8 +162,19 @@ export default function TabLayout() {
         name="search"
         options={{
           tabBarIcon: ({ focused }) => (
-            <View style={[styles.iconWrapper, focused && styles.activeIconWrapper]}>
-              <Text style={[styles.emojiIcon, { opacity: focused ? 1 : 0.5 }]}>
+            <View
+              style={[
+                styles.iconWrapper,
+                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
+                focused && styles.activeIconWrapper,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.emojiIcon,
+                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
+                ]}
+              >
                 {role === 'buyer' ? '🔍' : '📦'}
               </Text>
             </View>
@@ -129,8 +187,19 @@ export default function TabLayout() {
         name="orders"
         options={{
           tabBarIcon: ({ focused }) => (
-            <View style={[styles.iconWrapper, focused && styles.activeIconWrapper]}>
-              <Text style={[styles.emojiIcon, { opacity: focused ? 1 : 0.5 }]}>
+            <View
+              style={[
+                styles.iconWrapper,
+                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
+                focused && styles.activeIconWrapper,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.emojiIcon,
+                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
+                ]}
+              >
                 {role === 'buyer' ? '📋' : '🔔'}
               </Text>
             </View>
@@ -143,8 +212,19 @@ export default function TabLayout() {
         name="two"
         options={{
           tabBarIcon: ({ focused }) => (
-            <View style={[styles.iconWrapper, focused && styles.activeIconWrapper]}>
-              <Text style={[styles.emojiIcon, { opacity: focused ? 1 : 0.5 }]}>
+            <View
+              style={[
+                styles.iconWrapper,
+                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
+                focused && styles.activeIconWrapper,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.emojiIcon,
+                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
+                ]}
+              >
                 {role === 'buyer' ? '👤' : '💼'}
               </Text>
             </View>
@@ -160,21 +240,36 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   iconWrapper: {
-    width: 50, height: 50, borderRadius: 25,
-    justifyContent: 'center', alignItems: 'center',
+    justifyContent: 'center',
+    alignItems: 'center',
     position: 'relative',
   },
   activeIconWrapper: {
-    backgroundColor: '#3A3A3C', // 🎯 选中时的灰色大圆底座
+    backgroundColor: '#353538',
   },
-  emojiIcon: { fontSize: 22 },
+  emojiIcon: {
+    lineHeight: 20,
+    textAlign: 'center',
+  },
   badge: {
-    position: 'absolute', top: 2, right: 0,
-    backgroundColor: '#FF5A82', // 🎯 粉色角标
-    minWidth: 18, height: 18, borderRadius: 9,
-    justifyContent: 'center', alignItems: 'center',
-    borderWidth: 2, borderColor: '#222222', 
-    paddingHorizontal: 4, zIndex: 10,
+    position: 'absolute',
+    top: -1,
+    right: -2,
+    backgroundColor: '#FF5A82',
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#1E1E1E',
+    paddingHorizontal: 3,
+    zIndex: 10,
   },
-  badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' }
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '900',
+    lineHeight: 11,
+  },
 });
