@@ -1,9 +1,8 @@
-// app/(tabs)/_layout.tsx (自适应手机/电脑响应式 + IMG_2099紧凑悬浮黑胶囊 + 全局角色联动)
+// app/(tabs)/_layout.tsx (统一5键视觉比例 + 极简线条图标 + 跨端自适应胶囊底栏)
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-// 🎯 核心黑科技：全平台 100% 稳定的纯净状态发射塔
 const g = global as any;
 if (!g.CatDoesStore) {
   g.CatDoesStore = {
@@ -22,19 +21,172 @@ if (!g.CatDoesStore) {
   };
 }
 
+// 🎨 统一5个按钮的极简线条图标组件（严格相同尺寸、线宽与视觉重心）
+function NavGlyph({
+  kind,
+  focused,
+  size,
+}: {
+  kind: 'home' | 'inbox' | 'search' | 'orders' | 'profile';
+  focused: boolean;
+  size: number;
+}) {
+  const color = focused ? '#FDCB02' : '#E5E7EB';
+  const dim = Math.round(size * 0.78);
+  const stroke = Math.max(1.7, size * 0.085);
+
+  if (kind === 'home') {
+    const roof = Math.round(dim * 0.56);
+    return (
+      <View style={{ width: dim, height: dim, alignItems: 'center', justifyContent: 'flex-end' }}>
+        <View
+          style={{
+            position: 'absolute',
+            top: 2,
+            width: roof,
+            height: roof,
+            borderTopWidth: stroke,
+            borderLeftWidth: stroke,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }],
+          }}
+        />
+        <View
+          style={{
+            width: Math.round(dim * 0.72),
+            height: Math.round(dim * 0.48),
+            borderWidth: stroke,
+            borderTopWidth: 0,
+            borderColor: color,
+            borderBottomLeftRadius: 2.5,
+            borderBottomRightRadius: 2.5,
+          }}
+        />
+      </View>
+    );
+  }
+
+  if (kind === 'inbox') {
+    return (
+      <View
+        style={{
+          width: dim,
+          height: Math.round(dim * 0.74),
+          borderWidth: stroke,
+          borderColor: color,
+          borderRadius: 3.5,
+          alignItems: 'center',
+          overflow: 'hidden',
+        }}
+      >
+        <View
+          style={{
+            width: Math.round(dim * 0.62),
+            height: Math.round(dim * 0.62),
+            borderBottomWidth: stroke,
+            borderRightWidth: stroke,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }],
+            marginTop: -Math.round(dim * 0.36),
+          }}
+        />
+      </View>
+    );
+  }
+
+  if (kind === 'search') {
+    const lens = Math.round(dim * 0.64);
+    return (
+      <View style={{ width: dim, height: dim, justifyContent: 'center', alignItems: 'center' }}>
+        <View
+          style={{
+            width: lens,
+            height: lens,
+            borderRadius: lens / 2,
+            borderWidth: stroke,
+            borderColor: color,
+            marginTop: -2,
+            marginLeft: -2,
+          }}
+        />
+        <View
+          style={{
+            position: 'absolute',
+            bottom: 2,
+            right: 2,
+            width: Math.round(dim * 0.34),
+            height: stroke,
+            backgroundColor: color,
+            borderRadius: 2,
+            transform: [{ rotate: '45deg' }],
+          }}
+        />
+      </View>
+    );
+  }
+
+  if (kind === 'orders') {
+    return (
+      <View
+        style={{
+          width: Math.round(dim * 0.76),
+          height: dim,
+          borderWidth: stroke,
+          borderColor: color,
+          borderRadius: 3,
+          paddingHorizontal: 3.5,
+          paddingVertical: 4,
+          justifyContent: 'space-around',
+        }}
+      >
+        <View style={{ height: stroke, backgroundColor: color, borderRadius: 1, width: '100%' }} />
+        <View style={{ height: stroke, backgroundColor: color, borderRadius: 1, width: '75%' }} />
+      </View>
+    );
+  }
+
+  // profile
+  const head = Math.round(dim * 0.36);
+  return (
+    <View style={{ width: dim, height: dim, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+      <View
+        style={{
+          width: head,
+          height: head,
+          borderRadius: head / 2,
+          borderWidth: stroke,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          width: Math.round(dim * 0.78),
+          height: Math.round(dim * 0.36),
+          borderTopWidth: stroke,
+          borderLeftWidth: stroke,
+          borderRightWidth: stroke,
+          borderColor: color,
+          borderTopLeftRadius: 7,
+          borderTopRightRadius: 7,
+        }}
+      />
+    </View>
+  );
+}
+
 export default function TabLayout() {
   const [role, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
   const { width } = useWindowDimensions();
 
-  // 📱💻 跨设备响应式断点：手机窄屏 (<768px) vs 电脑/平板宽屏 (>=768px)
-  const isCompact = width < 768;
-  const isVeryNarrow = width < 380;
+  // 📱💻 跨设备自适应比例：手机紧凑不挡视线，电脑居中精致胶囊
+  const isMobile = width < 768;
+  const isSmallPhone = width < 390;
 
-  const barHeight = isCompact ? 54 : 58;
-  const horizontalMargin = isCompact ? (isVeryNarrow ? 18 : 28) : Math.max(24, (width - 440) / 2);
-  const bottomOffset = Platform.OS === 'ios' ? (isCompact ? 18 : 22) : isCompact ? 14 : 20;
-  const iconBoxSize = isCompact ? 38 : 42;
-  const iconFontSize = isCompact ? 17 : 18;
+  const barHeight = isMobile ? 52 : 56;
+  const sideInset = isMobile ? (isSmallPhone ? 18 : 28) : Math.max(24, (width - 420) / 2);
+  const bottomInset = Platform.OS === 'ios' ? (isMobile ? 16 : 22) : isMobile ? 12 : 20;
+  const pillSize = isMobile ? 38 : 42;
+  const glyphSize = isMobile ? 21 : 23;
 
   useEffect(() => {
     const unsubscribe = g.CatDoesStore.subscribe((newRole: 'buyer' | 'seller') => {
@@ -43,7 +195,6 @@ export default function TabLayout() {
     return () => unsubscribe();
   }, []);
 
-  // 隐藏云端预览多余的调试面板
   useEffect(() => {
     if (Platform.OS === 'web') {
       const globalWipeout = () => {
@@ -69,6 +220,31 @@ export default function TabLayout() {
     }
   }, []);
 
+  const renderTabIcon = (
+    kind: 'home' | 'inbox' | 'search' | 'orders' | 'profile',
+    focused: boolean,
+    showBadge = false
+  ) => (
+    <View
+      style={[
+        styles.pillItem,
+        {
+          width: pillSize,
+          height: pillSize,
+          borderRadius: pillSize / 2,
+        },
+        focused && styles.pillItemActive,
+      ]}
+    >
+      <NavGlyph kind={kind} focused={focused} size={glyphSize} />
+      {showBadge && !focused && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>1</Text>
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <Tabs
       screenOptions={{
@@ -76,159 +252,65 @@ export default function TabLayout() {
         tabBarShowLabel: false,
         tabBarStyle: {
           position: 'absolute',
-          bottom: bottomOffset,
-          left: horizontalMargin,
-          right: horizontalMargin,
-          backgroundColor: '#1E1E1E',
-          borderRadius: barHeight / 2,
+          bottom: bottomInset,
+          left: sideInset,
+          right: sideInset,
           height: barHeight,
+          borderRadius: barHeight / 2,
+          backgroundColor: '#1C1C1E',
           borderTopWidth: 1,
-          borderTopColor: '#323234',
+          borderTopColor: '#2E2E32',
           borderWidth: 1,
-          borderColor: '#323234',
+          borderColor: '#2E2E32',
           paddingBottom: 0,
-          paddingHorizontal: isCompact ? 8 : 12,
-          elevation: 12,
+          paddingHorizontal: isMobile ? 6 : 10,
+          elevation: 10,
           shadowColor: '#000',
           shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.35,
+          shadowOpacity: 0.28,
           shadowRadius: 14,
           zIndex: 9999,
         },
         tabBarItemStyle: {
+          flex: 1,
           height: barHeight,
           justifyContent: 'center',
           alignItems: 'center',
         },
       }}
     >
-      {/* 1. 首屏 */}
       <Tabs.Screen
         name="index"
         options={{
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                styles.iconWrapper,
-                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
-                focused && styles.activeIconWrapper,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.emojiIcon,
-                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
-                ]}
-              >
-                {role === 'buyer' ? '⌂' : '📈'}
-              </Text>
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => renderTabIcon('home', focused),
         }}
       />
 
-      {/* 2. 消息中心 (带有粉色角标) */}
       <Tabs.Screen
         name="inbox"
         options={{
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                styles.iconWrapper,
-                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
-                focused && styles.activeIconWrapper,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.emojiIcon,
-                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
-                ]}
-              >
-                {role === 'buyer' ? '✉' : '📥'}
-              </Text>
-              {!focused && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>1</Text>
-                </View>
-              )}
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => renderTabIcon('inbox', focused, true),
         }}
       />
 
-      {/* 3. 搜索/服务管理 */}
       <Tabs.Screen
         name="search"
         options={{
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                styles.iconWrapper,
-                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
-                focused && styles.activeIconWrapper,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.emojiIcon,
-                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
-                ]}
-              >
-                {role === 'buyer' ? '🔍' : '📦'}
-              </Text>
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => renderTabIcon('search', focused),
         }}
       />
 
-      {/* 4. 订单系统 */}
       <Tabs.Screen
         name="orders"
         options={{
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                styles.iconWrapper,
-                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
-                focused && styles.activeIconWrapper,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.emojiIcon,
-                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
-                ]}
-              >
-                {role === 'buyer' ? '📋' : '🔔'}
-              </Text>
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => renderTabIcon('orders', focused),
         }}
       />
 
-      {/* 5. 用户中心 */}
       <Tabs.Screen
         name="two"
         options={{
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                styles.iconWrapper,
-                { width: iconBoxSize, height: iconBoxSize, borderRadius: iconBoxSize / 2 },
-                focused && styles.activeIconWrapper,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.emojiIcon,
-                  { fontSize: iconFontSize, opacity: focused ? 1 : 0.72, color: '#FFFFFF' },
-                ]}
-              >
-                {role === 'buyer' ? '👤' : '💼'}
-              </Text>
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => renderTabIcon('profile', focused),
         }}
       />
 
@@ -239,30 +321,26 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  iconWrapper: {
+  pillItem: {
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
   },
-  activeIconWrapper: {
-    backgroundColor: '#353538',
-  },
-  emojiIcon: {
-    lineHeight: 20,
-    textAlign: 'center',
+  pillItemActive: {
+    backgroundColor: '#323236',
   },
   badge: {
     position: 'absolute',
-    top: -1,
+    top: -2,
     right: -2,
-    backgroundColor: '#FF5A82',
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
+    backgroundColor: '#FF4D79',
+    minWidth: 15,
+    height: 15,
+    borderRadius: 7.5,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#1E1E1E',
+    borderColor: '#1C1C1E',
     paddingHorizontal: 3,
     zIndex: 10,
   },
