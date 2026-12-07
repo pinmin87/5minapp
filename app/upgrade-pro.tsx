@@ -10,7 +10,7 @@ export default function UpgradeProScreen() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'plans' | 'ads'>('plans');
-  const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string; action?: 'signup' | 'profile' } | null>(null);
 
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
@@ -19,8 +19,8 @@ export default function UpgradeProScreen() {
   const [myRequests, setMyRequests] = useState<any[]>([]);
   const [adBillingCycle, setAdBillingCycle] = useState<'weekly' | 'monthly'>('weekly');
 
-  const showBanner = (type: 'error' | 'success', text: string) => {
-    setFeedback({ type, text });
+  const showBanner = (type: 'error' | 'success', text: string, action?: 'signup' | 'profile') => {
+    setFeedback({ type, text, action });
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
@@ -29,19 +29,24 @@ export default function UpgradeProScreen() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        router.replace('/(tabs)/two');
-        return;
+        setCurrentUser(null);
+        setProfile(null);
+      } else {
+        setCurrentUser(session.user);
       }
-      setCurrentUser(session.user);
 
       const [profRes, setRes, reqRes, trialCountRes] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle(),
+        session?.user?.id
+          ? supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle()
+          : Promise.resolve({ data: null }),
         supabase.from('monetization_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('monetization_requests').select('*').eq('seller_id', session.user.id).order('created_at', { ascending: false }),
+        session?.user?.id
+          ? supabase.from('monetization_requests').select('*').eq('seller_id', session.user.id).order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] }),
         supabase.from('monetization_requests').select('id', { count: 'exact', head: true }).eq('request_type', 'early_bird_trial'),
       ]);
 
-      setProfile(profRes.data || null);
+      setProfile((profRes as any)?.data || null);
       setSettings(setRes.data || {
         pro_monthly_myr: 59,
         pro_yearly_myr: 590,
@@ -60,7 +65,7 @@ export default function UpgradeProScreen() {
         ad_urgent_lead_myr: 15,
         early_bird_limit: 100,
       });
-      setMyRequests(reqRes.data || []);
+      setMyRequests((reqRes as any)?.data || []);
       setEarlyBirdClaimedCount(trialCountRes.count || 0);
     } catch (err: any) {
       showBanner('error', `Load error: ${err.message}`);
@@ -73,12 +78,29 @@ export default function UpgradeProScreen() {
     loadData();
   }, []);
 
-  const handleClaimEarlyBird = async () => {
-    if (!currentUser?.id) return;
-    if (!profile?.license_verified) {
-      showBanner('error', 'Early-Bird 30-Day Pro Trial requires an Official Verified License (SSM / CIDB / ACRA). Please submit your license in Provider Profile first.');
+  const handleEarlyBirdPress = async () => {
+    // 1. 还没 Sign Up / 未登录：引导去 Sign Up，并直接跳转个人中心登录/注册
+    if (!currentUser?.id) {
+      showBanner(
+        'error',
+        'Please Sign Up first to create your account before filling out your Provider Profile and verifying your license.',
+        'signup'
+      );
+      router.push('/(tabs)/two');
       return;
     }
+
+    // 2. 已登录但执照尚未通过核验：直接跳转到 Provider Profile 填写和提交核验
+    if (!profile?.license_verified) {
+      showBanner(
+        'error',
+        'Please complete your Provider Profile and submit your official license (SSM / CIDB / ACRA) for verification.',
+        'profile'
+      );
+      router.push('/become-seller');
+      return;
+    }
+
     const alreadyClaimed = myRequests.some((r) => r.request_type === 'early_bird_trial');
     if (alreadyClaimed) {
       showBanner('error', 'You have already claimed your 30-day Early-Bird Pro Trial.');
@@ -133,7 +155,8 @@ export default function UpgradeProScreen() {
     amountMyr: number
   ) => {
     if (!currentUser?.id) {
-      showBanner('error', 'Please sign in first.');
+      showBanner('error', 'Please Sign Up or Sign In first before submitting a plan or ad request.', 'signup');
+      router.push('/(tabs)/two');
       return;
     }
     setSubmitting(true);
@@ -213,6 +236,14 @@ export default function UpgradeProScreen() {
     },
   ];
 
+  const earlyBirdBtnLabel = !currentUser
+    ? 'Sign Up & Verify License to Unlock Free Trial'
+    : profile?.is_subscribed
+    ? 'Pro Subscription Already Active'
+    : profile?.license_verified
+    ? 'Claim 30-Day Free Pro Trial Now'
+    : 'Verify License in Profile to Unlock Free Trial';
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -234,6 +265,16 @@ export default function UpgradeProScreen() {
         {feedback && (
           <View style={[styles.banner, feedback.type === 'success' ? styles.bannerOk : styles.bannerErr]}>
             <Text style={[styles.bannerTxt, { color: feedback.type === 'success' ? '#065F46' : '#BE123C' }]}>{feedback.text}</Text>
+            {feedback.action === 'signup' && (
+              <TouchableOpacity style={styles.inlineActionBtn} onPress={() => router.push('/(tabs)/two')}>
+                <Text style={styles.inlineActionTxt}>Go to Sign Up / Sign In →</Text>
+              </TouchableOpacity>
+            )}
+            {feedback.action === 'profile' && (
+              <TouchableOpacity style={styles.inlineActionBtn} onPress={() => router.push('/become-seller')}>
+                <Text style={styles.inlineActionTxt}>Go to Provider Profile & Verify →</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
@@ -246,17 +287,11 @@ export default function UpgradeProScreen() {
             First {settings.early_bird_limit} Official License-Verified Providers (SSM / CIDB / ACRA) get 30 days of Pro WhatsApp Direct Access FREE.
           </Text>
           <TouchableOpacity
-            style={[styles.earlyBirdBtn, (!profile?.license_verified || profile?.is_subscribed) && { opacity: 0.65 }]}
-            onPress={handleClaimEarlyBird}
-            disabled={submitting}
+            style={[styles.earlyBirdBtn, profile?.is_subscribed && { opacity: 0.65 }]}
+            onPress={handleEarlyBirdPress}
+            disabled={submitting || !!profile?.is_subscribed}
           >
-            <Text style={styles.earlyBirdBtnTxt}>
-              {profile?.is_subscribed
-                ? 'Pro Subscription Already Active'
-                : profile?.license_verified
-                ? 'Claim 30-Day Free Pro Trial Now'
-                : 'Verify License in Profile to Unlock Free Trial'}
-            </Text>
+            <Text style={styles.earlyBirdBtnTxt}>{earlyBirdBtnLabel}</Text>
           </TouchableOpacity>
         </View>
 
@@ -403,13 +438,15 @@ const styles = StyleSheet.create({
   bannerOk: { backgroundColor: '#ECFDF5', borderColor: '#10B981' },
   bannerErr: { backgroundColor: '#FFF1F2', borderColor: '#F43F5E' },
   bannerTxt: { fontSize: 13, fontWeight: '700', lineHeight: 19 },
+  inlineActionBtn: { marginTop: 10, backgroundColor: '#FDCB02', paddingVertical: 9, paddingHorizontal: 14, borderRadius: 8, alignSelf: 'flex-start' },
+  inlineActionTxt: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' },
   earlyBirdCard: { backgroundColor: '#FEFCE8', borderWidth: 1.5, borderColor: '#FDCB02', borderRadius: 14, padding: 16, marginBottom: 16 },
   earlyBirdTitle: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
   slotBadge: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   slotBadgeTxt: { fontSize: 10, fontWeight: '900', color: '#FDCB02' },
   earlyBirdDesc: { fontSize: 12, color: '#475569', lineHeight: 18, marginBottom: 12 },
-  earlyBirdBtn: { backgroundColor: '#1E1E1E', paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
-  earlyBirdBtnTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '900' },
+  earlyBirdBtn: { backgroundColor: '#FDCB02', paddingVertical: 12, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: '#1E1E1E' },
+  earlyBirdBtnTxt: { color: '#1E1E1E', fontSize: 12, fontWeight: '900' },
   planCard: { backgroundColor: '#FFF', borderRadius: 14, padding: 18, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 14 },
   planCardHighlight: { borderColor: '#FDCB02', borderWidth: 2 },
   planCardDark: { backgroundColor: '#1E1E1E', borderColor: '#FDCB02', borderWidth: 1.5 },
