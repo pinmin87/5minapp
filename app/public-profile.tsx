@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Simple English Storefront + Multi-Link Portfolio + Work Gallery + Pro WhatsApp Direct)
+// app/public-profile.tsx (Simple English Storefront + Sub Category Badge + Multi-Link Websites & Videos + Work Gallery)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -38,12 +38,14 @@ const parseLinksList = (val: any): string[] => {
   return str.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
 };
 
-const formatLinkLabel = (url: string): string => {
+const formatLinkLabel = (url: string, isVideo = false): string => {
   const lower = url.toLowerCase();
   if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook Page →';
   if (lower.includes('instagram.com')) return 'Instagram Page →';
-  if (lower.includes('tiktok.com')) return 'TikTok Page →';
-  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'YouTube Channel →';
+  if (lower.includes('tiktok.com')) return isVideo ? 'Watch TikTok Video →' : 'TikTok Page →';
+  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return isVideo ? 'Watch YouTube Video →' : 'YouTube Channel →';
+  if (lower.includes('drive.google.com')) return isVideo ? 'Watch Google Drive Video →' : 'Google Drive Folder →';
+  if (isVideo) return `Watch Work Video: ${url.replace(/^https?:\/\//i, '').slice(0, 28)} →`;
   return `${url.replace(/^https?:\/\//i, '').slice(0, 36)} →`;
 };
 
@@ -215,6 +217,9 @@ export default function PublicProfileScreen() {
   const coverageDistricts = parseJsonArray(profile.service_areas);
   const workGallery = parseJsonArray(profile.portfolio_images);
   const socialLinks = parseLinksList(profile.portfolio_website);
+  const videoWorkLinks = parseLinksList(profile.intro_video);
+
+  const categoryDisplay = [profile.primary_category, profile.sub_category].filter(Boolean).join(' › ');
 
   const renderHeader = () => (
     <View style={styles.headerSection}>
@@ -248,10 +253,10 @@ export default function PublicProfileScreen() {
           )}
         </View>
 
-        {(profile.primary_category || profile.quote_rate_hint) && (
+        {(categoryDisplay || profile.quote_rate_hint) && (
           <View style={styles.categoryQuoteStrip}>
-            {profile.primary_category ? (
-              <Text style={styles.catStripTxt}>{profile.primary_category}</Text>
+            {categoryDisplay ? (
+              <Text style={styles.catStripTxt}>{categoryDisplay}</Text>
             ) : null}
             {profile.quote_rate_hint ? (
               <Text style={styles.rateStripTxt}>· {profile.quote_rate_hint}</Text>
@@ -398,21 +403,21 @@ export default function PublicProfileScreen() {
           {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
         </Text>
 
-        {(socialLinks.length > 0 || profile.intro_video) && (
+        {(socialLinks.length > 0 || videoWorkLinks.length > 0) && (
           <>
             <View style={styles.divider} />
             <Text style={styles.sectionTitle}>Links & Work Videos</Text>
             <View style={{ gap: 8 }}>
               {socialLinks.map((lnk, idx) => (
-                <TouchableOpacity key={idx} style={styles.linkBtn} onPress={() => openSafeUrl(lnk)}>
-                  <Text style={styles.linkBtnTxt}>{formatLinkLabel(lnk)}</Text>
+                <TouchableOpacity key={`soc_${idx}`} style={styles.linkBtn} onPress={() => openSafeUrl(lnk)}>
+                  <Text style={styles.linkBtnTxt}>{formatLinkLabel(lnk, false)}</Text>
                 </TouchableOpacity>
               ))}
-              {profile.intro_video ? (
-                <TouchableOpacity style={styles.linkBtn} onPress={() => openSafeUrl(profile.intro_video)}>
-                  <Text style={styles.linkBtnTxt}>Watch Work Video →</Text>
+              {videoWorkLinks.map((vlnk, idx) => (
+                <TouchableOpacity key={`vid_${idx}`} style={styles.linkBtn} onPress={() => openSafeUrl(vlnk)}>
+                  <Text style={styles.linkBtnTxt}>{formatLinkLabel(vlnk, true)}</Text>
                 </TouchableOpacity>
-              ) : null}
+              ))}
             </View>
           </>
         )}

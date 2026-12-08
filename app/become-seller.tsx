@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Simple English + No Top Plan Banner + Photo Size Limit + Multi-Link Portfolio)
+// app/become-seller.tsx (Simple English + Sub Service Category * + Multi-Link Websites & Videos + Work Photos)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -20,23 +20,125 @@ const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
 const ALLOWED_COUNTRIES = ['Malaysia', 'Singapore'];
 
-const SERVICE_CATEGORIES = [
-  'Home Services & Cleaning',
-  'Construction & Renovation',
-  'Automotive Services',
-  'Moving & Logistics',
-  'Business & Professional Services',
-  'IT & Digital Technology',
-  'Design, Marketing & Creative',
-  'Events & Entertainment',
-  'Education & Coaching',
-  'Beauty & Personal Wellness',
-  'Healthcare & Caregiving',
-  'Pet Services',
-  'Gardening & Outdoor Services',
-  'Laundry & Garment Care',
-  'Rental & Equipment Services',
-];
+const SUB_CATEGORIES_BY_MAIN: Record<string, string[]> = {
+  'Home Services & Cleaning': [
+    'House Cleaning',
+    'Air Conditioning',
+    'Plumbing',
+    'Electrical',
+    'Handyman',
+    'Pest Control',
+    'Appliance Repair',
+  ],
+  'Construction & Renovation': [
+    'House Renovation',
+    'Painting',
+    'Carpentry & Cabinet',
+    'Roofing & Waterproofing',
+    'Flooring & Tiling',
+    'Ceiling & Partition',
+    'Metal & Glass Works',
+  ],
+  'Automotive Services': [
+    'Car Repair & Maintenance',
+    'Car Aircond',
+    'Car Wash & Detailing',
+    'Tyre & Wheel',
+    'Car Accessories',
+    'Roadside Assistance',
+    'Motorcycle Services',
+  ],
+  'Moving & Logistics': [
+    'Moving Services',
+    'Lorry & Transportation',
+    'Delivery Services',
+    'Packing Services',
+    'Storage',
+  ],
+  'Business & Professional Services': [
+    'Accounting & Bookkeeping',
+    'Company Secretarial',
+    'Business Consulting',
+    'Human Resources',
+    'Legal Services',
+    'Insurance Services',
+    'Real Estate',
+  ],
+  'IT & Digital Technology': [
+    'Computer & IT Support',
+    'Networking',
+    'Website & App Development',
+    'Software & Automation',
+    'AI Services',
+    'Smart Home & Security Technology',
+  ],
+  'Design, Marketing & Creative': [
+    'Graphic Design',
+    'Digital Marketing',
+    'Website & UI Design',
+    'Writing & Translation',
+    'Video Production',
+    'Photography',
+    'Printing & Signage',
+  ],
+  'Events & Entertainment': [
+    'Event Planning',
+    'Event Catering',
+    'Event Equipment Rental',
+    'Entertainment',
+    'Event Decoration',
+  ],
+  'Education & Coaching': [
+    'Academic Tuition',
+    'Language Classes',
+    'Music Lessons',
+    'Sports Coaching',
+    'Professional Training',
+    'Arts & Hobbies',
+  ],
+  'Beauty & Personal Wellness': [
+    'Hair Services',
+    'Beauty Services',
+    'Nail Services',
+    'Massage & Spa',
+    'Personal Styling',
+  ],
+  'Healthcare & Caregiving': [
+    'Home Nursing',
+    'Caregiver',
+    'Physiotherapy',
+    'Fitness & Nutrition',
+    'Childcare',
+  ],
+  'Pet Services': [
+    'Pet Grooming',
+    'Pet Sitting',
+    'Pet Training',
+    'Pet Transportation',
+    'Pet Walking & Care',
+  ],
+  'Gardening & Outdoor Services': [
+    'Gardening',
+    'Landscape',
+    'Outdoor Cleaning',
+    'Swimming Pool',
+    'Solar Services',
+  ],
+  'Laundry & Garment Care': [
+    'Laundry',
+    'Tailoring & Alteration',
+    'Shoe & Bag Care',
+  ],
+  'Rental & Equipment Services': [
+    'Vehicle Rental',
+    'Construction Equipment',
+    'Home Equipment',
+    'Event Equipment',
+    'Space Rental',
+  ],
+};
+
+const SERVICE_CATEGORIES = Object.keys(SUB_CATEGORIES_BY_MAIN);
 
 const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
   Malaysia: [
@@ -162,6 +264,7 @@ export default function BecomeSellerScreen() {
   const [isSubscribed, setIsSubscribed] = useState(false);
 
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
+  const [subCategory, setSubCategory] = useState('');
   const [quoteRateHint, setQuoteRateHint] = useState('');
 
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
@@ -185,9 +288,10 @@ export default function BecomeSellerScreen() {
 
   const [portfolioImages, setPortfolioImages] = useState<string[]>([]);
   const [portfolioLinks, setPortfolioLinks] = useState<string[]>(['']);
-  const [introVideo, setIntroVideo] = useState('');
+  const [videoLinks, setVideoLinks] = useState<string[]>(['']);
 
   const [isCatOpen, setIsCatOpen] = useState(false);
+  const [isSubCatOpen, setIsSubCatOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isCountryOpen, setIsCountryOpen] = useState(false);
   const [isStateOpen, setIsStateOpen] = useState(false);
@@ -209,9 +313,16 @@ export default function BecomeSellerScreen() {
           setWhatsappNumber(data.whatsapp_number || '');
           setIsSubscribed(!!data.is_subscribed);
 
+          let resolvedMainCat = SERVICE_CATEGORIES[0];
           if (data.primary_category && SERVICE_CATEGORIES.includes(data.primary_category)) {
+            resolvedMainCat = data.primary_category;
             setPrimaryCategory(data.primary_category);
           }
+          const validSubs = SUB_CATEGORIES_BY_MAIN[resolvedMainCat] || [];
+          if (data.sub_category && validSubs.includes(data.sub_category)) {
+            setSubCategory(data.sub_category);
+          }
+
           setQuoteRateHint(data.quote_rate_hint || '');
 
           const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
@@ -245,7 +356,7 @@ export default function BecomeSellerScreen() {
           setLicenseVerified(!!data.license_verified);
           setPortfolioImages(parseJsonArray(data.portfolio_images));
           setPortfolioLinks(parseLinksList(data.portfolio_website));
-          setIntroVideo(data.intro_video || '');
+          setVideoLinks(parseLinksList(data.intro_video));
 
           if (data.speak_language) {
             const splitLangs = data.speak_language.split(',').map((s: string) => s.trim()).filter(Boolean);
@@ -263,6 +374,7 @@ export default function BecomeSellerScreen() {
     fetchProfile();
   }, []);
 
+  const availableSubCategories = SUB_CATEGORIES_BY_MAIN[primaryCategory] || [];
   const locationDict = country === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
   const availableStates = Object.keys(locationDict);
   const currentStateDistricts = locationDict[serviceState] || [];
@@ -274,6 +386,7 @@ export default function BecomeSellerScreen() {
   ];
 
   const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
+  const validVideoLinks = videoLinks.map((v) => v.trim()).filter(Boolean);
   const hasPortfolioEvidence = portfolioImages.length > 0 || validLinks.length > 0;
 
   const strengthFields = [
@@ -286,7 +399,7 @@ export default function BecomeSellerScreen() {
     workExp,
     education,
     certifications,
-    introVideo,
+    validVideoLinks.length > 0 ? 'ok' : '',
     hasPortfolioEvidence ? 'ok' : '',
   ];
   const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
@@ -405,6 +518,25 @@ export default function BecomeSellerScreen() {
     setPortfolioLinks(portfolioLinks.filter((_, i) => i !== index));
   };
 
+  const updateVideoLinkAt = (index: number, value: string) => {
+    const next = [...videoLinks];
+    next[index] = value;
+    setVideoLinks(next);
+  };
+
+  const addVideoLinkField = () => {
+    if (videoLinks.length >= 5) return;
+    setVideoLinks([...videoLinks, '']);
+  };
+
+  const removeVideoLinkField = (index: number) => {
+    if (videoLinks.length <= 1) {
+      setVideoLinks(['']);
+      return;
+    }
+    setVideoLinks(videoLinks.filter((_, i) => i !== index));
+  };
+
   const pickLicenseDoc = async () => {
     setFeedback(null);
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -471,6 +603,11 @@ export default function BecomeSellerScreen() {
       return;
     }
 
+    if (!subCategory.trim()) {
+      showBanner('error', 'Please choose a Sub Service Category.');
+      return;
+    }
+
     const finalLangs = [...selectedLangs];
     if (customLang.trim()) finalLangs.push(customLang.trim());
     if (finalLangs.length === 0) {
@@ -491,6 +628,7 @@ export default function BecomeSellerScreen() {
       const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
       const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
       const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
+      const serializedVideos = validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
 
       const updates = {
         id: session.user.id,
@@ -499,6 +637,7 @@ export default function BecomeSellerScreen() {
         full_name: displayName.trim(),
         whatsapp_number: cleanWa,
         primary_category: primaryCategory,
+        sub_category: subCategory.trim(),
         quote_rate_hint: quoteRateHint.trim(),
         speak_language: finalLangs.join(', '),
         title: title.trim(),
@@ -514,7 +653,7 @@ export default function BecomeSellerScreen() {
         license_doc_url: licenseDocUrl.trim(),
         license_verified: licenseVerified,
         portfolio_images: portfolioImages,
-        intro_video: introVideo.trim(),
+        intro_video: serializedVideos,
         portfolio_website: serializedLinks,
         is_seller: true,
       };
@@ -616,7 +755,13 @@ export default function BecomeSellerScreen() {
             <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / Alex Renovation" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
 
             <Text style={styles.label}>Main Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsCatOpen(!isCatOpen)}>
+            <TouchableOpacity
+              style={styles.dropdownTrigger}
+              onPress={() => {
+                setIsCatOpen(!isCatOpen);
+                setIsSubCatOpen(false);
+              }}
+            >
               <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{primaryCategory}</Text>
               <Text style={styles.arrowIcon}>{isCatOpen ? '▲' : '▼'}</Text>
             </TouchableOpacity>
@@ -627,12 +772,53 @@ export default function BecomeSellerScreen() {
                     key={cat}
                     style={styles.menuItemRow}
                     onPress={() => {
-                      setPrimaryCategory(cat);
+                      if (cat !== primaryCategory) {
+                        setPrimaryCategory(cat);
+                        setSubCategory('');
+                      }
                       setIsCatOpen(false);
                     }}
                   >
                     <Text style={[styles.menuItemText, primaryCategory === cat && { fontWeight: '900', color: '#1E1E1E' }]}>
                       {primaryCategory === cat ? '✓ ' : ''}{cat}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <Text style={styles.label}>Sub Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TouchableOpacity
+              style={styles.dropdownTrigger}
+              onPress={() => {
+                setIsSubCatOpen(!isSubCatOpen);
+                setIsCatOpen(false);
+              }}
+            >
+              <Text
+                style={[
+                  styles.dropdownTriggerTxt,
+                  !subCategory && { color: '#94A3B8', fontWeight: '500' },
+                ]}
+                numberOfLines={1}
+              >
+                {subCategory || `Choose sub category under ${primaryCategory}...`}
+              </Text>
+              <Text style={styles.arrowIcon}>{isSubCatOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+            {isSubCatOpen && (
+              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+                {availableSubCategories.map((sub) => (
+                  <TouchableOpacity
+                    key={sub}
+                    style={styles.menuItemRow}
+                    onPress={() => {
+                      setSubCategory(sub);
+                      setIsSubCatOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.menuItemText, subCategory === sub && { fontWeight: '900', color: '#1E1E1E' }]}>
+                      {subCategory === sub ? '✓ ' : ''}{sub}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -791,8 +977,43 @@ export default function BecomeSellerScreen() {
               ))}
             </View>
 
-            <Text style={styles.label}>Work Video Link (YouTube / TikTok / Google Drive)</Text>
-            <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={introVideo} onChangeText={setIntroVideo} autoCapitalize="none" />
+            {/* Multiple Work Video Links */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+                Work Video Links — YouTube, TikTok or Drive ({videoLinks.length} / 5)
+              </Text>
+              {videoLinks.length < 5 && (
+                <TouchableOpacity onPress={addVideoLinkField}>
+                  <Text style={styles.selectAllTxt}>+ Add Another Video</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <View style={{ gap: 8 }}>
+              {videoLinks.map((vidVal, idx) => (
+                <View key={idx} style={styles.linkInputRow}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    placeholder={
+                      idx === 0
+                        ? 'https://youtube.com/watch?v=... or TikTok video link'
+                        : idx === 1
+                        ? 'https://tiktok.com/@yourname/video/...'
+                        : 'https://drive.google.com/...'
+                    }
+                    placeholderTextColor="#94A3B8"
+                    value={vidVal}
+                    onChangeText={(txt) => updateVideoLinkAt(idx, txt)}
+                    autoCapitalize="none"
+                  />
+                  {(videoLinks.length > 1 || vidVal.trim() !== '') && (
+                    <TouchableOpacity style={styles.removeLinkBtn} onPress={() => removeVideoLinkField(idx)}>
+                      <Text style={styles.removeLinkTxt}>✕</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+            </View>
           </View>
 
           {/* Section 3: Where You Work */}
