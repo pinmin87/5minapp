@@ -1,6 +1,16 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 const openWhatsApp = (phone: string, sellerName: string) => {
   const clean = (phone || '').replace(/[^0-9]/g, '');
@@ -18,7 +28,15 @@ const navigateToAdDestination = (ad: any) => {
 };
 
 // 1. Regional Home Hero Banner (CARSOME-style full-width panoramic banner carousel)
-export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[]; selectedState?: string }) {
+export function RegionalHeroBannerCarousel({
+  ads,
+  selectedState,
+  loading = false,
+}: {
+  ads: any[];
+  selectedState?: string;
+  loading?: boolean;
+}) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
   const bannerHeight = isDesktop ? Math.min(400, Math.max(300, Math.round(width * 0.27))) : Math.round(width * 0.52);
@@ -69,7 +87,16 @@ export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[];
     }
   };
 
-  // Empty state: Full-width promotional Hero Billboard inviting businesses to advertise
+  // First-time cold load skeleton (prevents flashing empty state while fetching)
+  if (loading && heroAds.length === 0) {
+    return (
+      <View style={[styles.fullHeroContainer, styles.skeletonCenter, { width, height: bannerHeight }]}>
+        <ActivityIndicator size="small" color="#FDCB02" />
+      </View>
+    );
+  }
+
+  // Empty state when no active ads exist in DB
   if (heroAds.length === 0) {
     return (
       <View style={[styles.fullHeroContainer, { width, height: bannerHeight }]}>
@@ -116,7 +143,6 @@ export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[];
         style={{ width, height: bannerHeight }}
       >
         {heroAds.map((ad) => {
-          // Case 1: Advertiser uploaded a custom panoramic banner graphic
           if (ad.has_custom_banner && ad.banner_image_url) {
             return (
               <TouchableOpacity
@@ -145,7 +171,6 @@ export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[];
             );
           }
 
-          // Case 2: Default full-width dark & gold commercial hero banner (before custom banner upload)
           return (
             <TouchableOpacity
               key={ad.id}
@@ -196,7 +221,6 @@ export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[];
         })}
       </ScrollView>
 
-      {/* CARSOME-style Left & Right White Circular Arrow Buttons */}
       {heroAds.length > 1 && (
         <>
           <TouchableOpacity
@@ -223,7 +247,6 @@ export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[];
         </>
       )}
 
-      {/* CARSOME-style Bottom Pagination Dots */}
       {heroAds.length > 1 && (
         <View style={styles.dotsRow}>
           {heroAds.map((ad, idx) => {
@@ -363,6 +386,10 @@ const styles = StyleSheet.create({
     position: 'relative',
     backgroundColor: '#18181B',
     overflow: 'hidden',
+  },
+  skeletonCenter: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   fullHeroDefaultBg: {
     flex: 1,

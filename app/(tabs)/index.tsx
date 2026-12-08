@@ -1,9 +1,10 @@
-// app/(tabs)/index.tsx (5minute 精简首页版：全幅通栏 CARSOME 风格 Hero Banner + 精选服务)
+// app/(tabs)/index.tsx (5minute 极速加载版：内存+本地秒开缓存 + 精简字段查询 + CARSOME 风格通栏广告)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Platform,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -24,30 +25,71 @@ const POPULAR_CATEGORIES = [
   { name: 'Logo Design', icon: '🎨', color: '#F0FDFA' },
 ];
 
+const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
+const CACHE_KEY_SVCS = '5min_cache_home_services_v1';
+
+const g = global as any;
+if (!g.CatDoesStore) g.CatDoesStore = {};
+
+const readInitialCache = (key: string) => {
+  if (g.CatDoesStore[key]) return g.CatDoesStore[key];
+  if (Platform.OS === 'web') {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        g.CatDoesStore[key] = parsed;
+        return parsed;
+      }
+    } catch {}
+  }
+  return null;
+};
+
+const writeCache = (key: string, data: any) => {
+  g.CatDoesStore[key] = data;
+  if (Platform.OS === 'web') {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(data));
+    } catch {}
+  }
+};
+
 export default function HomeScreen() {
-  const [services, setServices] = useState<any[]>([]);
-  const [activeAds, setActiveAds] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedAds = readInitialCache(CACHE_KEY_ADS);
+  const cachedSvcs = readInitialCache(CACHE_KEY_SVCS);
+
+  const [services, setServices] = useState<any[]>(cachedSvcs || []);
+  const [activeAds, setActiveAds] = useState<any[]>(cachedAds || []);
+  const [loading, setLoading] = useState(!cachedAds && !cachedSvcs);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchAllMarketData = async () => {
     try {
+      // 仅查询前台展示必需的轻量字段，过滤掉 pending_banner_url、description 等重文本字段
       const [servicesRes, adsRes] = await Promise.all([
         supabase
           .from('services')
-          .select('*, profiles(full_name, display_name, service_state, country, account_status, is_featured_ad, license_verified)')
-          .order('created_at', { ascending: false }),
+          .select(
+            'id, title, price_lite, image_urls, rating, review_count, status, seller_id, created_at, profiles(full_name, display_name, account_status, is_featured_ad, license_verified)'
+          )
+          .order('created_at', { ascending: false })
+          .limit(30),
         supabase
           .from('active_ads')
-          .select('*')
+          .select(
+            'id, seller_id, seller_name, ad_slot, headline, banner_image_url, has_custom_banner, target_state, target_service_id, whatsapp_number, is_subscribed, expires_at, is_active, created_at'
+          )
           .eq('is_active', true)
-          .order('created_at', { ascending: false }),
+          .order('created_at', { ascending: false })
+          .limit(20),
       ]);
 
       const validAds = (adsRes.data || []).filter(
         (ad: any) => !ad.expires_at || new Date(ad.expires_at).getTime() >= Date.now()
       );
       setActiveAds(validAds);
+      writeCache(CACHE_KEY_ADS, validAds);
 
       const categorySponsoredSellerIds = new Set(
         validAds.filter((a: any) => a.ad_slot === 'category_top').map((a: any) => a.seller_id)
@@ -68,6 +110,7 @@ export default function HomeScreen() {
           .sort((a: any, b: any) => (b.isSponsoredService ? 1 : 0) - (a.isSponsoredService ? 1 : 0));
 
         setServices(activeServices);
+        writeCache(CACHE_KEY_SVCS, activeServices);
       }
     } catch (err) {
       console.error('Home data load error:', err);
@@ -117,8 +160,7 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* Full-bleed edge-to-edge CARSOME-style Hero Banner */}
-        <RegionalHeroBannerCarousel ads={activeAds} selectedState="All" />
+        <RegionalHeroBannerCarousel ads={activeAds} selectedState="All" loading={loading} />
 
         <View style={styles.innerContent}>
           <View style={styles.sectionHeaderRow}>
@@ -159,7 +201,7 @@ export default function HomeScreen() {
             <Text style={styles.sectionMainTitle}>Featured & Recent Services</Text>
           </View>
 
-          {loading ? (
+          {loading && services.length === 0 ? (
             <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
           ) : services.length === 0 ? (
             <View style={styles.emptyContainer}>

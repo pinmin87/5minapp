@@ -1,4 +1,4 @@
-// app/my-ads.tsx (My Ads Manager: Banner Upload, Headline & Target Service Editor, Pause/Resume)
+// app/my-ads.tsx (My Ads Manager: Fast Client Compression + CDN Upload + Headline & Target Service Editor)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -36,6 +36,56 @@ const SLOT_TITLES: Record<string, string> = {
   category_top: '2. Category & District Sponsored Pool',
   featured_strip: '3. Local Featured Providers Carousel',
   urgent_lead: '4. Urgent Job Lead Direct Push',
+};
+
+// Compress image on Web Canvas to max 1280px width (~80-120KB JPEG) for instant loading
+const compressBannerForFastLoad = async (rawUri: string): Promise<string> => {
+  if (Platform.OS !== 'web') return rawUri;
+  return new Promise((resolve) => {
+    try {
+      const img = new (window as any).Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const maxWidth = 1280;
+        let targetW = img.width || 1280;
+        let targetH = img.height || 480;
+        if (targetW > maxWidth) {
+          targetH = Math.round((targetH * maxWidth) / targetW);
+          targetW = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(rawUri);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const compressed = canvas.toDataURL('image/jpeg', 0.76);
+        resolve(compressed);
+      };
+      img.onerror = () => resolve(rawUri);
+      img.src = rawUri;
+    } catch {
+      resolve(rawUri);
+    }
+  });
+};
+
+// Upload compressed banner to Supabase Storage CDN bucket (falls back to lightweight compressed data URL)
+const uploadBannerToCdnOrFallback = async (dataUrl: string, adId: string): Promise<string> => {
+  if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const filePath = `banners/${adId}_${Date.now()}.jpg`;
+    const { error } = await supabase.storage
+      .from('ad-banners')
+      .upload(filePath, blob, { contentType: 'image/jpeg', upsert: true });
+    if (!error) {
+      const { data: pub } = supabase.storage.from('ad-banners').getPublicUrl(filePath);
+      if (pub?.publicUrl) return pub.publicUrl;
+    }
+  } catch {}
+  return dataUrl;
 };
 
 export default function MyAdsManagerScreen() {
@@ -100,15 +150,15 @@ export default function MyAdsManagerScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [8, 3],
-      quality: 0.5,
+      quality: 0.6,
       base64: true,
     });
     if (!result.canceled && result.assets[0]) {
-      if (result.assets[0].base64) {
-        setBannerUri(`data:image/jpeg;base64,${result.assets[0].base64}`);
-      } else {
-        setBannerUri(result.assets[0].uri);
-      }
+      const raw = result.assets[0].base64
+        ? `data:image/jpeg;base64,${result.assets[0].base64}`
+        : result.assets[0].uri;
+      const optimized = await compressBannerForFastLoad(raw);
+      setBannerUri(optimized);
     }
   };
 
@@ -118,10 +168,15 @@ export default function MyAdsManagerScreen() {
     setFeedback(null);
     try {
       const cleanHeadline = headline.trim();
+      let finalBannerUrl: string | null = null;
+      if (editingAd.ad_slot === 'hero_banner' && bannerUri) {
+        finalBannerUrl = await uploadBannerToCdnOrFallback(bannerUri, editingAd.id);
+      }
+
       const { error } = await supabase
         .from('active_ads')
         .update({
-          pending_banner_url: editingAd.ad_slot === 'hero_banner' ? bannerUri || null : null,
+          pending_banner_url: finalBannerUrl,
           pending_headline: cleanHeadline || editingAd.headline,
           pending_target_state: targetState,
           pending_target_service_id: targetServiceId || null,
@@ -194,7 +249,7 @@ export default function MyAdsManagerScreen() {
 
           <View style={styles.specCard}>
             <Text style={styles.specTitle}>Creative & Banner Guidelines</Text>
-            <Text style={styles.specLine}>• Hero Banner: 1440 × 540 px (8:3 panoramic widescreen). Keep key text in center 75% safe zone.</Text>
+            <Text style={styles.specLine}>• Hero Banner: 1440 × 540 px (8:3 panoramic widescreen). Auto-optimized for fast loading.</Text>
             <Text style={styles.specLine}>• Category Top Pool: Uses your selected service cover photo (16:9) automatically.</Text>
             <Text style={styles.specLine}>• Featured Carousel & Urgent Push: Syncs your Provider Profile avatar & WhatsApp.</Text>
           </View>
