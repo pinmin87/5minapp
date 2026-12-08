@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
 export default function AdminMonetizationTab({ canEditPricing, showBanner, onRefreshParent }: any) {
@@ -55,13 +55,14 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
           is_featured_ad: true,
         }).eq('id', req.seller_id);
 
-        // 全链路联动：自动写入 active_ads 表，前台首页/分类/急单池即刻轮播上线
         await supabase.from('active_ads').insert({
           seller_id: req.seller_id,
           seller_name: sellerProf?.display_name || sellerProf?.full_name || req.seller_name || 'Verified Provider',
           ad_slot: req.item_code,
-          headline: sellerProf?.title || sellerProf?.about?.slice(0, 70) || 'Trusted Local Specialist · Fast Response',
+          headline: sellerProf?.title || sellerProf?.about?.slice(0, 60) || 'Trusted Local Specialist · Fast Response',
           banner_image_url: sellerProf?.avatar_url || '',
+          has_custom_banner: false,
+          creative_status: 'approved',
           target_state: sellerProf?.service_state || 'All Malaysia',
           target_category: sellerProf?.skills_and_expertise || 'All',
           whatsapp_number: sellerProf?.whatsapp_number || '',
@@ -86,6 +87,65 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     try {
       await supabase.from('monetization_requests').update({ status: 'rejected' }).eq('id', req.id);
       showBanner('success', 'Request rejected.');
+      await loadMonetization();
+    } catch (err: any) {
+      showBanner('error', `Error: ${err.message}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // 审核商家在 My Ads Manager 提交的新 Banner / 促销文案
+  const handleApproveCreative = async (ad: any) => {
+    setBusyId(ad.id);
+    try {
+      const nextBanner = ad.pending_banner_url !== null ? ad.pending_banner_url : ad.banner_image_url;
+      const nextHasCustomBanner = ad.ad_slot === 'hero_banner' && !!(ad.pending_banner_url || (ad.has_custom_banner && ad.banner_image_url));
+
+      const { error } = await supabase
+        .from('active_ads')
+        .update({
+          banner_image_url: nextBanner,
+          has_custom_banner: nextHasCustomBanner,
+          headline: ad.pending_headline || ad.headline,
+          target_state: ad.pending_target_state || ad.target_state,
+          target_service_id: ad.pending_target_service_id || null,
+          pending_banner_url: null,
+          pending_headline: null,
+          pending_target_state: null,
+          pending_target_service_id: null,
+          creative_status: 'approved',
+          creative_reject_reason: null,
+        })
+        .eq('id', ad.id);
+
+      if (error) throw error;
+      showBanner('success', `Creative approved & published live for ${ad.seller_name}!`);
+      await loadMonetization();
+    } catch (err: any) {
+      showBanner('error', `Approve creative failed: ${err.message}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRejectCreative = async (ad: any) => {
+    setBusyId(ad.id);
+    try {
+      const { error } = await supabase
+        .from('active_ads')
+        .update({
+          pending_banner_url: null,
+          pending_headline: null,
+          pending_target_state: null,
+          pending_target_service_id: null,
+          creative_status: 'rejected',
+          creative_reject_reason: 'Banner or headline did not meet platform guidelines.',
+        })
+        .eq('id', ad.id);
+
+      if (error) throw error;
+      showBanner('success', `Creative update declined for ${ad.seller_name}.`);
       await loadMonetization();
     } catch (err: any) {
       showBanner('error', `Error: ${err.message}`);
@@ -146,16 +206,24 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     .filter((r) => r.status === 'approved')
     .reduce((sum, r) => sum + (Number(r.amount_myr) || 0), 0);
 
-  const pendingCount = requests.filter((r) => r.status === 'pending').length;
+  const pendingOrderCount = requests.filter((r) => r.status === 'pending').length;
+  const pendingCreativeCount = activeAds.filter((a) => a.creative_status === 'pending_review').length;
+
+  // 将待审核素材的广告排在最前面
+  const sortedActiveAds = [...activeAds].sort(
+    (a, b) => (b.creative_status === 'pending_review' ? 1 : 0) - (a.creative_status === 'pending_review' ? 1 : 0)
+  );
 
   return (
     <View style={styles.container}>
       <View style={styles.switchRow}>
         <TouchableOpacity style={[styles.swBtn, subTab === 'requests' && styles.swBtnActive]} onPress={() => setSubTab('requests')}>
-          <Text style={[styles.swTxt, subTab === 'requests' && styles.swTxtActive]}>Orders ({pendingCount})</Text>
+          <Text style={[styles.swTxt, subTab === 'requests' && styles.swTxtActive]}>Orders ({pendingOrderCount})</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.swBtn, subTab === 'active_ads' && styles.swBtnActive]} onPress={() => setSubTab('active_ads')}>
-          <Text style={[styles.swTxt, subTab === 'active_ads' && styles.swTxtActive]}>Live Ads ({activeAds.filter(a => a.is_active).length})</Text>
+          <Text style={[styles.swTxt, subTab === 'active_ads' && styles.swTxtActive]}>
+            Ads & Creatives {pendingCreativeCount > 0 ? `(${pendingCreativeCount} Review)` : `(${activeAds.length})`}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.swBtn, subTab === 'pricing' && styles.swBtnActive]} onPress={() => setSubTab('pricing')}>
           <Text style={[styles.swTxt, subTab === 'pricing' && styles.swTxtActive]}>Rates</Text>
@@ -203,28 +271,73 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         </ScrollView>
       ) : subTab === 'active_ads' ? (
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }}>
-          <Text style={styles.secHead}>Active Ad Placements ({activeAds.length})</Text>
-          {activeAds.length === 0 ? (
+          <Text style={styles.secHead}>Active Ad Placements & Creative Approvals ({activeAds.length})</Text>
+          {sortedActiveAds.length === 0 ? (
             <Text style={styles.emptyTxt}>No active ad placements yet. Approve an ad order to publish it live.</Text>
           ) : (
-            activeAds.map((ad) => (
-              <View key={ad.id} style={styles.reqCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <Text style={styles.reqSeller}>{ad.seller_name}</Text>
-                  <View style={styles.slotPill}>
-                    <Text style={styles.slotPillTxt}>{ad.ad_slot.replace('_', ' ').toUpperCase()}</Text>
+            sortedActiveAds.map((ad) => {
+              const isCreativePending = ad.creative_status === 'pending_review';
+              return (
+                <View key={ad.id} style={[styles.reqCard, isCreativePending && styles.pendingCreativeCard]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={styles.reqSeller}>{ad.seller_name}</Text>
+                    <View style={styles.slotPill}>
+                      <Text style={styles.slotPillTxt}>{ad.ad_slot.replace('_', ' ').toUpperCase()}</Text>
+                    </View>
                   </View>
+
+                  <Text style={styles.reqTitle}>
+                    Live Region: {ad.target_state || 'All'} · Expires: {new Date(ad.expires_at).toLocaleDateString('en-GB')}
+                  </Text>
+                  <Text style={styles.reqSub}>Live Headline: {ad.headline || 'Default'}</Text>
+
+                  {ad.has_custom_banner && ad.banner_image_url && !isCreativePending ? (
+                    <Image source={{ uri: ad.banner_image_url }} style={styles.adminBannerPreview} />
+                  ) : null}
+
+                  {/* 待审批的新上传 Banner / 文案预览盒 */}
+                  {isCreativePending && (
+                    <View style={styles.creativeReviewBox}>
+                      <Text style={styles.creativeReviewBadge}>⏳ NEW CREATIVE SUBMITTED FOR APPROVAL</Text>
+                      {ad.pending_banner_url ? (
+                        <Image source={{ uri: ad.pending_banner_url }} style={styles.adminBannerPreview} />
+                      ) : null}
+                      <Text style={styles.reviewMeta}>
+                        Proposed Headline: <Text style={{ fontWeight: '900' }}>{ad.pending_headline || ad.headline}</Text>
+                      </Text>
+                      <Text style={styles.reviewMeta}>
+                        Proposed Region: <Text style={{ fontWeight: '900' }}>{ad.pending_target_state || ad.target_state}</Text>
+                      </Text>
+
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                        <TouchableOpacity
+                          style={styles.approveBtn}
+                          onPress={() => handleApproveCreative(ad)}
+                          disabled={busyId === ad.id}
+                        >
+                          <Text style={styles.approveTxt}>Approve Creative</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.rejectBtn}
+                          onPress={() => handleRejectCreative(ad)}
+                          disabled={busyId === ad.id}
+                        >
+                          <Text style={styles.rejectTxt}>Reject Creative</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.toggleAdBtn, ad.is_active ? styles.pauseAdBtn : styles.resumeAdBtn]}
+                    onPress={() => handleToggleAdStatus(ad)}
+                    disabled={busyId === ad.id}
+                  >
+                    <Text style={styles.toggleAdTxt}>{ad.is_active ? 'Pause Ad Placement' : 'Resume Ad Placement'}</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.reqTitle}>Region: {ad.target_state || 'All'} · Expires: {new Date(ad.expires_at).toLocaleDateString('en-GB')}</Text>
-                <TouchableOpacity
-                  style={[styles.toggleAdBtn, ad.is_active ? styles.pauseAdBtn : styles.resumeAdBtn]}
-                  onPress={() => handleToggleAdStatus(ad)}
-                  disabled={busyId === ad.id}
-                >
-                  <Text style={styles.toggleAdTxt}>{ad.is_active ? 'Pause Ad Placement' : 'Resume Ad Placement'}</Text>
-                </TouchableOpacity>
-              </View>
-            ))
+              );
+            })
           )}
         </ScrollView>
       ) : (
@@ -314,7 +427,7 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', padding: 12, gap: 8, backgroundColor: '#FFF', borderBottomWidth: 1, borderColor: '#E2E8F0' },
   swBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: '#F1F5F9', alignItems: 'center' },
   swBtnActive: { backgroundColor: '#FDCB02' },
-  swTxt: { fontSize: 12, fontWeight: '700', color: '#64748B' },
+  swTxt: { fontSize: 11, fontWeight: '700', color: '#64748B' },
   swTxtActive: { color: '#1E1E1E', fontWeight: '900' },
   revCard: { backgroundColor: '#1E1E1E', borderRadius: 14, padding: 20, marginBottom: 18 },
   revLabel: { fontSize: 11, fontWeight: '800', color: '#FDCB02', letterSpacing: 0.6, marginBottom: 4 },
@@ -322,11 +435,17 @@ const styles = StyleSheet.create({
   revHint: { fontSize: 11, color: '#94A3B8', marginTop: 4 },
   emptyTxt: { textAlign: 'center', color: '#94A3B8', marginTop: 40, fontWeight: '700' },
   reqCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 },
+  pendingCreativeCard: { borderColor: '#FDCB02', borderWidth: 2 },
   reqSeller: { fontSize: 14, fontWeight: '900', color: '#1E293B' },
   reqAmt: { fontSize: 15, fontWeight: '900', color: '#15803D' },
-  reqTitle: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 },
+  reqTitle: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 3 },
+  reqSub: { fontSize: 12, color: '#64748B', marginBottom: 4 },
   slotPill: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
   slotPillTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
+  creativeReviewBox: { backgroundColor: '#FEFCE8', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#FDCB02', marginTop: 8, marginBottom: 4 },
+  creativeReviewBadge: { fontSize: 10, fontWeight: '900', color: '#854D0E', marginBottom: 8 },
+  adminBannerPreview: { width: '100%', aspectRatio: 2, borderRadius: 8, marginVertical: 8, backgroundColor: '#E2E8F0' },
+  reviewMeta: { fontSize: 12, color: '#334155', marginBottom: 3 },
   toggleAdBtn: { marginTop: 10, paddingVertical: 9, borderRadius: 8, alignItems: 'center' },
   pauseAdBtn: { backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3' },
   resumeAdBtn: { backgroundColor: '#DCFCE7' },

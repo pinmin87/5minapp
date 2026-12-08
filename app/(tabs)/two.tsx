@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (完整无损版：Pro订阅置顶 + 多角色Admin入口 + 11项完整度同步 + 7天清算引擎)
+// app/(tabs)/two.tsx (完整无损版：Pro订阅置顶 + My Ads Manager入口 + 多角色Admin入口 + 11项完整度同步 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -1106,6 +1106,11 @@ export default function ProfileScreen() {
                     title="👑 Pro Subscription & Ads Boost"
                     badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
                     onPress={() => router.push('/upgrade-pro')}
+                  />
+                  <MenuItem
+                    title="📢 My Ads Manager"
+                    badgeText="BANNERS"
+                    onPress={() => router.push('/my-ads')}
                   />
                   <MenuItem title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
                   <MenuItem title="Provider Profile" onPress={() => router.push('/become-seller')} />
