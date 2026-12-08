@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Simple English Storefront + Sub Category Badge + Multi-Link Websites & Videos + Work Gallery)
+// app/public-profile.tsx (Clickable WhatsApp Direct + Auto-Normalize 6001->601 + Clean No-Package Storefront)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -38,6 +38,20 @@ const parseLinksList = (val: any): string[] => {
   return str.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
 };
 
+// Normalize MY/SG phone numbers for wa.me (e.g. 600177787272 or 0177787272 -> 60177787272)
+const normalizeWhatsAppNumber = (raw: string): string => {
+  let digits = (raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('600')) {
+    digits = '60' + digits.slice(3);
+  } else if (digits.startsWith('01')) {
+    digits = '60' + digits.slice(1);
+  } else if (digits.startsWith('650')) {
+    digits = '65' + digits.slice(3);
+  }
+  return digits;
+};
+
 const formatLinkLabel = (url: string, isVideo = false): string => {
   const lower = url.toLowerCase();
   if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook Page →';
@@ -53,7 +67,11 @@ const openSafeUrl = (rawUrl: string) => {
   const trimmed = rawUrl.trim();
   if (!trimmed) return;
   const full = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  Linking.openURL(full);
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.open(full, '_blank', 'noopener,noreferrer');
+  } else {
+    Linking.openURL(full);
+  }
 };
 
 export default function PublicProfileScreen() {
@@ -118,7 +136,7 @@ export default function PublicProfileScreen() {
   }, [id]);
 
   const sellerName = profile?.display_name || profile?.full_name || 'Service Provider';
-  const cleanWa = (profile?.whatsapp_number || '').replace(/[^0-9]/g, '');
+  const cleanWa = normalizeWhatsAppNumber(profile?.whatsapp_number || '');
   const hasWhatsAppDirect = !!profile?.is_subscribed && cleanWa.length >= 8;
 
   const handleOpenWhatsApp = () => {
@@ -126,7 +144,12 @@ export default function PublicProfileScreen() {
     const text = encodeURIComponent(
       `Hi ${sellerName}, I saw your page on 5minute and would like to ask for a quote.`
     );
-    Linking.openURL(`https://wa.me/${cleanWa}?text=${text}`);
+    const waUrl = `https://wa.me/${cleanWa}?text=${text}`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      Linking.openURL(waUrl);
+    }
   };
 
   const handleShareProfile = async () => {
@@ -291,11 +314,15 @@ export default function PublicProfileScreen() {
                 </Text>
               </TouchableOpacity>
             ) : hasWhatsAppDirect ? (
-              <View style={styles.ownerWaActiveBar}>
-                <Text style={styles.ownerWaActiveTxt}>
-                  WhatsApp Button is LIVE for customers (+{cleanWa})
+              <TouchableOpacity
+                style={styles.whatsappDirectBtn}
+                activeOpacity={0.85}
+                onPress={handleOpenWhatsApp}
+              >
+                <Text style={styles.whatsappDirectTxt}>
+                  💬 WhatsApp Direct (+{cleanWa}) · Tap to Test
                 </Text>
-              </View>
+              </TouchableOpacity>
             ) : (
               <TouchableOpacity style={styles.ownerUpgradeBanner} onPress={() => router.push('/become-seller')}>
                 <Text style={styles.ownerUpgradeTxt}>
@@ -307,8 +334,12 @@ export default function PublicProfileScreen() {
         ) : (
           <View style={{ width: '100%', gap: 10 }}>
             {hasWhatsAppDirect && (
-              <TouchableOpacity style={styles.whatsappDirectBtn} onPress={handleOpenWhatsApp}>
-                <Text style={styles.whatsappDirectTxt}>WhatsApp Direct · Ask for Quote</Text>
+              <TouchableOpacity
+                style={styles.whatsappDirectBtn}
+                activeOpacity={0.85}
+                onPress={handleOpenWhatsApp}
+              >
+                <Text style={styles.whatsappDirectTxt}>💬 WhatsApp Direct · Ask for Quote</Text>
               </TouchableOpacity>
             )}
 
@@ -458,9 +489,11 @@ export default function PublicProfileScreen() {
         </View>
       )}
 
-      <Text style={[styles.sectionTitle, { marginLeft: 20, marginBottom: 12, marginTop: 10 }]}>
-        {services.length > 0 ? 'Service Packages' : 'Custom Quote Service'}
-      </Text>
+      {services.length > 0 && (
+        <Text style={[styles.sectionTitle, { marginLeft: 20, marginBottom: 12, marginTop: 10 }]}>
+          Service Packages ({services.length})
+        </Text>
+      )}
     </View>
   );
 
@@ -491,24 +524,7 @@ export default function PublicProfileScreen() {
         columnWrapperStyle={styles.listRow}
         contentContainerStyle={[styles.listContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <View style={styles.directQuoteBox}>
-            <Text style={styles.directQuoteTitle}>Custom Quote Service</Text>
-            <Text style={styles.directQuoteDesc}>
-              {sellerName} gives custom quotes based on your job details. Message directly to ask for pricing.
-            </Text>
-            {!isOwner && (
-              <TouchableOpacity
-                style={hasWhatsAppDirect ? styles.whatsappDirectBtn : styles.contactBtn}
-                onPress={hasWhatsAppDirect ? handleOpenWhatsApp : handleContactMe}
-              >
-                <Text style={hasWhatsAppDirect ? styles.whatsappDirectTxt : styles.contactBtnTxt}>
-                  {hasWhatsAppDirect ? 'Chat on WhatsApp Now' : 'Message for Quote'}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        }
+        ListEmptyComponent={null}
         renderItem={({ item }) => {
           const safeImgs = parseJsonArray(item.image_urls);
           return (
@@ -594,8 +610,6 @@ const styles = StyleSheet.create({
   editBtnTxt: { color: '#1E293B', fontSize: 13, fontWeight: '800' },
   ownerUpgradeBanner: { backgroundColor: '#1E1E1E', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: '#FDCB02', alignItems: 'center' },
   ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '900', textAlign: 'center' },
-  ownerWaActiveBar: { backgroundColor: '#ECFDF5', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#10B981', alignItems: 'center' },
-  ownerWaActiveTxt: { color: '#065F46', fontSize: 12, fontWeight: '800' },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#FFF', padding: 20, marginBottom: 10, borderBottomWidth: 1, borderColor: '#F1F5F9' },
   statBox: { width: '50%', marginBottom: 14, paddingRight: 8 },
   statLabel: { fontSize: 11, color: '#64748B', fontWeight: '700', marginBottom: 4 },
@@ -621,9 +635,6 @@ const styles = StyleSheet.create({
   linkBtnTxt: { fontSize: 13, fontWeight: '800', color: '#2563EB' },
   listContent: { paddingBottom: 140 },
   listRow: { paddingHorizontal: 15, justifyContent: 'space-between', marginBottom: 15 },
-  directQuoteBox: { marginHorizontal: 16, backgroundColor: '#FFF', borderRadius: 14, padding: 22, borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center' },
-  directQuoteTitle: { fontSize: 16, fontWeight: '900', color: '#1E293B', marginBottom: 6 },
-  directQuoteDesc: { fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 19, marginBottom: 16 },
   productCard: { backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' },
   productCoverImg: { width: '100%', height: 115, resizeMode: 'cover' },
   productCardContent: { padding: 12 },
