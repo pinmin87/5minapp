@@ -1,8 +1,19 @@
-// app/become-seller.tsx (全链路联动版：无套餐服务商主页配置 + 作品集多图上传 + WhatsApp直联 + 官方执照 + 州县市多选)
+// app/become-seller.tsx (Simple English + No Top Plan Banner + Photo Size Limit + Multi-Link Portfolio)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
@@ -29,20 +40,20 @@ const SERVICE_CATEGORIES = [
 
 const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
   Malaysia: [
-    'SSM Business Registration (MyData / e-Info Public Check)',
-    'CIDB Contractor Registration (CIMS Official Check)',
-    'Suruhanjaya Tenaga (EC / ST Electrician & Gas License)',
-    'SPAN (Water / Plumbing Permit)',
-    'DBKL / MBJB / MBPJ Local Council Business License',
-    'Other Official Trade Certificate',
+    'SSM Business Registration',
+    'CIDB Contractor License',
+    'Suruhanjaya Tenaga (Electrician / Gas License)',
+    'SPAN (Plumbing / Water Permit)',
+    'Local Council License (DBKL / MBJB / MBPJ)',
+    'Other Trade Certificate',
   ],
   Singapore: [
-    'ACRA BizFile+ UEN Registration (Public Check)',
-    'BCA Registered Contractor / Builder (Directory Check)',
-    'EMA Licensed Electrical / Gas Worker (Public Register)',
-    'PUB Licensed Plumber (Public Register)',
+    'ACRA Business Registration (UEN)',
+    'BCA Registered Contractor',
+    'EMA Licensed Electrician / Gas Worker',
+    'PUB Licensed Plumber',
     'NEA Cleaning / Pest Control License',
-    'Other Official Trade Certificate',
+    'Other Trade Certificate',
   ],
 };
 
@@ -80,8 +91,28 @@ const parseJsonArray = (val: any): string[] => {
   try { return JSON.parse(val); } catch { return []; }
 };
 
-// Compress uploaded image on Web Canvas for fast loading (~90KB)
-const optimizeImageBlob = async (uri: string, maxWidth = 1200): Promise<Blob> => {
+const parseLinksList = (val: any): string[] => {
+  if (!val) return [''];
+  if (Array.isArray(val)) {
+    const cleaned = val.map((s) => String(s || '').trim()).filter(Boolean);
+    return cleaned.length > 0 ? cleaned : [''];
+  }
+  const str = String(val).trim();
+  if (!str) return [''];
+  if (str.startsWith('[')) {
+    try {
+      const arr = JSON.parse(str);
+      if (Array.isArray(arr)) {
+        const cleaned = arr.map((s) => String(s || '').trim()).filter(Boolean);
+        return cleaned.length > 0 ? cleaned : [''];
+      }
+    } catch {}
+  }
+  const split = str.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  return split.length > 0 ? split : [''];
+};
+
+const optimizeImageBlob = async (uri: string, maxWidth = 1080): Promise<Blob> => {
   if (Platform.OS === 'web') {
     try {
       const compressedDataUrl: string = await new Promise((resolve) => {
@@ -129,8 +160,6 @@ export default function BecomeSellerScreen() {
   const [displayName, setDisplayName] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
-  const [isFeaturedAd, setIsFeaturedAd] = useState(false);
-  const [subscriptionPlan, setSubscriptionPlan] = useState('free');
 
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
   const [quoteRateHint, setQuoteRateHint] = useState('');
@@ -155,8 +184,8 @@ export default function BecomeSellerScreen() {
   const [licenseVerified, setLicenseVerified] = useState(false);
 
   const [portfolioImages, setPortfolioImages] = useState<string[]>([]);
+  const [portfolioLinks, setPortfolioLinks] = useState<string[]>(['']);
   const [introVideo, setIntroVideo] = useState('');
-  const [portfolio, setPortfolio] = useState('');
 
   const [isCatOpen, setIsCatOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
@@ -179,8 +208,6 @@ export default function BecomeSellerScreen() {
           setDisplayName(data.display_name || data.full_name || '');
           setWhatsappNumber(data.whatsapp_number || '');
           setIsSubscribed(!!data.is_subscribed);
-          setIsFeaturedAd(!!data.is_featured_ad);
-          setSubscriptionPlan(data.subscription_plan || 'free');
 
           if (data.primary_category && SERVICE_CATEGORIES.includes(data.primary_category)) {
             setPrimaryCategory(data.primary_category);
@@ -217,8 +244,8 @@ export default function BecomeSellerScreen() {
           setLicenseDocUrl(data.license_doc_url || '');
           setLicenseVerified(!!data.license_verified);
           setPortfolioImages(parseJsonArray(data.portfolio_images));
+          setPortfolioLinks(parseLinksList(data.portfolio_website));
           setIntroVideo(data.intro_video || '');
-          setPortfolio(data.portfolio_website || '');
 
           if (data.speak_language) {
             const splitLangs = data.speak_language.split(',').map((s: string) => s.trim()).filter(Boolean);
@@ -246,7 +273,8 @@ export default function BecomeSellerScreen() {
     ...customArea.split(',').map((s) => s.trim()).filter(Boolean),
   ];
 
-  const hasPortfolioEvidence = portfolioImages.length > 0 || portfolio.trim() !== '';
+  const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
+  const hasPortfolioEvidence = portfolioImages.length > 0 || validLinks.length > 0;
 
   const strengthFields = [
     displayName,
@@ -277,6 +305,11 @@ export default function BecomeSellerScreen() {
       setLoading(true);
       try {
         const img = result.assets[0];
+        if (img.fileSize && img.fileSize > 5 * 1024 * 1024) {
+          showBanner('error', 'Logo photo must be under 5 MB.');
+          setLoading(false);
+          return;
+        }
         const fileName = `avatar_${Date.now()}.jpg`;
         const blob = await optimizeImageBlob(img.uri, 600);
 
@@ -285,9 +318,9 @@ export default function BecomeSellerScreen() {
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setAvatarUrl(data.publicUrl);
-        showBanner('success', 'Profile photo uploaded successfully!');
+        showBanner('success', 'Logo / photo uploaded!');
       } catch (err: any) {
-        showBanner('error', `Photo upload failed: ${err.message || 'Check storage permissions'}`);
+        showBanner('error', `Upload failed: ${err.message || 'Please try again'}`);
       } finally {
         setLoading(false);
       }
@@ -296,7 +329,7 @@ export default function BecomeSellerScreen() {
 
   const pickPortfolioPhotos = async () => {
     if (portfolioImages.length >= 6) {
-      showBanner('error', 'Maximum 6 portfolio photos allowed. Remove one to upload a new photo.');
+      showBanner('error', 'Max 6 photos allowed. Remove one photo first.');
       return;
     }
     setFeedback(null);
@@ -311,9 +344,15 @@ export default function BecomeSellerScreen() {
       setUploadingPortfolio(true);
       try {
         const uploadedUrls: string[] = [];
+        let skippedLargeCount = 0;
+
         for (let i = 0; i < result.assets.length; i++) {
           if (portfolioImages.length + uploadedUrls.length >= 6) break;
           const asset = result.assets[i];
+          if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+            skippedLargeCount++;
+            continue;
+          }
           const fileName = `work_${Date.now()}_${i}.jpg`;
           const blob = await optimizeImageBlob(asset.uri, 1080);
 
@@ -325,10 +364,18 @@ export default function BecomeSellerScreen() {
           const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
           if (data?.publicUrl) uploadedUrls.push(data.publicUrl);
         }
-        setPortfolioImages([...portfolioImages, ...uploadedUrls]);
-        showBanner('success', `${uploadedUrls.length} portfolio photo(s) added! Click Save Provider Profile below to publish.`);
+
+        if (uploadedUrls.length > 0) {
+          setPortfolioImages([...portfolioImages, ...uploadedUrls]);
+        }
+
+        if (skippedLargeCount > 0) {
+          showBanner('error', `${skippedLargeCount} photo(s) exceeded the 5 MB limit and were skipped.`);
+        } else if (uploadedUrls.length > 0) {
+          showBanner('success', `${uploadedUrls.length} photo(s) added! Tap Save & View My Page below.`);
+        }
       } catch (err: any) {
-        showBanner('error', `Portfolio upload failed: ${err.message}`);
+        showBanner('error', `Photo upload failed: ${err.message}`);
       } finally {
         setUploadingPortfolio(false);
       }
@@ -337,6 +384,25 @@ export default function BecomeSellerScreen() {
 
   const removePortfolioPhoto = (idx: number) => {
     setPortfolioImages(portfolioImages.filter((_, i) => i !== idx));
+  };
+
+  const updateLinkAt = (index: number, value: string) => {
+    const next = [...portfolioLinks];
+    next[index] = value;
+    setPortfolioLinks(next);
+  };
+
+  const addLinkField = () => {
+    if (portfolioLinks.length >= 5) return;
+    setPortfolioLinks([...portfolioLinks, '']);
+  };
+
+  const removeLinkField = (index: number) => {
+    if (portfolioLinks.length <= 1) {
+      setPortfolioLinks(['']);
+      return;
+    }
+    setPortfolioLinks(portfolioLinks.filter((_, i) => i !== index));
   };
 
   const pickLicenseDoc = async () => {
@@ -351,6 +417,11 @@ export default function BecomeSellerScreen() {
       setUploadingLicense(true);
       try {
         const img = result.assets[0];
+        if (img.fileSize && img.fileSize > 5 * 1024 * 1024) {
+          showBanner('error', 'License photo must be under 5 MB.');
+          setUploadingLicense(false);
+          return;
+        }
         const fileName = `license_${Date.now()}.jpg`;
         const blob = await optimizeImageBlob(img.uri, 1200);
 
@@ -360,9 +431,9 @@ export default function BecomeSellerScreen() {
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setLicenseDocUrl(data.publicUrl);
         setLicenseVerified(false);
-        showBanner('success', 'Official document uploaded! Save profile for Admin verification.');
+        showBanner('success', 'License photo uploaded! Tap Save below for Admin review.');
       } catch (err: any) {
-        showBanner('error', `Document upload failed: ${err.message}`);
+        showBanner('error', `Upload failed: ${err.message}`);
       } finally {
         setUploadingLicense(false);
       }
@@ -396,19 +467,19 @@ export default function BecomeSellerScreen() {
   const handleSubmit = async () => {
     setFeedback(null);
     if (!displayName.trim()) {
-      showBanner('error', 'Display Name / Business Name is required.');
+      showBanner('error', 'Please enter your Name or Company Name.');
       return;
     }
 
     const finalLangs = [...selectedLangs];
     if (customLang.trim()) finalLangs.push(customLang.trim());
     if (finalLangs.length === 0) {
-      showBanner('error', 'Please select or type at least one spoken language.');
+      showBanner('error', 'Please choose at least one language.');
       return;
     }
 
     if (finalAreasPreview.length === 0) {
-      showBanner('error', `Please select at least one area in ${serviceState} that you cover.`);
+      showBanner('error', `Please select at least one area in ${serviceState}.`);
       return;
     }
 
@@ -419,6 +490,7 @@ export default function BecomeSellerScreen() {
 
       const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
       const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
+      const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
 
       const updates = {
         id: session.user.id,
@@ -443,17 +515,17 @@ export default function BecomeSellerScreen() {
         license_verified: licenseVerified,
         portfolio_images: portfolioImages,
         intro_video: introVideo.trim(),
-        portfolio_website: portfolio.trim(),
+        portfolio_website: serializedLinks,
         is_seller: true,
       };
 
       const { error } = await supabase.from('profiles').upsert(updates);
       if (error) throw error;
 
-      showBanner('success', 'Provider profile saved! Opening your public storefront...');
+      showBanner('success', 'Saved! Opening your page...');
       setTimeout(() => {
         router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
-      }, 800);
+      }, 700);
     } catch (err: any) {
       showBanner('error', `Save failed: ${err.message}`);
     } finally {
@@ -507,31 +579,10 @@ export default function BecomeSellerScreen() {
             </View>
           )}
 
-          {/* Subscription & Direct WhatsApp Status Card */}
-          <View style={[styles.subCard, isSubscribed && styles.subCardActive]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <Text style={styles.subTitle}>
-                {isSubscribed ? `👑 Pro Plan (${subscriptionPlan.toUpperCase()})` : '🆓 Free Basic Plan (No-Package Storefront)'}
-              </Text>
-              {isFeaturedAd && (
-                <View style={styles.adBadge}><Text style={styles.adBadgeTxt}>SPONSORED AD ACTIVE</Text></View>
-              )}
-            </View>
-            <Text style={styles.subDesc}>
-              {isSubscribed
-                ? 'Direct WhatsApp button is LIVE on your public profile so buyers can message you directly with 0% offline commission.'
-                : 'Fill out your Service Scope, Work Experience & Portfolio below, then subscribe to Pro to unlock your Direct WhatsApp button.'}
-            </Text>
-            {!isSubscribed && (
-              <TouchableOpacity style={styles.upgradeInlineBtn} onPress={() => router.push('/upgrade-pro')}>
-                <Text style={styles.upgradeInlineTxt}>👑 Upgrade to Pro & Unlock WhatsApp Direct →</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
+          {/* Profile Completeness Bar */}
           <View style={styles.strengthCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Text style={styles.strengthLabel}>Profile Strength (Synced with Dashboard)</Text>
+              <Text style={styles.strengthLabel}>Profile Completeness</Text>
               <Text style={styles.strengthVal}>{strengthPct}%</Text>
             </View>
             <View style={styles.progressBg}>
@@ -539,11 +590,12 @@ export default function BecomeSellerScreen() {
             </View>
             <Text style={styles.strengthHint}>
               {finalAreasPreview.length > 0 && about.trim() && skills.trim()
-                ? 'Profile ready! Buyers can view your scope, portfolio & contact you directly.'
-                : 'Complete Service Scope, Skills & Coverage Area to showcase your business.'}
+                ? 'Your profile is ready! Customers can view your work and contact you.'
+                : 'Fill in your services, areas & work photos to attract more customers.'}
             </Text>
           </View>
 
+          {/* Logo / Avatar Upload */}
           <View style={styles.avatarSection}>
             <TouchableOpacity style={styles.avatarBox} onPress={pickAvatar} disabled={loading}>
               {loading ? <ActivityIndicator color="#1E1E1E" /> : avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} /> : (
@@ -553,17 +605,17 @@ export default function BecomeSellerScreen() {
                 </View>
               )}
             </TouchableOpacity>
-            <Text style={styles.avatarHint}>Company logo or clear profile photo builds instant trust.</Text>
+            <Text style={styles.avatarHint}>Upload your company logo or a clear photo of yourself (Max 5 MB).</Text>
           </View>
 
-          {/* Section 1: Business Identity & WhatsApp Direct */}
+          {/* Section 1: Basic Info & WhatsApp */}
           <View style={styles.formBox}>
-            <Text style={styles.sectionHeader}>1. Business Identity & WhatsApp Direct</Text>
+            <Text style={styles.sectionHeader}>1. Basic Info & WhatsApp</Text>
 
-            <Text style={styles.label}>Display Name / Company Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / JDI Renovation" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
+            <Text style={styles.label}>Your Name or Company Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / Alex Renovation" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
 
-            <Text style={styles.label}>Primary Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <Text style={styles.label}>Main Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
             <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsCatOpen(!isCatOpen)}>
               <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{primaryCategory}</Text>
               <Text style={styles.arrowIcon}>{isCatOpen ? '▲' : '▼'}</Text>
@@ -587,16 +639,16 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <Text style={styles.label}>Pricing / Quotation Style (Optional)</Text>
+            <Text style={styles.label}>Price or Quote Info (Optional)</Text>
             <TextInput
               style={styles.input}
-              placeholder="e.g. Free On-Site Inspection & Quote / Starting from MYR 120"
+              placeholder="e.g. Free site visit & quote / From MYR 120"
               placeholderTextColor="#94A3B8"
               value={quoteRateHint}
               onChangeText={setQuoteRateHint}
             />
 
-            <Text style={styles.label}>WhatsApp Business Number (Include Country Code 60 / 65)</Text>
+            <Text style={styles.label}>WhatsApp Number (with 60 or 65)</Text>
             <TextInput
               style={styles.input}
               placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
@@ -607,19 +659,19 @@ export default function BecomeSellerScreen() {
             />
             <Text style={styles.subHelper}>
               {isSubscribed
-                ? 'Active: Buyers can click "WhatsApp Direct" on your profile to message you directly.'
-                : 'Locked on Free Plan: Subscribe to Pro to unlock the green WhatsApp Direct button on your profile.'}
+                ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
+                : 'Note: Upgrade to a Pro Plan to show your WhatsApp button to customers.'}
             </Text>
 
-            <Text style={styles.label}>Spoken Languages <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <Text style={styles.label}>Languages You Speak <Text style={{ color: '#EF4444' }}>*</Text></Text>
             <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLangOpen(!isLangOpen)}>
-              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Select Languages...'}</Text>
+              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Choose languages...'}</Text>
               <Text style={styles.arrowIcon}>{isLangOpen ? '▲' : '▼'}</Text>
             </TouchableOpacity>
 
             {isLangOpen && (
               <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-                <Text style={styles.menuGroupTitle}>Preferred Languages</Text>
+                <Text style={styles.menuGroupTitle}>Common Languages</Text>
                 {POPULAR_LANGS.map(lang => (
                   <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
                     <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
@@ -637,23 +689,23 @@ export default function BecomeSellerScreen() {
                 ))}
               </ScrollView>
             )}
-            <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Not found? Type other languages here" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
+            <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Other language (optional)" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
           </View>
 
-          {/* Section 2: Service Scope, Experience & Portfolio Gallery */}
+          {/* Section 2: What You Do, Experience & Work Photos */}
           <View style={[styles.formBox, { marginTop: 16 }]}>
-            <Text style={styles.sectionHeader}>2. Service Scope, Experience & Portfolio</Text>
+            <Text style={styles.sectionHeader}>2. What You Do, Experience & Work Photos</Text>
             <Text style={styles.subHelper}>
-              Ideal for custom-quote providers: showcase your exact scope of work, past project photos, and hands-on experience.
+              Tell customers what you specialize in and show photos of your past jobs.
             </Text>
 
-            <Text style={styles.label}>Trade Headline / Specialty Tagline</Text>
-            <TextInput style={styles.input} placeholder="e.g. Commercial & Residential Aircond Specialist (10+ Yrs)" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
+            <Text style={styles.label}>Short Headline</Text>
+            <TextInput style={styles.input} placeholder="e.g. Experienced Aircond & Wiring Specialist" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
 
-            <Text style={styles.label}>Service Scope & What We Offer <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <Text style={styles.label}>Services You Offer <Text style={{ color: '#EF4444' }}>*</Text></Text>
             <TextInput
               style={[styles.input, { height: 110 }]}
-              placeholder="List the exact services you provide, materials/brands used, workmanship warranty, and booking process..."
+              placeholder="Write what work you do, warranty provided, and how customers can book you..."
               placeholderTextColor="#94A3B8"
               value={about}
               onChangeText={setAbout}
@@ -661,18 +713,20 @@ export default function BecomeSellerScreen() {
               textAlignVertical="top"
             />
 
-            <Text style={styles.label}>Core Specialties & Tags (Separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TextInput style={styles.input} placeholder="e.g. Chemical Wash, Gas Refill, Concealed Piping, Inverter Repair" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
+            <Text style={styles.label}>Your Main Skills (separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TextInput style={styles.input} placeholder="e.g. Aircond Chemical Wash, Gas Refill, Wiring, Plumbing" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
 
-            <Text style={styles.label}>Work Experience / Years in Business</Text>
-            <TextInput style={styles.input} placeholder="e.g. 8 Years Experience · Over 1,200 Homes & Offices Served" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
+            <Text style={styles.label}>Years of Experience</Text>
+            <TextInput style={styles.input} placeholder="e.g. 8 years experience · Over 1,000 homes served" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
 
-            <Text style={styles.label}>Education / Technical Qualifications</Text>
-            <TextInput style={styles.input} placeholder="e.g. Wireman PW4 / Diploma in Mechanical Engineering" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
+            <Text style={styles.label}>Training or Certificate (Optional)</Text>
+            <TextInput style={styles.input} placeholder="e.g. Wireman PW4 / Technical Diploma" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
 
-            {/* Portfolio Real Work Photos Uploader */}
-            <Text style={styles.label}>Past Work & Portfolio Photos ({portfolioImages.length} / 6)</Text>
-            <Text style={styles.subHelper}>Upload up to 6 real photos of your completed projects, equipment, or team at work.</Text>
+            {/* Photos of Past Work with Size Limit */}
+            <Text style={styles.label}>Photos of Your Past Work ({portfolioImages.length} / 6)</Text>
+            <Text style={styles.subHelper}>
+              Limit: Max 6 photos · Up to 5 MB per photo (JPG, PNG, WebP · Auto-resized to 1080px for fast loading).
+            </Text>
 
             <View style={styles.portfolioGrid}>
               {portfolioImages.map((imgUrl, idx) => (
@@ -691,24 +745,60 @@ export default function BecomeSellerScreen() {
                   ) : (
                     <>
                       <Text style={{ fontSize: 22, marginBottom: 4 }}>🖼️</Text>
-                      <Text style={styles.addPhotoTxt}>+ Add Work Photo</Text>
+                      <Text style={styles.addPhotoTxt}>+ Add Photo</Text>
+                      <Text style={styles.addPhotoLimit}>Max 5 MB</Text>
                     </>
                   )}
                 </TouchableOpacity>
               )}
             </View>
 
-            <Text style={styles.label}>Website / Facebook / Instagram / TikTok Portfolio Link</Text>
-            <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={portfolio} onChangeText={setPortfolio} autoCapitalize="none" />
+            {/* Multiple Website / Social Links */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+                Website, Facebook, Instagram or TikTok Links ({portfolioLinks.length} / 5)
+              </Text>
+              {portfolioLinks.length < 5 && (
+                <TouchableOpacity onPress={addLinkField}>
+                  <Text style={styles.selectAllTxt}>+ Add Another Link</Text>
+                </TouchableOpacity>
+              )}
+            </View>
 
-            <Text style={styles.label}>Work Demo Video Link (YouTube / TikTok / Drive)</Text>
+            <View style={{ gap: 8 }}>
+              {portfolioLinks.map((linkVal, idx) => (
+                <View key={idx} style={styles.linkInputRow}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    placeholder={
+                      idx === 0
+                        ? 'https://facebook.com/yourpage or website'
+                        : idx === 1
+                        ? 'https://instagram.com/yourpage'
+                        : 'https://tiktok.com/@yourpage'
+                    }
+                    placeholderTextColor="#94A3B8"
+                    value={linkVal}
+                    onChangeText={(txt) => updateLinkAt(idx, txt)}
+                    autoCapitalize="none"
+                  />
+                  {(portfolioLinks.length > 1 || linkVal.trim() !== '') && (
+                    <TouchableOpacity style={styles.removeLinkBtn} onPress={() => removeLinkField(idx)}>
+                      <Text style={styles.removeLinkTxt}>✕</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+            </View>
+
+            <Text style={styles.label}>Work Video Link (YouTube / TikTok / Google Drive)</Text>
             <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={introVideo} onChangeText={setIntroVideo} autoCapitalize="none" />
           </View>
 
-          {/* Section 3: Service Coverage Area */}
+          {/* Section 3: Where You Work */}
           <View style={[styles.formBox, { marginTop: 16 }]}>
-            <Text style={styles.sectionHeader}>3. Service Coverage Area (State & Districts)</Text>
-            <Text style={styles.subHelper}>Select the State / Region and Districts you cover so local customers can find you.</Text>
+            <Text style={styles.sectionHeader}>3. Where You Work (Service Areas)</Text>
+            <Text style={styles.subHelper}>Choose the state and areas you cover so nearby customers can find you.</Text>
 
             <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
             <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}>
@@ -741,7 +831,7 @@ export default function BecomeSellerScreen() {
             )}
 
             <Text style={styles.label}>
-              {country === 'Malaysia' ? 'State in Malaysia' : 'Region in Singapore'} <Text style={{ color: '#EF4444' }}>*</Text>
+              {country === 'Malaysia' ? 'State' : 'Region'} <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
             <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
               <Text style={styles.dropdownTriggerTxt}>{serviceState}</Text>
@@ -770,7 +860,7 @@ export default function BecomeSellerScreen() {
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
               <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
-                Areas Covered in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
+                Areas You Cover in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
               <TouchableOpacity onPress={selectAllDistrictsInState}>
                 <Text style={styles.selectAllTxt}>
@@ -796,7 +886,7 @@ export default function BecomeSellerScreen() {
               })}
             </View>
 
-            <Text style={styles.label}>Additional Towns / Neighbourhoods (Optional, separate with commas)</Text>
+            <Text style={styles.label}>Other Towns / Taman (Optional, separate with commas)</Text>
             <TextInput
               style={styles.input}
               placeholder={country === 'Malaysia' ? 'e.g. Taman Molek, Setia Tropika, Bandar Dato Onn' : 'e.g. Tampines Hub, Jurong Point'}
@@ -806,21 +896,21 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 4: Official Public-Registry Licenses */}
+          {/* Section 4: Business License (Optional) */}
           <View style={[styles.formBox, { marginTop: 16, borderColor: licenseVerified ? '#10B981' : '#E2E8F0' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Official Public-Registry Licenses</Text>
+              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Business License (Optional)</Text>
               <View style={[styles.verifyBadge, licenseVerified ? styles.verifyBadgeDone : styles.verifyBadgePending]}>
                 <Text style={[styles.verifyBadgeTxt, { color: licenseVerified ? '#065F46' : '#854D0E' }]}>
-                  {licenseVerified ? 'VERIFIED OFFICIAL' : 'PENDING CHECK'}
+                  {licenseVerified ? 'VERIFIED' : 'NOT VERIFIED YET'}
                 </Text>
               </View>
             </View>
             <Text style={styles.subHelper}>
-              Free verification against public government registries ({country === 'Malaysia' ? 'SSM, CIDB, Suruhanjaya Tenaga, SPAN' : 'ACRA, BCA, EMA, PUB'}).
+              Add your {country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license to get a Verified badge on your page.
             </Text>
 
-            <Text style={styles.label}>Official Registry / License Category</Text>
+            <Text style={styles.label}>License Type</Text>
             <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
               <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{licenseType}</Text>
               <Text style={styles.arrowIcon}>{isLicTypeOpen ? '▲' : '▼'}</Text>
@@ -845,10 +935,10 @@ export default function BecomeSellerScreen() {
               </View>
             )}
 
-            <Text style={styles.label}>Registration / License Number (For Public Registry Lookup)</Text>
+            <Text style={styles.label}>License / SSM / UEN Number</Text>
             <TextInput
               style={styles.input}
-              placeholder={country === 'Malaysia' ? 'e.g. SSM 202403123456 / CIDB 0120240101-JH123456' : 'e.g. ACRA UEN 202412345A / EMA 8/12345'}
+              placeholder={country === 'Malaysia' ? 'e.g. 202403123456' : 'e.g. 202412345A'}
               placeholderTextColor="#94A3B8"
               value={certifications}
               onChangeText={(txt) => {
@@ -857,20 +947,20 @@ export default function BecomeSellerScreen() {
               }}
             />
 
-            <Text style={styles.label}>Supporting Certificate Photo or PDF Link</Text>
+            <Text style={styles.label}>Upload License Photo or Paste Link (Max 5 MB)</Text>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 }}>
               <TouchableOpacity style={styles.uploadDocBtn} onPress={pickLicenseDoc} disabled={uploadingLicense}>
                 {uploadingLicense ? (
                   <ActivityIndicator size="small" color="#1E1E1E" />
                 ) : (
-                  <Text style={styles.uploadDocBtnTxt}>Upload Certificate Photo</Text>
+                  <Text style={styles.uploadDocBtnTxt}>Upload License Photo</Text>
                 )}
               </TouchableOpacity>
-              {licenseDocUrl ? <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>Document Attached</Text> : null}
+              {licenseDocUrl ? <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>Photo Attached</Text> : null}
             </View>
             <TextInput
               style={styles.input}
-              placeholder="Or paste certificate URL..."
+              placeholder="Or paste link here..."
               placeholderTextColor="#94A3B8"
               value={licenseDocUrl}
               onChangeText={(txt) => {
@@ -882,7 +972,7 @@ export default function BecomeSellerScreen() {
           </View>
 
           <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
-            {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save & View My Storefront</Text>}
+            {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save & View My Page</Text>}
           </TouchableOpacity>
 
           <View style={{ height: 150, width: '100%' }} />
@@ -901,14 +991,6 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
   scroll: { padding: 20 },
   responsiveWrapper: { width: '100%', maxWidth: 760, alignSelf: 'center' },
-  subCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 },
-  subCardActive: { backgroundColor: '#FEFCE8', borderColor: '#FDCB02', borderWidth: 1.5 },
-  subTitle: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
-  subDesc: { fontSize: 12, color: '#475569', lineHeight: 18 },
-  upgradeInlineBtn: { marginTop: 10, backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: '#1E1E1E' },
-  upgradeInlineTxt: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' },
-  adBadge: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
-  adBadgeTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
   strengthCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
   strengthLabel: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   strengthVal: { fontSize: 12, fontWeight: '900', color: '#D97706' },
@@ -921,12 +1003,21 @@ const styles = StyleSheet.create({
   avatarPlaceholderBox: { alignItems: 'center', justifyContent: 'center' },
   avatarEmoji: { fontSize: 28, marginBottom: 4 },
   avatarPlaceholderTxt: { fontSize: 12, fontWeight: '700', color: '#64748B' },
-  avatarHint: { fontSize: 12, color: '#64748B', marginTop: 10, fontWeight: '500' },
+  avatarHint: { fontSize: 12, color: '#64748B', marginTop: 10, fontWeight: '500', textAlign: 'center' },
   formBox: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' },
   sectionHeader: { fontSize: 12, fontWeight: '900', color: '#1E1E1E', backgroundColor: '#FDCB02', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, textTransform: 'uppercase', marginBottom: 10, marginTop: 4 },
   subHelper: { fontSize: 11, color: '#64748B', lineHeight: 16, marginBottom: 8 },
   label: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 6, marginTop: 12 },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 12, fontSize: 14, color: '#334155', backgroundColor: '#F8FAFC' },
+  input: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
+    color: '#334155',
+    backgroundColor: '#F8FAFC',
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
   dropdownTrigger: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 12, backgroundColor: '#F8FAFC' },
   dropdownTriggerTxt: { fontSize: 14, color: '#334155', flex: 1, fontWeight: '600' },
   arrowIcon: { fontSize: 12, color: '#94A3B8' },
@@ -942,6 +1033,10 @@ const styles = StyleSheet.create({
   removePhotoTxt: { color: '#FFF', fontSize: 11, fontWeight: '900' },
   addPhotoBox: { width: 96, height: 96, borderRadius: 10, borderWidth: 1.5, borderColor: '#FDCB02', borderStyle: 'dashed', backgroundColor: '#FFFDF5', justifyContent: 'center', alignItems: 'center', padding: 6 },
   addPhotoTxt: { fontSize: 11, fontWeight: '800', color: '#1E1E1E', textAlign: 'center' },
+  addPhotoLimit: { fontSize: 9, fontWeight: '700', color: '#64748B', marginTop: 2 },
+  linkInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  removeLinkBtn: { width: 38, height: 42, borderRadius: 8, backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3', justifyContent: 'center', alignItems: 'center' },
+  removeLinkTxt: { fontSize: 13, fontWeight: '900', color: '#E11D48' },
   selectAllTxt: { fontSize: 12, fontWeight: '800', color: '#D97706', textDecorationLine: 'underline' },
   chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   areaChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
@@ -955,5 +1050,5 @@ const styles = StyleSheet.create({
   uploadDocBtn: { backgroundColor: '#F1F5F9', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
   uploadDocBtnTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   submitBtn: { backgroundColor: '#FDCB02', padding: 18, borderRadius: 12, alignItems: 'center', marginTop: 25 },
-  submitBtnTxt: { fontSize: 16, fontWeight: '900', color: '#1E1E1E' }
+  submitBtnTxt: { fontSize: 16, fontWeight: '900', color: '#1E1E1E' },
 });

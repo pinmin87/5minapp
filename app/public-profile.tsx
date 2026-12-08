@@ -1,4 +1,4 @@
-// app/public-profile.tsx (无套餐服务商店铺主页 + 作品集大图预览 + Pro订阅解锁WhatsApp直联 + 自适应多端)
+// app/public-profile.tsx (Simple English Storefront + Multi-Link Portfolio + Work Gallery + Pro WhatsApp Direct)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -22,6 +22,36 @@ const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
   if (Array.isArray(val)) return val;
   try { return JSON.parse(val); } catch { return []; }
+};
+
+const parseLinksList = (val: any): string[] => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((s) => String(s || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const arr = JSON.parse(str);
+      if (Array.isArray(arr)) return arr.map((s) => String(s || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return str.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+};
+
+const formatLinkLabel = (url: string): string => {
+  const lower = url.toLowerCase();
+  if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook Page →';
+  if (lower.includes('instagram.com')) return 'Instagram Page →';
+  if (lower.includes('tiktok.com')) return 'TikTok Page →';
+  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'YouTube Channel →';
+  return `${url.replace(/^https?:\/\//i, '').slice(0, 36)} →`;
+};
+
+const openSafeUrl = (rawUrl: string) => {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return;
+  const full = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  Linking.openURL(full);
 };
 
 export default function PublicProfileScreen() {
@@ -85,14 +115,14 @@ export default function PublicProfileScreen() {
     fetchProfileAndServices();
   }, [id]);
 
-  const sellerName = profile?.display_name || profile?.full_name || 'Verified Provider';
+  const sellerName = profile?.display_name || profile?.full_name || 'Service Provider';
   const cleanWa = (profile?.whatsapp_number || '').replace(/[^0-9]/g, '');
   const hasWhatsAppDirect = !!profile?.is_subscribed && cleanWa.length >= 8;
 
   const handleOpenWhatsApp = () => {
     if (!hasWhatsAppDirect) return;
     const text = encodeURIComponent(
-      `Hi ${sellerName}, I found your business profile on 5minute and would like to request a quote.`
+      `Hi ${sellerName}, I saw your page on 5minute and would like to ask for a quote.`
     );
     Linking.openURL(`https://wa.me/${cleanWa}?text=${text}`);
   };
@@ -105,7 +135,7 @@ export default function PublicProfileScreen() {
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(shareUrl);
-        showToast('Profile link copied to clipboard!');
+        showToast('Link copied!');
       } else {
         await Share.share({ message: `Check out ${sellerName} on 5minute: ${shareUrl}` });
       }
@@ -120,7 +150,7 @@ export default function PublicProfileScreen() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        showToast('Please sign in from the Profile tab to send an in-app message.');
+        showToast('Please sign in first to send a message.');
         setContacting(false);
         return;
       }
@@ -143,7 +173,7 @@ export default function PublicProfileScreen() {
               job_title: `Quote Inquiry for ${sellerName}`,
               buyer_id: buyerId,
               seller_id: id,
-              last_message: 'Hello, I would like to inquire about your services and pricing.',
+              last_message: 'Hi, I would like to ask about your services and price.',
             },
           ])
           .select()
@@ -170,7 +200,7 @@ export default function PublicProfileScreen() {
   if (!profile) {
     return (
       <View style={styles.loader}>
-        <Text style={{ color: '#64748B', fontWeight: '700' }}>Provider profile not found.</Text>
+        <Text style={{ color: '#64748B', fontWeight: '700' }}>Page not found.</Text>
       </View>
     );
   }
@@ -184,6 +214,7 @@ export default function PublicProfileScreen() {
     : [];
   const coverageDistricts = parseJsonArray(profile.service_areas);
   const workGallery = parseJsonArray(profile.portfolio_images);
+  const socialLinks = parseLinksList(profile.portfolio_website);
 
   const renderHeader = () => (
     <View style={styles.headerSection}>
@@ -201,24 +232,22 @@ export default function PublicProfileScreen() {
 
         <Text style={styles.name}>{sellerName}</Text>
         <Text style={styles.tagline}>
-          {profile.title || (profile.is_seller ? 'Local Service Specialist' : '5minute Member')}
+          {profile.title || (profile.is_seller ? 'Local Service Provider' : '5minute Member')}
         </Text>
 
-        {/* Trust Badges Row */}
         <View style={styles.badgesWrap}>
           {profile.is_subscribed && (
             <View style={styles.proPill}>
-              <Text style={styles.proPillTxt}>👑 PRO DIRECT PROVIDER</Text>
+              <Text style={styles.proPillTxt}>👑 PRO PROVIDER</Text>
             </View>
           )}
           {profile.license_verified && (
             <View style={styles.verifiedPill}>
-              <Text style={styles.verifiedPillTxt}>🏅 OFFICIAL LICENSE VERIFIED</Text>
+              <Text style={styles.verifiedPillTxt}>🏅 LICENSE VERIFIED</Text>
             </View>
           )}
         </View>
 
-        {/* Primary Category & Quotation Hint */}
         {(profile.primary_category || profile.quote_rate_hint) && (
           <View style={styles.categoryQuoteStrip}>
             {profile.primary_category ? (
@@ -233,15 +262,14 @@ export default function PublicProfileScreen() {
         <View style={styles.ratingRow}>
           <Text style={styles.star}>★</Text>
           <Text style={styles.ratingScore}>5.0</Text>
-          <Text style={styles.ratingCount}>({profile.is_seller ? 'Verified Business' : 'Member'})</Text>
+          <Text style={styles.ratingCount}>({profile.is_seller ? 'Active Provider' : 'Member'})</Text>
         </View>
 
-        {/* Action Buttons: Owner vs Buyer */}
         {isOwner ? (
           <View style={{ width: '100%', gap: 10 }}>
             <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
               <TouchableOpacity style={[styles.editBtn, { flex: 1 }]} onPress={() => router.push('/become-seller')}>
-                <Text style={styles.editBtnTxt}>Edit Profile & Portfolio</Text>
+                <Text style={styles.editBtnTxt}>Edit Profile & Photos</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.contactBtn, { flex: 1, backgroundColor: '#FDCB02' }]}
@@ -254,13 +282,13 @@ export default function PublicProfileScreen() {
             {!profile.is_subscribed ? (
               <TouchableOpacity style={styles.ownerUpgradeBanner} onPress={() => router.push('/upgrade-pro')}>
                 <Text style={styles.ownerUpgradeTxt}>
-                  👑 Upgrade to Pro to Unlock Direct WhatsApp Button on This Page →
+                  👑 Upgrade to Pro to Show WhatsApp Button on This Page →
                 </Text>
               </TouchableOpacity>
             ) : hasWhatsAppDirect ? (
               <View style={styles.ownerWaActiveBar}>
                 <Text style={styles.ownerWaActiveTxt}>
-                  WhatsApp Direct Button is LIVE for buyers (+{cleanWa})
+                  WhatsApp Button is LIVE for customers (+{cleanWa})
                 </Text>
               </View>
             ) : (
@@ -275,7 +303,7 @@ export default function PublicProfileScreen() {
           <View style={{ width: '100%', gap: 10 }}>
             {hasWhatsAppDirect && (
               <TouchableOpacity style={styles.whatsappDirectBtn} onPress={handleOpenWhatsApp}>
-                <Text style={styles.whatsappDirectTxt}>WhatsApp Direct · Free Quote</Text>
+                <Text style={styles.whatsappDirectTxt}>WhatsApp Direct · Ask for Quote</Text>
               </TouchableOpacity>
             )}
 
@@ -291,14 +319,14 @@ export default function PublicProfileScreen() {
                 <ActivityIndicator color="#1E1E1E" size="small" />
               ) : (
                 <Text style={[styles.contactBtnTxt, hasWhatsAppDirect && { color: '#1E293B' }]}>
-                  {hasWhatsAppDirect ? 'Message via 5minute Chat' : 'Request Quote / Message Provider'}
+                  {hasWhatsAppDirect ? 'Message in App' : 'Ask for Quote / Message'}
                 </Text>
               )}
             </TouchableOpacity>
 
             {!hasWhatsAppDirect && (
               <Text style={styles.lockedWaNote}>
-                Direct WhatsApp is enabled for Pro-subscribed providers. Use in-app message above to connect.
+                Tap Message above to chat and get a quote directly.
               </Text>
             )}
           </View>
@@ -307,29 +335,28 @@ export default function PublicProfileScreen() {
 
       <View style={styles.statsGrid}>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>State / Region</Text>
+          <Text style={styles.statLabel}>State / Area</Text>
           <Text style={styles.statValue}>{profile.service_state || profile.country || 'Malaysia'}</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Member Since</Text>
+          <Text style={styles.statLabel}>Joined</Text>
           <Text style={styles.statValue}>{joinDate}</Text>
         </View>
         <View style={styles.statBox}>
           <Text style={styles.statLabel}>Experience</Text>
-          <Text style={styles.statValue}>{profile.work_experience || 'Experienced Specialist'}</Text>
+          <Text style={styles.statValue}>{profile.work_experience || 'Experienced'}</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Availability</Text>
+          <Text style={styles.statLabel}>Status</Text>
           <Text style={styles.statValue}>
-            {profile.accepts_custom_orders !== false ? 'Open for Quotes' : 'Schedule Full'}
+            {profile.accepts_custom_orders !== false ? 'Open for Jobs' : 'Busy'}
           </Text>
         </View>
       </View>
 
-      {/* Portfolio Work Gallery (Real Project Photos) */}
       {workGallery.length > 0 && (
         <View style={styles.aboutSection}>
-          <Text style={styles.sectionTitle}>Past Work & Portfolio ({workGallery.length})</Text>
+          <Text style={styles.sectionTitle}>Photos of Past Work ({workGallery.length})</Text>
           <View style={styles.galleryGrid}>
             {workGallery.map((imgUrl: string, idx: number) => (
               <TouchableOpacity
@@ -345,15 +372,14 @@ export default function PublicProfileScreen() {
         </View>
       )}
 
-      {/* Service Scope & Specialties */}
       <View style={styles.aboutSection}>
-        <Text style={styles.sectionTitle}>Service Scope & About {sellerName}</Text>
+        <Text style={styles.sectionTitle}>Services Offered & About {sellerName}</Text>
         <Text style={styles.bioText}>
-          {profile.about || profile.bio || 'Contact us directly for project consultation, site assessment, and quotation.'}
+          {profile.about || profile.bio || 'Message us anytime to discuss your job and get a quote.'}
         </Text>
 
         <View style={styles.divider} />
-        <Text style={styles.sectionTitle}>Specialties & Services Covered</Text>
+        <Text style={styles.sectionTitle}>Main Skills</Text>
         <View style={styles.skillsWrapper}>
           {displaySkills.length > 0 ? (
             displaySkills.map((skill: string, i: number) => (
@@ -362,7 +388,7 @@ export default function PublicProfileScreen() {
               </View>
             ))
           ) : (
-            <Text style={styles.bioText}>General consultation and custom service requests.</Text>
+            <Text style={styles.bioText}>Custom service requests welcome.</Text>
           )}
         </View>
 
@@ -372,31 +398,29 @@ export default function PublicProfileScreen() {
           {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
         </Text>
 
-        {(profile.portfolio_website || profile.intro_video) && (
+        {(socialLinks.length > 0 || profile.intro_video) && (
           <>
             <View style={styles.divider} />
-            <Text style={styles.sectionTitle}>Social & Video Showcase</Text>
-            {profile.portfolio_website ? (
-              <TouchableOpacity style={styles.linkBtn} onPress={() => Linking.openURL(profile.portfolio_website)}>
-                <Text style={styles.linkBtnTxt}>View Portfolio / Social Page →</Text>
-              </TouchableOpacity>
-            ) : null}
-            {profile.intro_video ? (
-              <TouchableOpacity
-                style={[styles.linkBtn, { marginTop: 8 }]}
-                onPress={() => Linking.openURL(profile.intro_video)}
-              >
-                <Text style={styles.linkBtnTxt}>Watch Work Demo Video →</Text>
-              </TouchableOpacity>
-            ) : null}
+            <Text style={styles.sectionTitle}>Links & Work Videos</Text>
+            <View style={{ gap: 8 }}>
+              {socialLinks.map((lnk, idx) => (
+                <TouchableOpacity key={idx} style={styles.linkBtn} onPress={() => openSafeUrl(lnk)}>
+                  <Text style={styles.linkBtnTxt}>{formatLinkLabel(lnk)}</Text>
+                </TouchableOpacity>
+              ))}
+              {profile.intro_video ? (
+                <TouchableOpacity style={styles.linkBtn} onPress={() => openSafeUrl(profile.intro_video)}>
+                  <Text style={styles.linkBtnTxt}>Watch Work Video →</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </>
         )}
       </View>
 
-      {/* Coverage Areas */}
       {coverageDistricts.length > 0 && (
         <View style={styles.aboutSection}>
-          <Text style={styles.sectionTitle}>Service Coverage Areas ({profile.service_state || 'Malaysia'})</Text>
+          <Text style={styles.sectionTitle}>Areas Covered ({profile.service_state || 'Malaysia'})</Text>
           <View style={styles.skillsWrapper}>
             {coverageDistricts.map((area: string, idx: number) => (
               <View key={idx} style={styles.areaBadge}>
@@ -407,11 +431,10 @@ export default function PublicProfileScreen() {
         </View>
       )}
 
-      {/* Licenses & Certifications */}
       {(profile.certifications || profile.license_doc_url || profile.education) && (
         <View style={[styles.aboutSection, profile.license_verified && { borderColor: '#10B981', borderWidth: 1.5 }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Licenses & Qualifications</Text>
+            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Business License & Training</Text>
             <View style={[styles.statusPill, profile.license_verified ? styles.statusPillGreen : styles.statusPillGray]}>
               <Text style={[styles.statusPillTxt, { color: profile.license_verified ? '#065F46' : '#64748B' }]}>
                 {profile.license_verified ? 'VERIFIED' : 'SUBMITTED'}
@@ -419,19 +442,19 @@ export default function PublicProfileScreen() {
             </View>
           </View>
 
-          {profile.license_type ? <Text style={styles.bioText}>• Category: {profile.license_type}</Text> : null}
-          {profile.certifications ? <Text style={styles.bioText}>• Reg / License No: {profile.certifications}</Text> : null}
-          {profile.education ? <Text style={styles.bioText}>• Training / Qualification: {profile.education}</Text> : null}
+          {profile.license_type ? <Text style={styles.bioText}>• Type: {profile.license_type}</Text> : null}
+          {profile.certifications ? <Text style={styles.bioText}>• License No: {profile.certifications}</Text> : null}
+          {profile.education ? <Text style={styles.bioText}>• Training: {profile.education}</Text> : null}
           {profile.license_doc_url ? (
-            <TouchableOpacity style={[styles.linkBtn, { marginTop: 10 }]} onPress={() => Linking.openURL(profile.license_doc_url)}>
-              <Text style={styles.linkBtnTxt}>View Supporting Certificate →</Text>
+            <TouchableOpacity style={[styles.linkBtn, { marginTop: 10 }]} onPress={() => openSafeUrl(profile.license_doc_url)}>
+              <Text style={styles.linkBtnTxt}>View License Photo →</Text>
             </TouchableOpacity>
           ) : null}
         </View>
       )}
 
       <Text style={[styles.sectionTitle, { marginLeft: 20, marginBottom: 12, marginTop: 10 }]}>
-        {services.length > 0 ? 'Fixed-Price Service Packages' : 'Custom Quotation Services'}
+        {services.length > 0 ? 'Service Packages' : 'Custom Quote Service'}
       </Text>
     </View>
   );
@@ -444,7 +467,7 @@ export default function PublicProfileScreen() {
             <Text style={styles.backTxt}>← Back</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.shareBtn} onPress={handleShareProfile}>
-            <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E293B' }}>Share Profile</Text>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E293B' }}>Share</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -465,9 +488,9 @@ export default function PublicProfileScreen() {
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.directQuoteBox}>
-            <Text style={styles.directQuoteTitle}>Direct Quotation Provider</Text>
+            <Text style={styles.directQuoteTitle}>Custom Quote Service</Text>
             <Text style={styles.directQuoteDesc}>
-              {sellerName} provides custom project quotes based on your exact requirements rather than fixed packages.
+              {sellerName} gives custom quotes based on your job details. Message directly to ask for pricing.
             </Text>
             {!isOwner && (
               <TouchableOpacity
@@ -475,7 +498,7 @@ export default function PublicProfileScreen() {
                 onPress={hasWhatsAppDirect ? handleOpenWhatsApp : handleContactMe}
               >
                 <Text style={hasWhatsAppDirect ? styles.whatsappDirectTxt : styles.contactBtnTxt}>
-                  {hasWhatsAppDirect ? 'Chat on WhatsApp Now' : 'Send Message for Quote'}
+                  {hasWhatsAppDirect ? 'Chat on WhatsApp Now' : 'Message for Quote'}
                 </Text>
               </TouchableOpacity>
             )}
@@ -503,7 +526,7 @@ export default function PublicProfileScreen() {
                   <Text style={styles.ratingScoreCard}>{item.rating || '5.0'}</Text>
                 </View>
                 <View style={styles.priceRowCard}>
-                  <Text style={styles.fromTxtCard}>STARTING AT</Text>
+                  <Text style={styles.fromTxtCard}>FROM</Text>
                   <Text style={styles.actualPriceCard}>MYR {item.price_lite}</Text>
                 </View>
               </View>
@@ -512,7 +535,6 @@ export default function PublicProfileScreen() {
         }}
       />
 
-      {/* Fullscreen Portfolio Photo Lightbox Modal */}
       <Modal visible={!!previewPhoto} transparent animationType="fade">
         <View style={styles.lightboxOverlay}>
           <TouchableOpacity style={styles.lightboxCloseBtn} onPress={() => setPreviewPhoto(null)}>
