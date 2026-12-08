@@ -3,17 +3,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Image,
-    Modal,
-    Platform,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 
@@ -46,7 +46,6 @@ export default function MyAdsManagerScreen() {
   const [myServices, setMyServices] = useState<any[]>([]);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
-  // Edit Creative Modal State
   const [editingAd, setEditingAd] = useState<any | null>(null);
   const [bannerUri, setBannerUri] = useState<string>('');
   const [headline, setHeadline] = useState<string>('');
@@ -100,8 +99,8 @@ export default function MyAdsManagerScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
-      aspect: [2, 1],
-      quality: 0.45,
+      aspect: [8, 3],
+      quality: 0.5,
       base64: true,
     });
     if (!result.canceled && result.assets[0]) {
@@ -193,10 +192,9 @@ export default function MyAdsManagerScreen() {
             </View>
           )}
 
-          {/* Creative Size Reference Card */}
           <View style={styles.specCard}>
             <Text style={styles.specTitle}>Creative & Banner Guidelines</Text>
-            <Text style={styles.specLine}>• Hero Banner: 1200 × 600 px (2:1 landscape). Keep text inside center 80% safe zone.</Text>
+            <Text style={styles.specLine}>• Hero Banner: 1440 × 540 px (8:3 panoramic widescreen). Keep key text in center 75% safe zone.</Text>
             <Text style={styles.specLine}>• Category Top Pool: Uses your selected service cover photo (16:9) automatically.</Text>
             <Text style={styles.specLine}>• Featured Carousel & Urgent Push: Syncs your Provider Profile avatar & WhatsApp.</Text>
           </View>
@@ -296,7 +294,6 @@ export default function MyAdsManagerScreen() {
         <View style={{ height: 140 }} />
       </ScrollView>
 
-      {/* Edit Creative Modal */}
       <Modal visible={!!editingAd} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
@@ -310,9 +307,9 @@ export default function MyAdsManagerScreen() {
             <ScrollView contentContainerStyle={{ padding: 20 }}>
               {editingAd?.ad_slot === 'hero_banner' && (
                 <View style={styles.fieldBlock}>
-                  <Text style={styles.label}>Hero Banner Image (Recommended: 1200 × 600 px · 2:1)</Text>
+                  <Text style={styles.label}>Panoramic Hero Banner (Recommended: 1440 × 540 px · 8:3)</Text>
                   <Text style={styles.hint}>
-                    Keep main text and pricing inside the center 80% safe zone for mobile & desktop screens.
+                    Keep main text and pricing inside the center 75% safe zone for mobile & desktop screens.
                   </Text>
 
                   {bannerUri ? (
@@ -330,8 +327,8 @@ export default function MyAdsManagerScreen() {
                   ) : (
                     <TouchableOpacity style={styles.uploadBox} onPress={handlePickBanner}>
                       <Text style={{ fontSize: 26, marginBottom: 6 }}>🖼️</Text>
-                      <Text style={styles.uploadBoxTitle}>Tap to Upload 2:1 Hero Banner</Text>
-                      <Text style={styles.uploadBoxSub}>JPG / PNG · 1200 × 600 px</Text>
+                      <Text style={styles.uploadBoxTitle}>Tap to Upload Panoramic Hero Banner</Text>
+                      <Text style={styles.uploadBoxSub}>JPG / PNG · 1440 × 540 px (8:3)</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -481,7 +478,7 @@ const styles = StyleSheet.create({
   rejectNotice: { backgroundColor: '#FFF1F2', padding: 10, borderRadius: 8, marginBottom: 10 },
   rejectNoticeTxt: { fontSize: 12, fontWeight: '800', color: '#BE123C' },
 
-  bannerPreviewThumb: { width: '100%', aspectRatio: 2, borderRadius: 10, marginBottom: 10, backgroundColor: '#F1F5F9' },
+  bannerPreviewThumb: { width: '100%', aspectRatio: 8 / 3, borderRadius: 10, marginBottom: 10, backgroundColor: '#F1F5F9' },
   metaLine: { fontSize: 12, color: '#475569', marginBottom: 4 },
   metaBold: { fontWeight: '800', color: '#1E293B' },
 
@@ -522,7 +519,7 @@ const styles = StyleSheet.create({
   uploadBoxTitle: { fontSize: 14, fontWeight: '900', color: '#1E293B' },
   uploadBoxSub: { fontSize: 11, color: '#64748B', marginTop: 4 },
   uploadedWrap: { alignItems: 'flex-start' },
-  uploadedBanner: { width: '100%', aspectRatio: 2, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  uploadedBanner: { width: '100%', aspectRatio: 8 / 3, borderRadius: 10, backgroundColor: '#F1F5F9' },
   secondarySmallBtn: { backgroundColor: '#F1F5F9', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },
   secondarySmallTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
   removeSmallBtn: { backgroundColor: '#FFF1F2', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },

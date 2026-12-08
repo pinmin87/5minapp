@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (5minute 精简首页版：搜索框与全类目已移至 Search Tab，保留广告位与精选服务)
+// app/(tabs)/index.tsx (5minute 精简首页版：全幅通栏 CARSOME 风格 Hero Banner + 精选服务)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -117,124 +117,127 @@ export default function HomeScreen() {
           />
         }
       >
+        {/* Full-bleed edge-to-edge CARSOME-style Hero Banner */}
         <RegionalHeroBannerCarousel ads={activeAds} selectedState="All" />
 
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionMainTitle}>Popular Services</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
-            <Text style={styles.seeAllTxt}>All Categories ›</Text>
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.popularRowScroll}
-        >
-          {POPULAR_CATEGORIES.map((item, idx) => (
-            <TouchableOpacity
-              key={idx}
-              activeOpacity={0.85}
-              style={[styles.categorySquareCard, { backgroundColor: item.color }]}
-              onPress={() =>
-                router.push({
-                  pathname: '/service-list',
-                  params: { categoryName: encodeURIComponent(item.name) },
-                })
-              }
-            >
-              <Text style={styles.catSquareIcon}>{item.icon}</Text>
-              <Text style={styles.catSquareName}>{item.name}</Text>
+        <View style={styles.innerContent}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionMainTitle}>Popular Services</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
+              <Text style={styles.seeAllTxt}>All Categories ›</Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <View style={{ marginTop: 22 }}>
-          <LocalFeaturedProvidersCarousel ads={activeAds} selectedState="All" />
-        </View>
-
-        <View style={[styles.sectionHeaderRow, { marginTop: 12 }]}>
-          <Text style={styles.sectionMainTitle}>Featured & Recent Services</Text>
-        </View>
-
-        {loading ? (
-          <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
-        ) : services.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No active services available yet.</Text>
-            <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: '#CBD5E1' }]}>
-              (Pull down to refresh)
-            </Text>
           </View>
-        ) : (
-          <View style={styles.waterfallGrid}>
-            {services.map((item, idx) => {
-              const safeImgs = parseJsonArray(item.image_urls);
-              const stableReviewCount = item.review_count || ((idx * 17 + 14) % 85) + 12;
-              const sellerLabel =
-                item.profiles?.display_name || item.profiles?.full_name || 'Verified Pro';
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  activeOpacity={0.9}
-                  style={[styles.productFeedCard, item.isSponsoredService && styles.sponsoredCardBorder]}
-                  onPress={() =>
-                    router.push({ pathname: '/service-detail', params: { id: item.id } })
-                  }
-                >
-                  {item.isSponsoredService && (
-                    <View style={styles.sponsoredCornerBadge}>
-                      <Text style={styles.sponsoredCornerTxt}>SPONSORED</Text>
-                    </View>
-                  )}
 
-                  {safeImgs.length > 0 ? (
-                    <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
-                  ) : (
-                    <View
-                      style={[
-                        styles.productCoverImg,
-                        { backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center' },
-                      ]}
-                    >
-                      <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
-                    </View>
-                  )}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.popularRowScroll}
+          >
+            {POPULAR_CATEGORIES.map((item, idx) => (
+              <TouchableOpacity
+                key={idx}
+                activeOpacity={0.85}
+                style={[styles.categorySquareCard, { backgroundColor: item.color }]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/service-list',
+                    params: { categoryName: encodeURIComponent(item.name) },
+                  })
+                }
+              >
+                <Text style={styles.catSquareIcon}>{item.icon}</Text>
+                <Text style={styles.catSquareName}>{item.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
-                  <View style={styles.productCardContent}>
-                    <View style={styles.expertRow}>
-                      <View style={styles.miniAvatar}>
-                        <Text style={{ fontSize: 10 }}>
-                          {item.profiles?.license_verified ? '🏅' : '⭐'}
+          <View style={{ marginTop: 22 }}>
+            <LocalFeaturedProvidersCarousel ads={activeAds} selectedState="All" />
+          </View>
+
+          <View style={[styles.sectionHeaderRow, { marginTop: 12 }]}>
+            <Text style={styles.sectionMainTitle}>Featured & Recent Services</Text>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
+          ) : services.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>No active services available yet.</Text>
+              <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: '#CBD5E1' }]}>
+                (Pull down to refresh)
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.waterfallGrid}>
+              {services.map((item, idx) => {
+                const safeImgs = parseJsonArray(item.image_urls);
+                const stableReviewCount = item.review_count || ((idx * 17 + 14) % 85) + 12;
+                const sellerLabel =
+                  item.profiles?.display_name || item.profiles?.full_name || 'Verified Pro';
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    activeOpacity={0.9}
+                    style={[styles.productFeedCard, item.isSponsoredService && styles.sponsoredCardBorder]}
+                    onPress={() =>
+                      router.push({ pathname: '/service-detail', params: { id: item.id } })
+                    }
+                  >
+                    {item.isSponsoredService && (
+                      <View style={styles.sponsoredCornerBadge}>
+                        <Text style={styles.sponsoredCornerTxt}>SPONSORED</Text>
+                      </View>
+                    )}
+
+                    {safeImgs.length > 0 ? (
+                      <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
+                    ) : (
+                      <View
+                        style={[
+                          styles.productCoverImg,
+                          { backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center' },
+                        ]}
+                      >
+                        <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
+                      </View>
+                    )}
+
+                    <View style={styles.productCardContent}>
+                      <View style={styles.expertRow}>
+                        <View style={styles.miniAvatar}>
+                          <Text style={{ fontSize: 10 }}>
+                            {item.profiles?.license_verified ? '🏅' : '⭐'}
+                          </Text>
+                        </View>
+                        <Text style={styles.expertName} numberOfLines={1}>
+                          {sellerLabel}
                         </Text>
                       </View>
-                      <Text style={styles.expertName} numberOfLines={1}>
-                        {sellerLabel}
+
+                      <Text style={styles.productTitleText} numberOfLines={2}>
+                        {item.title}
                       </Text>
+
+                      <View style={styles.ratingRow}>
+                        <Text style={styles.starIcon}>★</Text>
+                        <Text style={styles.ratingScore}>{item.rating || '5.0'}</Text>
+                        <Text style={styles.ratingCount}>({stableReviewCount})</Text>
+                      </View>
+
+                      <View style={styles.gridCardDivider} />
+
+                      <View style={styles.priceRow}>
+                        <Text style={styles.fromTxt}>STARTING AT</Text>
+                        <Text style={styles.actualPrice}>MYR {item.price_lite}</Text>
+                      </View>
                     </View>
-
-                    <Text style={styles.productTitleText} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-
-                    <View style={styles.ratingRow}>
-                      <Text style={styles.starIcon}>★</Text>
-                      <Text style={styles.ratingScore}>{item.rating || '5.0'}</Text>
-                      <Text style={styles.ratingCount}>({stableReviewCount})</Text>
-                    </View>
-
-                    <View style={styles.gridCardDivider} />
-
-                    <View style={styles.priceRow}>
-                      <Text style={styles.fromTxt}>STARTING AT</Text>
-                      <Text style={styles.actualPrice}>MYR {item.price_lite}</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -246,16 +249,18 @@ const styles = StyleSheet.create({
   heroBillboard: {
     backgroundColor: '#1E1E1E',
     paddingHorizontal: 24,
-    paddingTop: 26,
-    paddingBottom: 22,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingTop: 22,
+    paddingBottom: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2E2E32',
     zIndex: 10,
   },
   brandTitle: { fontSize: 24, fontWeight: '900', color: '#FDCB02', letterSpacing: -0.5 },
-  heroSlogan: { fontSize: 18, fontWeight: '800', color: '#FFFFFF', marginTop: 8, lineHeight: 26 },
+  heroSlogan: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginTop: 4, lineHeight: 22 },
 
-  mainScrollContainer: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 140 },
+  mainScrollContainer: { paddingBottom: 140 },
+  innerContent: { paddingHorizontal: 16, paddingTop: 18 },
+
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

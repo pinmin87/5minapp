@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 const openWhatsApp = (phone: string, sellerName: string) => {
   const clean = (phone || '').replace(/[^0-9]/g, '');
@@ -8,37 +9,95 @@ const openWhatsApp = (phone: string, sellerName: string) => {
   Linking.openURL(`https://wa.me/${clean}?text=${msg}`);
 };
 
-// 1. Regional Home Hero Banner (首页顶部按州属智能轮播大图 + 空位招租预览)
+const navigateToAdDestination = (ad: any) => {
+  if (ad.target_service_id) {
+    router.push({ pathname: '/service-detail', params: { id: ad.target_service_id } });
+  } else {
+    router.push({ pathname: '/public-profile', params: { id: ad.seller_id } });
+  }
+};
+
+// 1. Regional Home Hero Banner (CARSOME-style full-width panoramic banner carousel)
 export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[]; selectedState?: string }) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
+  const bannerHeight = isDesktop ? Math.min(400, Math.max(300, Math.round(width * 0.27))) : Math.round(width * 0.52);
+
+  const scrollRef = useRef<ScrollView>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
   const heroAds = ads.filter((a) => {
     if (a.ad_slot !== 'hero_banner' || !a.is_active) return false;
     if (new Date(a.expires_at).getTime() < Date.now()) return false;
     if (!selectedState || selectedState === 'All') return true;
-    return !a.target_state || a.target_state === 'All Malaysia' || a.target_state === 'All Singapore' || a.target_state === selectedState;
+    return (
+      !a.target_state ||
+      a.target_state === 'All Malaysia' ||
+      a.target_state === 'All Singapore' ||
+      a.target_state === selectedState
+    );
   });
 
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [heroAds.length]);
+
+  useEffect(() => {
+    if (heroAds.length <= 1) return;
+    const timer = setInterval(() => {
+      const next = (activeIndex + 1) % heroAds.length;
+      setActiveIndex(next);
+      scrollRef.current?.scrollTo({ x: next * width, animated: true });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeIndex, heroAds.length, width]);
+
+  const goToSlide = (index: number) => {
+    if (heroAds.length === 0) return;
+    const target = (index + heroAds.length) % heroAds.length;
+    setActiveIndex(target);
+    scrollRef.current?.scrollTo({ x: target * width, animated: true });
+  };
+
+  const handleScroll = (e: any) => {
+    const offsetX = e.nativeEvent.contentOffset.x;
+    if (width > 0 && heroAds.length > 0) {
+      const idx = Math.round(offsetX / width);
+      if (idx !== activeIndex && idx >= 0 && idx < heroAds.length) {
+        setActiveIndex(idx);
+      }
+    }
+  };
+
+  // Empty state: Full-width promotional Hero Billboard inviting businesses to advertise
   if (heroAds.length === 0) {
     return (
-      <View style={styles.heroWrap}>
+      <View style={[styles.fullHeroContainer, { width, height: bannerHeight }]}>
         <TouchableOpacity
-          style={styles.heroPlaceholderCard}
-          activeOpacity={0.9}
+          style={styles.fullHeroDefaultBg}
+          activeOpacity={0.95}
           onPress={() => router.push('/upgrade-pro')}
         >
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <View style={styles.placeholderPill}>
-              <Text style={styles.placeholderPillTxt}>HERO BANNER SLOT · AVAILABLE</Text>
+          <View style={[styles.heroInnerGrid, isDesktop && styles.heroInnerGridDesktop]}>
+            <View style={{ flex: 1, paddingRight: isDesktop ? 32 : 12 }}>
+              <View style={styles.goldTagPill}>
+                <Text style={styles.goldTagPillTxt}>FEATURED SPOTLIGHT · AVAILABLE</Text>
+              </View>
+              <Text style={[styles.bigHeroHeading, isDesktop && styles.bigHeroHeadingDesktop]} numberOfLines={2}>
+                GROW YOUR BUSINESS{'\n'}ACROSS MALAYSIA & SG
+              </Text>
+              <Text style={[styles.bigHeroSub, isDesktop && styles.bigHeroSubDesktop]} numberOfLines={2}>
+                Showcase your brand on the 5minute Home screen and connect directly with local customers.
+              </Text>
+              <View style={styles.floatingDarkCta}>
+                <Text style={styles.floatingDarkCtaTxt}>Advertise Here →</Text>
+              </View>
             </View>
-            <Text style={styles.placeholderTitle}>Advertise Your Business at the Top</Text>
-            <Text style={styles.placeholderSub}>
-              Reach local buyers on the Home screen {selectedState && selectedState !== 'All' ? `in ${selectedState}` : 'across Malaysia & Singapore'}.
-            </Text>
-            <View style={styles.heroCta}>
-              <Text style={styles.heroCtaTxt}>Promote Here →</Text>
+
+            <View style={[styles.heroEmblemCard, isDesktop && styles.heroEmblemCardDesktop]}>
+              <Text style={{ fontSize: isDesktop ? 54 : 32 }}>⚡️</Text>
+              <Text style={styles.emblemLabel}>5MINUTE PRO</Text>
             </View>
-          </View>
-          <View style={styles.placeholderIconBox}>
-            <Text style={{ fontSize: 28 }}>📢</Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -46,38 +105,144 @@ export function RegionalHeroBannerCarousel({ ads, selectedState }: { ads: any[];
   }
 
   return (
-    <View style={styles.heroWrap}>
-      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-        {heroAds.map((ad) => (
-          <TouchableOpacity
-            key={ad.id}
-            style={styles.heroCard}
-            activeOpacity={0.9}
-            onPress={() => router.push({ pathname: '/public-profile', params: { id: ad.seller_id } })}
-          >
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <View style={styles.sponsoredPillDark}>
-                <Text style={styles.sponsoredPillDarkTxt}>SPONSORED · {ad.target_state || 'FEATURED'}</Text>
+    <View style={[styles.fullHeroContainer, { width, height: bannerHeight }]}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        style={{ width, height: bannerHeight }}
+      >
+        {heroAds.map((ad) => {
+          // Case 1: Advertiser uploaded a custom panoramic banner graphic
+          if (ad.has_custom_banner && ad.banner_image_url) {
+            return (
+              <TouchableOpacity
+                key={ad.id}
+                style={{ width, height: bannerHeight, position: 'relative', backgroundColor: '#1E1E1E' }}
+                activeOpacity={0.95}
+                onPress={() => navigateToAdDestination(ad)}
+              >
+                <Image
+                  source={{ uri: ad.banner_image_url }}
+                  style={{ width: '100%', height: '100%', resizeMode: 'cover' }}
+                />
+
+                <View style={styles.topLeftSponsored}>
+                  <Text style={styles.topLeftSponsoredTxt}>
+                    SPONSORED · {ad.target_state || 'FEATURED'}
+                  </Text>
+                </View>
+
+                <View style={[styles.bottomRightFloatingCta, isDesktop && { bottom: 24, right: 76 }]}>
+                  <Text style={styles.bottomRightFloatingCtaTxt}>
+                    {ad.target_service_id ? 'Book Now →' : 'View Profile →'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          }
+
+          // Case 2: Default full-width dark & gold commercial hero banner (before custom banner upload)
+          return (
+            <TouchableOpacity
+              key={ad.id}
+              style={[styles.fullHeroDefaultBg, { width, height: bannerHeight }]}
+              activeOpacity={0.95}
+              onPress={() => navigateToAdDestination(ad)}
+            >
+              <View style={[styles.heroInnerGrid, isDesktop && styles.heroInnerGridDesktop]}>
+                <View style={{ flex: 1, paddingRight: isDesktop ? 32 : 12 }}>
+                  <View style={styles.goldTagPill}>
+                    <Text style={styles.goldTagPillTxt}>
+                      SPONSORED · {ad.target_state || 'ALL MALAYSIA'}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[styles.bigHeroHeading, isDesktop && styles.bigHeroHeadingDesktop]}
+                    numberOfLines={1}
+                  >
+                    {ad.seller_name}
+                  </Text>
+                  <Text
+                    style={[styles.bigHeroSub, isDesktop && styles.bigHeroSubDesktop]}
+                    numberOfLines={2}
+                  >
+                    {ad.headline || 'Trusted Local Specialist · Fast Response & Guaranteed Quality'}
+                  </Text>
+                  <View style={styles.floatingDarkCta}>
+                    <Text style={styles.floatingDarkCtaTxt}>
+                      {ad.target_service_id ? 'Book Service →' : 'View Profile →'}
+                    </Text>
+                  </View>
+                </View>
+
+                {ad.banner_image_url ? (
+                  <Image
+                    source={{ uri: ad.banner_image_url }}
+                    style={[styles.heroShowcasePhoto, isDesktop && styles.heroShowcasePhotoDesktop]}
+                  />
+                ) : (
+                  <View style={[styles.heroEmblemCard, isDesktop && styles.heroEmblemCardDesktop]}>
+                    <Text style={{ fontSize: isDesktop ? 54 : 32 }}>⚡️</Text>
+                    <Text style={styles.emblemLabel}>VERIFIED PRO</Text>
+                  </View>
+                )}
               </View>
-              <Text style={styles.heroTitle} numberOfLines={1}>{ad.seller_name}</Text>
-              <Text style={styles.heroSub} numberOfLines={2}>{ad.headline || 'Verified Local Specialist · Book Now'}</Text>
-              <View style={styles.heroCta}>
-                <Text style={styles.heroCtaTxt}>View Profile →</Text>
-              </View>
-            </View>
-            {ad.banner_image_url ? (
-              <Image source={{ uri: ad.banner_image_url }} style={styles.heroAvatar} />
-            ) : (
-              <View style={styles.heroAvatarPlaceholder}><Text style={{ fontSize: 28 }}>⚡️</Text></View>
-            )}
-          </TouchableOpacity>
-        ))}
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
+
+      {/* CARSOME-style Left & Right White Circular Arrow Buttons */}
+      {heroAds.length > 1 && (
+        <>
+          <TouchableOpacity
+            style={[
+              styles.arrowCircleBtn,
+              { left: isDesktop ? 22 : 10, top: bannerHeight / 2 - 20 },
+            ]}
+            activeOpacity={0.85}
+            onPress={() => goToSlide(activeIndex - 1)}
+          >
+            <Text style={styles.arrowCircleTxt}>‹</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.arrowCircleBtn,
+              { right: isDesktop ? 22 : 10, top: bannerHeight / 2 - 20 },
+            ]}
+            activeOpacity={0.85}
+            onPress={() => goToSlide(activeIndex + 1)}
+          >
+            <Text style={styles.arrowCircleTxt}>›</Text>
+          </TouchableOpacity>
+        </>
+      )}
+
+      {/* CARSOME-style Bottom Pagination Dots */}
+      {heroAds.length > 1 && (
+        <View style={styles.dotsRow}>
+          {heroAds.map((ad, idx) => {
+            const isCurrent = idx === activeIndex;
+            return (
+              <TouchableOpacity
+                key={ad.id}
+                onPress={() => goToSlide(idx)}
+                style={[styles.dotBase, isCurrent ? styles.dotActive : styles.dotInactive]}
+              />
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
 
-// 3. Local Featured Providers Carousel (首页中部本地精选服务商横向轮播 + 空位招租预览)
+// 3. Local Featured Providers Carousel
 export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: any[]; selectedState?: string }) {
   const featuredAds = ads.filter((a) => {
     if (a.ad_slot !== 'featured_strip' || !a.is_active) return false;
@@ -134,7 +299,6 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
           );
         })}
 
-        {/* 空位招租卡片：无论有无已入驻广告商，都提供一键投放入口 */}
         <TouchableOpacity
           style={styles.featSlotCard}
           activeOpacity={0.85}
@@ -152,7 +316,7 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
   );
 }
 
-// 4. Urgent Job Lead Direct Push Banner (需求大厅急单直推置顶横幅)
+// 4. Urgent Job Lead Direct Push Banner
 export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
   const urgentAds = ads.filter(
     (a) => a.ad_slot === 'urgent_lead' && a.is_active && new Date(a.expires_at).getTime() >= Date.now()
@@ -195,63 +359,198 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
 }
 
 const styles = StyleSheet.create({
-  heroWrap: { marginBottom: 16 },
-  heroCard: {
-    width: 330,
+  fullHeroContainer: {
+    position: 'relative',
+    backgroundColor: '#18181B',
+    overflow: 'hidden',
+  },
+  fullHeroDefaultBg: {
+    flex: 1,
+    backgroundColor: '#18181B',
+    justifyContent: 'center',
+    borderBottomWidth: 3,
+    borderBottomColor: '#FDCB02',
+  },
+  heroInnerGrid: {
+    width: '100%',
+    maxWidth: 1160,
+    alignSelf: 'center',
+    paddingHorizontal: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroInnerGridDesktop: {
+    paddingHorizontal: 76,
+  },
+  goldTagPill: {
     backgroundColor: '#FDCB02',
-    borderRadius: 16,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#1E1E1E',
-  },
-  heroPlaceholderCard: {
-    backgroundColor: '#FEFCE8',
-    borderRadius: 16,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#FDCB02',
-    borderStyle: 'dashed',
-  },
-  placeholderPill: {
-    backgroundColor: '#1E1E1E',
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginBottom: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 10,
   },
-  placeholderPillTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.5 },
-  placeholderTitle: { fontSize: 17, fontWeight: '900', color: '#1E1E1E', marginBottom: 4 },
-  placeholderSub: { fontSize: 12, color: '#475569', fontWeight: '600', lineHeight: 17, marginBottom: 12 },
-  placeholderIconBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#FEF9C3',
-    borderWidth: 1,
+  goldTagPillTxt: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#1E1E1E',
+    letterSpacing: 0.6,
+  },
+  bigHeroHeading: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#FDCB02',
+    letterSpacing: -0.4,
+    lineHeight: 27,
+    marginBottom: 6,
+  },
+  bigHeroHeadingDesktop: {
+    fontSize: 38,
+    lineHeight: 44,
+    marginBottom: 10,
+  },
+  bigHeroSub: {
+    fontSize: 12,
+    color: '#E2E8F0',
+    fontWeight: '600',
+    lineHeight: 17,
+    marginBottom: 14,
+    maxWidth: 540,
+  },
+  bigHeroSubDesktop: {
+    fontSize: 16,
+    lineHeight: 23,
+    marginBottom: 20,
+  },
+  floatingDarkCta: {
+    backgroundColor: '#FDCB02',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 24,
+  },
+  floatingDarkCtaTxt: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#1E1E1E',
+  },
+  heroShowcasePhoto: {
+    width: 112,
+    height: 112,
+    borderRadius: 20,
+    borderWidth: 2.5,
+    borderColor: '#FDCB02',
+    backgroundColor: '#27272A',
+  },
+  heroShowcasePhotoDesktop: {
+    width: 220,
+    height: 220,
+    borderRadius: 28,
+    borderWidth: 3,
+  },
+  heroEmblemCard: {
+    width: 104,
+    height: 104,
+    borderRadius: 20,
+    backgroundColor: '#27272A',
+    borderWidth: 2,
     borderColor: '#FDCB02',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sponsoredPillDark: {
-    backgroundColor: '#1E1E1E',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginBottom: 8,
+  heroEmblemCardDesktop: {
+    width: 190,
+    height: 190,
+    borderRadius: 28,
   },
-  sponsoredPillDarkTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.5 },
-  heroTitle: { fontSize: 18, fontWeight: '900', color: '#1E1E1E', marginBottom: 4 },
-  heroSub: { fontSize: 12, color: '#334155', fontWeight: '600', lineHeight: 17, marginBottom: 12 },
-  heroCta: { backgroundColor: '#1E1E1E', alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 },
-  heroCtaTxt: { fontSize: 11, fontWeight: '900', color: '#FFF' },
-  heroAvatar: { width: 76, height: 76, borderRadius: 38, borderWidth: 2, borderColor: '#1E1E1E', backgroundColor: '#FFF' },
-  heroAvatarPlaceholder: { width: 76, height: 76, borderRadius: 38, backgroundColor: '#FEF9C3', borderWidth: 2, borderColor: '#1E1E1E', justifyContent: 'center', alignItems: 'center' },
+  emblemLabel: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#FDCB02',
+    marginTop: 6,
+    letterSpacing: 0.5,
+  },
+
+  topLeftSponsored: {
+    position: 'absolute',
+    top: 14,
+    left: 16,
+    backgroundColor: 'rgba(24, 24, 27, 0.82)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(253, 203, 2, 0.6)',
+  },
+  topLeftSponsoredTxt: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FDCB02',
+    letterSpacing: 0.5,
+  },
+  bottomRightFloatingCta: {
+    position: 'absolute',
+    bottom: 16,
+    right: 16,
+    backgroundColor: '#1E1E1E',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: '#FDCB02',
+  },
+  bottomRightFloatingCtaTxt: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#FDCB02',
+  },
+
+  arrowCircleBtn: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 6,
+    zIndex: 20,
+  },
+  arrowCircleTxt: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#1E1E1E',
+    lineHeight: 24,
+    marginTop: -2,
+  },
+  dotsRow: {
+    position: 'absolute',
+    bottom: 12,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 20,
+  },
+  dotBase: {
+    height: 6,
+    borderRadius: 3,
+  },
+  dotActive: {
+    width: 22,
+    backgroundColor: '#FDCB02',
+  },
+  dotInactive: {
+    width: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
+  },
 
   featuredSection: { marginBottom: 20 },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
