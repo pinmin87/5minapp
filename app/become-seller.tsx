@@ -1,15 +1,32 @@
-// app/become-seller.tsx (全链路联动版：WhatsApp直联配置 + 官方公开库执照分类 + 州县市多选 + Carsome黄)
+// app/become-seller.tsx (全链路联动版：无套餐服务商主页配置 + 作品集多图上传 + WhatsApp直联 + 官方执照 + 州县市多选)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
 const ALLOWED_COUNTRIES = ['Malaysia', 'Singapore'];
 
-// 新马官方免费公开可查的执照类型
+const SERVICE_CATEGORIES = [
+  'Home Services & Cleaning',
+  'Construction & Renovation',
+  'Automotive Services',
+  'Moving & Logistics',
+  'Business & Professional Services',
+  'IT & Digital Technology',
+  'Design, Marketing & Creative',
+  'Events & Entertainment',
+  'Education & Coaching',
+  'Beauty & Personal Wellness',
+  'Healthcare & Caregiving',
+  'Pet Services',
+  'Gardening & Outdoor Services',
+  'Laundry & Garment Care',
+  'Rental & Equipment Services',
+];
+
 const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
   Malaysia: [
     'SSM Business Registration (MyData / e-Info Public Check)',
@@ -63,12 +80,48 @@ const parseJsonArray = (val: any): string[] => {
   try { return JSON.parse(val); } catch { return []; }
 };
 
+// Compress uploaded image on Web Canvas for fast loading (~90KB)
+const optimizeImageBlob = async (uri: string, maxWidth = 1200): Promise<Blob> => {
+  if (Platform.OS === 'web') {
+    try {
+      const compressedDataUrl: string = await new Promise((resolve) => {
+        const img = new (window as any).Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          let targetW = img.width || maxWidth;
+          let targetH = img.height || Math.round(maxWidth * 0.75);
+          if (targetW > maxWidth) {
+            targetH = Math.round((targetH * maxWidth) / targetW);
+            targetW = maxWidth;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(uri);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        };
+        img.onerror = () => resolve(uri);
+        img.src = uri;
+      });
+      const res = await fetch(compressedDataUrl);
+      return await res.blob();
+    } catch {}
+  }
+  const fallbackRes = await fetch(uri);
+  return await fallbackRes.blob();
+};
+
 export default function BecomeSellerScreen() {
   const navigation = useNavigation();
   const scrollRef = useRef<ScrollView>(null);
 
   const [loading, setLoading] = useState(false);
   const [uploadingLicense, setUploadingLicense] = useState(false);
+  const [uploadingPortfolio, setUploadingPortfolio] = useState(false);
   const [initLoading, setInitLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
@@ -78,6 +131,9 @@ export default function BecomeSellerScreen() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [isFeaturedAd, setIsFeaturedAd] = useState(false);
   const [subscriptionPlan, setSubscriptionPlan] = useState('free');
+
+  const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
+  const [quoteRateHint, setQuoteRateHint] = useState('');
 
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
@@ -93,15 +149,16 @@ export default function BecomeSellerScreen() {
   const [workExp, setWorkExp] = useState('');
   const [education, setEducation] = useState('');
 
-  // 官方免费公开机构可核验执照
   const [licenseType, setLicenseType] = useState(OFFICIAL_LICENSE_TYPES.Malaysia[0]);
   const [certifications, setCertifications] = useState('');
   const [licenseDocUrl, setLicenseDocUrl] = useState('');
   const [licenseVerified, setLicenseVerified] = useState(false);
 
+  const [portfolioImages, setPortfolioImages] = useState<string[]>([]);
   const [introVideo, setIntroVideo] = useState('');
   const [portfolio, setPortfolio] = useState('');
 
+  const [isCatOpen, setIsCatOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isCountryOpen, setIsCountryOpen] = useState(false);
   const [isStateOpen, setIsStateOpen] = useState(false);
@@ -124,6 +181,11 @@ export default function BecomeSellerScreen() {
           setIsSubscribed(!!data.is_subscribed);
           setIsFeaturedAd(!!data.is_featured_ad);
           setSubscriptionPlan(data.subscription_plan || 'free');
+
+          if (data.primary_category && SERVICE_CATEGORIES.includes(data.primary_category)) {
+            setPrimaryCategory(data.primary_category);
+          }
+          setQuoteRateHint(data.quote_rate_hint || '');
 
           const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
           const resolvedCountry: 'Malaysia' | 'Singapore' = rawCountry === 'Singapore' ? 'Singapore' : 'Malaysia';
@@ -154,6 +216,7 @@ export default function BecomeSellerScreen() {
           setCertifications(data.certifications || '');
           setLicenseDocUrl(data.license_doc_url || '');
           setLicenseVerified(!!data.license_verified);
+          setPortfolioImages(parseJsonArray(data.portfolio_images));
           setIntroVideo(data.intro_video || '');
           setPortfolio(data.portfolio_website || '');
 
@@ -183,6 +246,8 @@ export default function BecomeSellerScreen() {
     ...customArea.split(',').map((s) => s.trim()).filter(Boolean),
   ];
 
+  const hasPortfolioEvidence = portfolioImages.length > 0 || portfolio.trim() !== '';
+
   const strengthFields = [
     displayName,
     finalLangPreview,
@@ -194,7 +259,7 @@ export default function BecomeSellerScreen() {
     education,
     certifications,
     introVideo,
-    portfolio,
+    hasPortfolioEvidence ? 'ok' : '',
   ];
   const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
   const strengthPct = Math.round((filledCount / 11) * 100);
@@ -205,7 +270,7 @@ export default function BecomeSellerScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.3,
+      quality: 0.4,
     });
 
     if (!result.canceled) {
@@ -213,21 +278,65 @@ export default function BecomeSellerScreen() {
       try {
         const img = result.assets[0];
         const fileName = `avatar_${Date.now()}.jpg`;
-        const response = await fetch(img.uri);
-        const blob = await response.blob();
+        const blob = await optimizeImageBlob(img.uri, 600);
 
         const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
         if (uploadError) throw uploadError;
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setAvatarUrl(data.publicUrl);
-        showBanner('success', '✅ Profile photo uploaded successfully!');
+        showBanner('success', 'Profile photo uploaded successfully!');
       } catch (err: any) {
-        showBanner('error', `❌ Photo upload failed: ${err.message || 'Check avatars bucket permissions'}`);
+        showBanner('error', `Photo upload failed: ${err.message || 'Check storage permissions'}`);
       } finally {
         setLoading(false);
       }
     }
+  };
+
+  const pickPortfolioPhotos = async () => {
+    if (portfolioImages.length >= 6) {
+      showBanner('error', 'Maximum 6 portfolio photos allowed. Remove one to upload a new photo.');
+      return;
+    }
+    setFeedback(null);
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      selectionLimit: 6 - portfolioImages.length,
+      quality: 0.5,
+    });
+
+    if (!result.canceled && result.assets.length > 0) {
+      setUploadingPortfolio(true);
+      try {
+        const uploadedUrls: string[] = [];
+        for (let i = 0; i < result.assets.length; i++) {
+          if (portfolioImages.length + uploadedUrls.length >= 6) break;
+          const asset = result.assets[i];
+          const fileName = `work_${Date.now()}_${i}.jpg`;
+          const blob = await optimizeImageBlob(asset.uri, 1080);
+
+          const { error: upErr } = await supabase.storage
+            .from('avatars')
+            .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+          if (upErr) throw upErr;
+
+          const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
+          if (data?.publicUrl) uploadedUrls.push(data.publicUrl);
+        }
+        setPortfolioImages([...portfolioImages, ...uploadedUrls]);
+        showBanner('success', `${uploadedUrls.length} portfolio photo(s) added! Click Save Provider Profile below to publish.`);
+      } catch (err: any) {
+        showBanner('error', `Portfolio upload failed: ${err.message}`);
+      } finally {
+        setUploadingPortfolio(false);
+      }
+    }
+  };
+
+  const removePortfolioPhoto = (idx: number) => {
+    setPortfolioImages(portfolioImages.filter((_, i) => i !== idx));
   };
 
   const pickLicenseDoc = async () => {
@@ -243,8 +352,7 @@ export default function BecomeSellerScreen() {
       try {
         const img = result.assets[0];
         const fileName = `license_${Date.now()}.jpg`;
-        const response = await fetch(img.uri);
-        const blob = await response.blob();
+        const blob = await optimizeImageBlob(img.uri, 1200);
 
         const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
         if (uploadError) throw uploadError;
@@ -252,9 +360,9 @@ export default function BecomeSellerScreen() {
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setLicenseDocUrl(data.publicUrl);
         setLicenseVerified(false);
-        showBanner('success', '✅ Official document uploaded! Save profile for Admin verification.');
+        showBanner('success', 'Official document uploaded! Save profile for Admin verification.');
       } catch (err: any) {
-        showBanner('error', `❌ Document upload failed: ${err.message}`);
+        showBanner('error', `Document upload failed: ${err.message}`);
       } finally {
         setUploadingLicense(false);
       }
@@ -288,19 +396,19 @@ export default function BecomeSellerScreen() {
   const handleSubmit = async () => {
     setFeedback(null);
     if (!displayName.trim()) {
-      showBanner('error', '⚠️ Display Name / Business Name is required.');
+      showBanner('error', 'Display Name / Business Name is required.');
       return;
     }
 
     const finalLangs = [...selectedLangs];
     if (customLang.trim()) finalLangs.push(customLang.trim());
     if (finalLangs.length === 0) {
-      showBanner('error', '⚠️ Please select or type at least one spoken language.');
+      showBanner('error', 'Please select or type at least one spoken language.');
       return;
     }
 
     if (finalAreasPreview.length === 0) {
-      showBanner('error', `⚠️ Please select at least one area in ${serviceState} that you cover.`);
+      showBanner('error', `Please select at least one area in ${serviceState} that you cover.`);
       return;
     }
 
@@ -309,9 +417,7 @@ export default function BecomeSellerScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please sign in first.');
 
-      // 清洗 WhatsApp 号码（仅保留数字，自动补全 60/65 区号前缀提示）
       const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
-
       const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
 
       const updates = {
@@ -320,6 +426,8 @@ export default function BecomeSellerScreen() {
         display_name: displayName.trim(),
         full_name: displayName.trim(),
         whatsapp_number: cleanWa,
+        primary_category: primaryCategory,
+        quote_rate_hint: quoteRateHint.trim(),
         speak_language: finalLangs.join(', '),
         title: title.trim(),
         country: formattedCountrySummary,
@@ -333,6 +441,7 @@ export default function BecomeSellerScreen() {
         certifications: certifications.trim(),
         license_doc_url: licenseDocUrl.trim(),
         license_verified: licenseVerified,
+        portfolio_images: portfolioImages,
         intro_video: introVideo.trim(),
         portfolio_website: portfolio.trim(),
         is_seller: true,
@@ -341,12 +450,12 @@ export default function BecomeSellerScreen() {
       const { error } = await supabase.from('profiles').upsert(updates);
       if (error) throw error;
 
-      showBanner('success', '✅ Provider profile synced across platform! Redirecting...');
+      showBanner('success', 'Provider profile saved! Opening your public storefront...');
       setTimeout(() => {
         router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
-      }, 900);
+      }, 800);
     } catch (err: any) {
-      showBanner('error', `❌ Save failed: ${err.message}`);
+      showBanner('error', `Save failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -373,332 +482,411 @@ export default function BecomeSellerScreen() {
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {feedback && (
-          <View
-            style={{
-              backgroundColor: feedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
-              borderColor: feedback.type === 'success' ? '#10B981' : '#F43F5E',
-              borderWidth: 1,
-              borderRadius: 10,
-              padding: 14,
-              marginBottom: 16,
-            }}
-          >
-            <Text
+        <View style={styles.responsiveWrapper}>
+          {feedback && (
+            <View
               style={{
-                color: feedback.type === 'success' ? '#065F46' : '#BE123C',
-                fontSize: 13,
-                fontWeight: '700',
-                lineHeight: 19,
+                backgroundColor: feedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
+                borderColor: feedback.type === 'success' ? '#10B981' : '#F43F5E',
+                borderWidth: 1,
+                borderRadius: 10,
+                padding: 14,
+                marginBottom: 16,
               }}
             >
-              {feedback.text}
-            </Text>
-          </View>
-        )}
-
-        {/* 订阅与广告推广状态横幅（前台与后台实时同步） */}
-        <View style={[styles.subCard, isSubscribed && styles.subCardActive]}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <Text style={styles.subTitle}>
-              {isSubscribed ? `👑 Pro Plan (${subscriptionPlan.toUpperCase()})` : '🆓 Free Basic Plan'}
-            </Text>
-            {isFeaturedAd && (
-              <View style={styles.adBadge}><Text style={styles.adBadgeTxt}>⚡️ SPONSORED AD ACTIVE</Text></View>
-            )}
-          </View>
-          <Text style={styles.subDesc}>
-            {isSubscribed
-              ? '✅ Direct WhatsApp button is LIVE on your public profile so buyers can message you directly!'
-              : '🔒 Upgrade to Pro Subscription to display your WhatsApp button directly on your profile & boost leads.'}
-          </Text>
-        </View>
-
-        <View style={styles.strengthCard}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-            <Text style={styles.strengthLabel}>Profile Strength (Synced with Dashboard)</Text>
-            <Text style={styles.strengthVal}>{strengthPct}%</Text>
-          </View>
-          <View style={styles.progressBg}>
-            <View style={[styles.progressFill, { width: `${strengthPct}%` }]} />
-          </View>
-          <Text style={styles.strengthHint}>
-            {finalAreasPreview.length > 0 && about.trim() && skills.trim()
-              ? '✅ Service publishing unlocked! Complete more fields to reach 100%.'
-              : '⚠️ Complete Service Area, About & Skills to unlock publishing live services.'}
-          </Text>
-        </View>
-
-        <View style={styles.avatarSection}>
-          <TouchableOpacity style={styles.avatarBox} onPress={pickAvatar} disabled={loading}>
-            {loading ? <ActivityIndicator color="#1E1E1E" /> : avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} /> : (
-              <View style={styles.avatarPlaceholderBox}>
-                <Text style={styles.avatarEmoji}>📷</Text>
-                <Text style={styles.avatarPlaceholderTxt}>Upload</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-          <Text style={styles.avatarHint}>Clear logo or profile photo builds trust with local customers.</Text>
-        </View>
-
-        {/* 板块 1：基本认证与 WhatsApp 直联 */}
-        <View style={styles.formBox}>
-          <Text style={styles.sectionHeader}>1. Credentials & WhatsApp Contact</Text>
-
-          <Text style={styles.label}>Display Name / Business Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / Alex Studio" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
-
-          <Text style={styles.label}>WhatsApp Business Number (Include Country Code 60 / 65)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
-            placeholderTextColor="#94A3B8"
-            value={whatsappNumber}
-            onChangeText={setWhatsappNumber}
-            keyboardType="phone-pad"
-          />
-          <Text style={styles.subHelper}>
-            {isSubscribed
-              ? '🟢 Active: Buyers can click "WhatsApp Me" on your public profile to chat directly.'
-              : '🔒 Hidden until Pro Subscription is active (buyers can still use in-app chat & packages).'}
-          </Text>
-
-          <Text style={styles.label}>Spoken Languages <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLangOpen(!isLangOpen)}>
-            <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Select Languages...'}</Text>
-            <Text style={styles.arrowIcon}>{isLangOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
-
-          {isLangOpen && (
-            <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-              <Text style={styles.menuGroupTitle}>Preferred Languages</Text>
-              {POPULAR_LANGS.map(lang => (
-                <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
-                  <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
-                    {selectedLangs.includes(lang) ? '✅ ' : '⬜ '} {lang}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-              <Text style={styles.menuGroupTitle}>Other Languages</Text>
-              {OTHER_LANGS.map(lang => (
-                <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
-                  <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
-                    {selectedLangs.includes(lang) ? '✅ ' : '⬜ '} {lang}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
-          <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Not found? Type other languages here" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
-        </View>
-
-        {/* 板块 2：精细化服务覆盖州属与县市（仅 Malaysia & Singapore） */}
-        <View style={[styles.formBox, { marginTop: 16 }]}>
-          <Text style={styles.sectionHeader}>2. Service Coverage Area (State & Districts)</Text>
-          <Text style={styles.subHelper}>Select the exact State / Region and Districts you cover so local buyers can filter and find you quickly.</Text>
-
-          <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}>
-            <Text style={styles.dropdownTriggerTxt}>{country === 'Malaysia' ? '🇲🇾 Malaysia' : '🇸🇬 Singapore'}</Text>
-            <Text style={styles.arrowIcon}>{isCountryOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
-
-          {isCountryOpen && (
-            <View style={styles.dropdownMenuBox}>
-              {ALLOWED_COUNTRIES.map(c => (
-                <TouchableOpacity
-                  key={c}
-                  style={styles.menuItemRow}
-                  onPress={() => {
-                    const nextC = c as 'Malaysia' | 'Singapore';
-                    setCountry(nextC);
-                    const nextStates = Object.keys(nextC === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS);
-                    setServiceState(nextStates[0]);
-                    setLicenseType(OFFICIAL_LICENSE_TYPES[nextC][0]);
-                    setSelectedAreas([]);
-                    setIsCountryOpen(false);
-                  }}
-                >
-                  <Text style={[styles.menuItemText, country === c && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {country === c ? '📍 ' : ''}{c === 'Malaysia' ? '🇲🇾 Malaysia' : '🇸🇬 Singapore'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
-          <Text style={styles.label}>
-            {country === 'Malaysia' ? 'State in Malaysia' : 'Region in Singapore'} <Text style={{ color: '#EF4444' }}>*</Text>
-          </Text>
-          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
-            <Text style={styles.dropdownTriggerTxt}>📌 {serviceState}</Text>
-            <Text style={styles.arrowIcon}>{isStateOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
-
-          {isStateOpen && (
-            <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-              {availableStates.map(st => (
-                <TouchableOpacity
-                  key={st}
-                  style={styles.menuItemRow}
-                  onPress={() => {
-                    setServiceState(st);
-                    setSelectedAreas([]);
-                    setIsStateOpen(false);
-                  }}
-                >
-                  <Text style={[styles.menuItemText, serviceState === st && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {serviceState === st ? '📌 ' : ''}{st}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
-
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
-            <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
-              Areas Covered in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
-            </Text>
-            <TouchableOpacity onPress={selectAllDistrictsInState}>
-              <Text style={styles.selectAllTxt}>
-                {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.chipsContainer}>
-            {currentStateDistricts.map((area) => {
-              const active = selectedAreas.includes(area);
-              return (
-                <TouchableOpacity
-                  key={area}
-                  style={[styles.areaChip, active && styles.areaChipActive]}
-                  onPress={() => toggleDistrict(area)}
-                >
-                  <Text style={[styles.areaChipTxt, active && styles.areaChipTxtActive]}>
-                    {active ? '✓ ' : '+ '}{area}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <Text style={styles.label}>Additional Towns / Neighbourhoods (Optional, separate with commas)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder={country === 'Malaysia' ? 'e.g. Taman Molek, Setia Tropika, Bandar Dato Onn' : 'e.g. Tampines Hub, Jurong Point'}
-            placeholderTextColor="#94A3B8"
-            value={customArea}
-            onChangeText={setCustomArea}
-          />
-        </View>
-
-        {/* 板块 3：官方免费公开数据库可核验执照与证书 */}
-        <View style={[styles.formBox, { marginTop: 16, borderColor: licenseVerified ? '#10B981' : '#E2E8F0' }]}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>3. Official Public-Registry Licenses</Text>
-            <View style={[styles.verifyBadge, licenseVerified ? styles.verifyBadgeDone : styles.verifyBadgePending]}>
-              <Text style={[styles.verifyBadgeTxt, { color: licenseVerified ? '#065F46' : '#854D0E' }]}>
-                {licenseVerified ? '✅ VERIFIED OFFICIAL' : '⏳ PENDING CHECK'}
+              <Text
+                style={{
+                  color: feedback.type === 'success' ? '#065F46' : '#BE123C',
+                  fontSize: 13,
+                  fontWeight: '700',
+                  lineHeight: 19,
+                }}
+              >
+                {feedback.text}
               </Text>
             </View>
-          </View>
-          <Text style={styles.subHelper}>
-            Free verification against public government registries ({country === 'Malaysia' ? 'SSM, CIDB, Suruhanjaya Tenaga, SPAN' : 'ACRA, BCA, EMA, PUB'}).
-          </Text>
-
-          <Text style={styles.label}>Official Registry / License Category</Text>
-          <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
-            <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{licenseType}</Text>
-            <Text style={styles.arrowIcon}>{isLicTypeOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
-
-          {isLicTypeOpen && (
-            <View style={styles.dropdownMenuBox}>
-              {OFFICIAL_LICENSE_TYPES[country].map((lt) => (
-                <TouchableOpacity
-                  key={lt}
-                  style={styles.menuItemRow}
-                  onPress={() => {
-                    setLicenseType(lt);
-                    setIsLicTypeOpen(false);
-                  }}
-                >
-                  <Text style={[styles.menuItemText, licenseType === lt && { fontWeight: '900', color: '#1E1E1E' }]}>
-                    {licenseType === lt ? '🏅 ' : ''}{lt}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
           )}
 
-          <Text style={styles.label}>Registration / License Number (For Public Registry Lookup)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder={country === 'Malaysia' ? 'e.g. SSM 202403123456 / CIDB 0120240101-JH123456' : 'e.g. ACRA UEN 202412345A / EMA 8/12345'}
-            placeholderTextColor="#94A3B8"
-            value={certifications}
-            onChangeText={(txt) => {
-              setCertifications(txt);
-              if (licenseVerified) setLicenseVerified(false);
-            }}
-          />
+          {/* Subscription & Direct WhatsApp Status Card */}
+          <View style={[styles.subCard, isSubscribed && styles.subCardActive]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <Text style={styles.subTitle}>
+                {isSubscribed ? `👑 Pro Plan (${subscriptionPlan.toUpperCase()})` : '🆓 Free Basic Plan (No-Package Storefront)'}
+              </Text>
+              {isFeaturedAd && (
+                <View style={styles.adBadge}><Text style={styles.adBadgeTxt}>SPONSORED AD ACTIVE</Text></View>
+              )}
+            </View>
+            <Text style={styles.subDesc}>
+              {isSubscribed
+                ? 'Direct WhatsApp button is LIVE on your public profile so buyers can message you directly with 0% offline commission.'
+                : 'Fill out your Service Scope, Work Experience & Portfolio below, then subscribe to Pro to unlock your Direct WhatsApp button.'}
+            </Text>
+            {!isSubscribed && (
+              <TouchableOpacity style={styles.upgradeInlineBtn} onPress={() => router.push('/upgrade-pro')}>
+                <Text style={styles.upgradeInlineTxt}>👑 Upgrade to Pro & Unlock WhatsApp Direct →</Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
-          <Text style={styles.label}>Supporting Certificate Photo or PDF Link</Text>
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 }}>
-            <TouchableOpacity style={styles.uploadDocBtn} onPress={pickLicenseDoc} disabled={uploadingLicense}>
-              {uploadingLicense ? (
-                <ActivityIndicator size="small" color="#1E1E1E" />
-              ) : (
-                <Text style={styles.uploadDocBtnTxt}>📎 Upload Certificate Photo</Text>
+          <View style={styles.strengthCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+              <Text style={styles.strengthLabel}>Profile Strength (Synced with Dashboard)</Text>
+              <Text style={styles.strengthVal}>{strengthPct}%</Text>
+            </View>
+            <View style={styles.progressBg}>
+              <View style={[styles.progressFill, { width: `${strengthPct}%` }]} />
+            </View>
+            <Text style={styles.strengthHint}>
+              {finalAreasPreview.length > 0 && about.trim() && skills.trim()
+                ? 'Profile ready! Buyers can view your scope, portfolio & contact you directly.'
+                : 'Complete Service Scope, Skills & Coverage Area to showcase your business.'}
+            </Text>
+          </View>
+
+          <View style={styles.avatarSection}>
+            <TouchableOpacity style={styles.avatarBox} onPress={pickAvatar} disabled={loading}>
+              {loading ? <ActivityIndicator color="#1E1E1E" /> : avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} /> : (
+                <View style={styles.avatarPlaceholderBox}>
+                  <Text style={styles.avatarEmoji}>📷</Text>
+                  <Text style={styles.avatarPlaceholderTxt}>Upload Logo</Text>
+                </View>
               )}
             </TouchableOpacity>
-            {licenseDocUrl ? <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>✓ Document Attached</Text> : null}
+            <Text style={styles.avatarHint}>Company logo or clear profile photo builds instant trust.</Text>
           </View>
-          <TextInput
-            style={styles.input}
-            placeholder="Or paste certificate URL..."
-            placeholderTextColor="#94A3B8"
-            value={licenseDocUrl}
-            onChangeText={(txt) => {
-              setLicenseDocUrl(txt);
-              if (licenseVerified) setLicenseVerified(false);
-            }}
-            autoCapitalize="none"
-          />
+
+          {/* Section 1: Business Identity & WhatsApp Direct */}
+          <View style={styles.formBox}>
+            <Text style={styles.sectionHeader}>1. Business Identity & WhatsApp Direct</Text>
+
+            <Text style={styles.label}>Display Name / Company Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / JDI Renovation" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
+
+            <Text style={styles.label}>Primary Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsCatOpen(!isCatOpen)}>
+              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{primaryCategory}</Text>
+              <Text style={styles.arrowIcon}>{isCatOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+            {isCatOpen && (
+              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+                {SERVICE_CATEGORIES.map((cat) => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={styles.menuItemRow}
+                    onPress={() => {
+                      setPrimaryCategory(cat);
+                      setIsCatOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.menuItemText, primaryCategory === cat && { fontWeight: '900', color: '#1E1E1E' }]}>
+                      {primaryCategory === cat ? '✓ ' : ''}{cat}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <Text style={styles.label}>Pricing / Quotation Style (Optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Free On-Site Inspection & Quote / Starting from MYR 120"
+              placeholderTextColor="#94A3B8"
+              value={quoteRateHint}
+              onChangeText={setQuoteRateHint}
+            />
+
+            <Text style={styles.label}>WhatsApp Business Number (Include Country Code 60 / 65)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
+              placeholderTextColor="#94A3B8"
+              value={whatsappNumber}
+              onChangeText={setWhatsappNumber}
+              keyboardType="phone-pad"
+            />
+            <Text style={styles.subHelper}>
+              {isSubscribed
+                ? 'Active: Buyers can click "WhatsApp Direct" on your profile to message you directly.'
+                : 'Locked on Free Plan: Subscribe to Pro to unlock the green WhatsApp Direct button on your profile.'}
+            </Text>
+
+            <Text style={styles.label}>Spoken Languages <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLangOpen(!isLangOpen)}>
+              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Select Languages...'}</Text>
+              <Text style={styles.arrowIcon}>{isLangOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+
+            {isLangOpen && (
+              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+                <Text style={styles.menuGroupTitle}>Preferred Languages</Text>
+                {POPULAR_LANGS.map(lang => (
+                  <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
+                    <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
+                      {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <Text style={styles.menuGroupTitle}>Other Languages</Text>
+                {OTHER_LANGS.map(lang => (
+                  <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
+                    <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
+                      {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+            <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Not found? Type other languages here" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
+          </View>
+
+          {/* Section 2: Service Scope, Experience & Portfolio Gallery */}
+          <View style={[styles.formBox, { marginTop: 16 }]}>
+            <Text style={styles.sectionHeader}>2. Service Scope, Experience & Portfolio</Text>
+            <Text style={styles.subHelper}>
+              Ideal for custom-quote providers: showcase your exact scope of work, past project photos, and hands-on experience.
+            </Text>
+
+            <Text style={styles.label}>Trade Headline / Specialty Tagline</Text>
+            <TextInput style={styles.input} placeholder="e.g. Commercial & Residential Aircond Specialist (10+ Yrs)" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
+
+            <Text style={styles.label}>Service Scope & What We Offer <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TextInput
+              style={[styles.input, { height: 110 }]}
+              placeholder="List the exact services you provide, materials/brands used, workmanship warranty, and booking process..."
+              placeholderTextColor="#94A3B8"
+              value={about}
+              onChangeText={setAbout}
+              multiline
+              textAlignVertical="top"
+            />
+
+            <Text style={styles.label}>Core Specialties & Tags (Separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TextInput style={styles.input} placeholder="e.g. Chemical Wash, Gas Refill, Concealed Piping, Inverter Repair" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
+
+            <Text style={styles.label}>Work Experience / Years in Business</Text>
+            <TextInput style={styles.input} placeholder="e.g. 8 Years Experience · Over 1,200 Homes & Offices Served" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
+
+            <Text style={styles.label}>Education / Technical Qualifications</Text>
+            <TextInput style={styles.input} placeholder="e.g. Wireman PW4 / Diploma in Mechanical Engineering" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
+
+            {/* Portfolio Real Work Photos Uploader */}
+            <Text style={styles.label}>Past Work & Portfolio Photos ({portfolioImages.length} / 6)</Text>
+            <Text style={styles.subHelper}>Upload up to 6 real photos of your completed projects, equipment, or team at work.</Text>
+
+            <View style={styles.portfolioGrid}>
+              {portfolioImages.map((imgUrl, idx) => (
+                <View key={idx} style={styles.portfolioThumbBox}>
+                  <Image source={{ uri: imgUrl }} style={styles.portfolioThumbImg} />
+                  <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removePortfolioPhoto(idx)}>
+                    <Text style={styles.removePhotoTxt}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              {portfolioImages.length < 6 && (
+                <TouchableOpacity style={styles.addPhotoBox} onPress={pickPortfolioPhotos} disabled={uploadingPortfolio}>
+                  {uploadingPortfolio ? (
+                    <ActivityIndicator color="#1E1E1E" />
+                  ) : (
+                    <>
+                      <Text style={{ fontSize: 22, marginBottom: 4 }}>🖼️</Text>
+                      <Text style={styles.addPhotoTxt}>+ Add Work Photo</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <Text style={styles.label}>Website / Facebook / Instagram / TikTok Portfolio Link</Text>
+            <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={portfolio} onChangeText={setPortfolio} autoCapitalize="none" />
+
+            <Text style={styles.label}>Work Demo Video Link (YouTube / TikTok / Drive)</Text>
+            <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={introVideo} onChangeText={setIntroVideo} autoCapitalize="none" />
+          </View>
+
+          {/* Section 3: Service Coverage Area */}
+          <View style={[styles.formBox, { marginTop: 16 }]}>
+            <Text style={styles.sectionHeader}>3. Service Coverage Area (State & Districts)</Text>
+            <Text style={styles.subHelper}>Select the State / Region and Districts you cover so local customers can find you.</Text>
+
+            <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}>
+              <Text style={styles.dropdownTriggerTxt}>{country}</Text>
+              <Text style={styles.arrowIcon}>{isCountryOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+
+            {isCountryOpen && (
+              <View style={styles.dropdownMenuBox}>
+                {ALLOWED_COUNTRIES.map(c => (
+                  <TouchableOpacity
+                    key={c}
+                    style={styles.menuItemRow}
+                    onPress={() => {
+                      const nextC = c as 'Malaysia' | 'Singapore';
+                      setCountry(nextC);
+                      const nextStates = Object.keys(nextC === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS);
+                      setServiceState(nextStates[0]);
+                      setLicenseType(OFFICIAL_LICENSE_TYPES[nextC][0]);
+                      setSelectedAreas([]);
+                      setIsCountryOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.menuItemText, country === c && { fontWeight: '900', color: '#1E1E1E' }]}>
+                      {country === c ? '✓ ' : ''}{c}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            <Text style={styles.label}>
+              {country === 'Malaysia' ? 'State in Malaysia' : 'Region in Singapore'} <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
+              <Text style={styles.dropdownTriggerTxt}>{serviceState}</Text>
+              <Text style={styles.arrowIcon}>{isStateOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+
+            {isStateOpen && (
+              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+                {availableStates.map(st => (
+                  <TouchableOpacity
+                    key={st}
+                    style={styles.menuItemRow}
+                    onPress={() => {
+                      setServiceState(st);
+                      setSelectedAreas([]);
+                      setIsStateOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.menuItemText, serviceState === st && { fontWeight: '900', color: '#1E1E1E' }]}>
+                      {serviceState === st ? '✓ ' : ''}{st}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
+              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+                Areas Covered in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
+              <TouchableOpacity onPress={selectAllDistrictsInState}>
+                <Text style={styles.selectAllTxt}>
+                  {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.chipsContainer}>
+              {currentStateDistricts.map((area) => {
+                const active = selectedAreas.includes(area);
+                return (
+                  <TouchableOpacity
+                    key={area}
+                    style={[styles.areaChip, active && styles.areaChipActive]}
+                    onPress={() => toggleDistrict(area)}
+                  >
+                    <Text style={[styles.areaChipTxt, active && styles.areaChipTxtActive]}>
+                      {active ? '✓ ' : '+ '}{area}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.label}>Additional Towns / Neighbourhoods (Optional, separate with commas)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder={country === 'Malaysia' ? 'e.g. Taman Molek, Setia Tropika, Bandar Dato Onn' : 'e.g. Tampines Hub, Jurong Point'}
+              placeholderTextColor="#94A3B8"
+              value={customArea}
+              onChangeText={setCustomArea}
+            />
+          </View>
+
+          {/* Section 4: Official Public-Registry Licenses */}
+          <View style={[styles.formBox, { marginTop: 16, borderColor: licenseVerified ? '#10B981' : '#E2E8F0' }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Official Public-Registry Licenses</Text>
+              <View style={[styles.verifyBadge, licenseVerified ? styles.verifyBadgeDone : styles.verifyBadgePending]}>
+                <Text style={[styles.verifyBadgeTxt, { color: licenseVerified ? '#065F46' : '#854D0E' }]}>
+                  {licenseVerified ? 'VERIFIED OFFICIAL' : 'PENDING CHECK'}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.subHelper}>
+              Free verification against public government registries ({country === 'Malaysia' ? 'SSM, CIDB, Suruhanjaya Tenaga, SPAN' : 'ACRA, BCA, EMA, PUB'}).
+            </Text>
+
+            <Text style={styles.label}>Official Registry / License Category</Text>
+            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
+              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{licenseType}</Text>
+              <Text style={styles.arrowIcon}>{isLicTypeOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+
+            {isLicTypeOpen && (
+              <View style={styles.dropdownMenuBox}>
+                {OFFICIAL_LICENSE_TYPES[country].map((lt) => (
+                  <TouchableOpacity
+                    key={lt}
+                    style={styles.menuItemRow}
+                    onPress={() => {
+                      setLicenseType(lt);
+                      setIsLicTypeOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.menuItemText, licenseType === lt && { fontWeight: '900', color: '#1E1E1E' }]}>
+                      {licenseType === lt ? '✓ ' : ''}{lt}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            <Text style={styles.label}>Registration / License Number (For Public Registry Lookup)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder={country === 'Malaysia' ? 'e.g. SSM 202403123456 / CIDB 0120240101-JH123456' : 'e.g. ACRA UEN 202412345A / EMA 8/12345'}
+              placeholderTextColor="#94A3B8"
+              value={certifications}
+              onChangeText={(txt) => {
+                setCertifications(txt);
+                if (licenseVerified) setLicenseVerified(false);
+              }}
+            />
+
+            <Text style={styles.label}>Supporting Certificate Photo or PDF Link</Text>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+              <TouchableOpacity style={styles.uploadDocBtn} onPress={pickLicenseDoc} disabled={uploadingLicense}>
+                {uploadingLicense ? (
+                  <ActivityIndicator size="small" color="#1E1E1E" />
+                ) : (
+                  <Text style={styles.uploadDocBtnTxt}>Upload Certificate Photo</Text>
+                )}
+              </TouchableOpacity>
+              {licenseDocUrl ? <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>Document Attached</Text> : null}
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Or paste certificate URL..."
+              placeholderTextColor="#94A3B8"
+              value={licenseDocUrl}
+              onChangeText={(txt) => {
+                setLicenseDocUrl(txt);
+                if (licenseVerified) setLicenseVerified(false);
+              }}
+              autoCapitalize="none"
+            />
+          </View>
+
+          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
+            {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save & View My Storefront</Text>}
+          </TouchableOpacity>
+
+          <View style={{ height: 150, width: '100%' }} />
         </View>
-
-        {/* 板块 4：专业技能、经验与作品集 */}
-        <View style={[styles.formBox, { marginTop: 16 }]}>
-          <Text style={styles.sectionHeader}>4. Expertise, Experience & Portfolio</Text>
-
-          <Text style={styles.label}>Headline / Trade Title</Text>
-          <TextInput style={styles.input} placeholder="e.g. Licensed Aircond Technician / Web Designer" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
-
-          <Text style={styles.label}>About (Experience & Service Guarantees) <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TextInput style={[styles.input, { height: 90 }]} placeholder="Introduce your years of experience, warranty, and service standards..." placeholderTextColor="#94A3B8" value={about} onChangeText={setAbout} multiline textAlignVertical="top" />
-
-          <Text style={styles.label}>Skills and Expertise (Separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
-          <TextInput style={styles.input} placeholder="e.g. Aircond Servicing, Chemical Cleaning, Wiring, Plumbing" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
-
-          <Text style={styles.label}>Work Experience / Years in Business</Text>
-          <TextInput style={styles.input} placeholder="e.g. 8 Years in HVAC & Residential Aircond Servicing" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
-
-          <Text style={styles.label}>Education / Technical Training</Text>
-          <TextInput style={styles.input} placeholder="e.g. Diploma in Electrical Engineering / Technical Vocational" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
-
-          <Text style={styles.label}>Portfolio / Facebook / Instagram / Website Link</Text>
-          <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={portfolio} onChangeText={setPortfolio} autoCapitalize="none" />
-
-          <Text style={styles.label}>Intro Video / Work Demo Link (YouTube / TikTok / Drive)</Text>
-          <TextInput style={styles.input} placeholder="https://..." placeholderTextColor="#94A3B8" value={introVideo} onChangeText={setIntroVideo} autoCapitalize="none" />
-        </View>
-
-        <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
-          {loading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.submitBtnTxt}>Save Provider Profile ⚡️</Text>}
-        </TouchableOpacity>
-
-        <View style={{ height: 150, width: '100%' }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -712,10 +900,13 @@ const styles = StyleSheet.create({
   backTxt: { fontSize: 15, fontWeight: '700', color: '#64748B' },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
   scroll: { padding: 20 },
-  subCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 },
+  responsiveWrapper: { width: '100%', maxWidth: 760, alignSelf: 'center' },
+  subCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 },
   subCardActive: { backgroundColor: '#FEFCE8', borderColor: '#FDCB02', borderWidth: 1.5 },
-  subTitle: { fontSize: 13, fontWeight: '900', color: '#1E1E1E' },
-  subDesc: { fontSize: 11, color: '#475569', lineHeight: 16 },
+  subTitle: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
+  subDesc: { fontSize: 12, color: '#475569', lineHeight: 18 },
+  upgradeInlineBtn: { marginTop: 10, backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: '#1E1E1E' },
+  upgradeInlineTxt: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' },
   adBadge: { backgroundColor: '#1E1E1E', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
   adBadgeTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
   strengthCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
@@ -744,6 +935,13 @@ const styles = StyleSheet.create({
   menuItemRow: { padding: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   menuItemText: { fontSize: 13, color: '#64748B' },
   menuItemTextActive: { color: '#1E1E1E', fontWeight: 'bold' },
+  portfolioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6, marginBottom: 6 },
+  portfolioThumbBox: { width: 96, height: 96, borderRadius: 10, overflow: 'hidden', position: 'relative', borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F1F5F9' },
+  portfolioThumbImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+  removePhotoBadge: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(15,23,42,0.8)', justifyContent: 'center', alignItems: 'center' },
+  removePhotoTxt: { color: '#FFF', fontSize: 11, fontWeight: '900' },
+  addPhotoBox: { width: 96, height: 96, borderRadius: 10, borderWidth: 1.5, borderColor: '#FDCB02', borderStyle: 'dashed', backgroundColor: '#FFFDF5', justifyContent: 'center', alignItems: 'center', padding: 6 },
+  addPhotoTxt: { fontSize: 11, fontWeight: '800', color: '#1E1E1E', textAlign: 'center' },
   selectAllTxt: { fontSize: 12, fontWeight: '800', color: '#D97706', textDecorationLine: 'underline' },
   chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   areaChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
