@@ -1,4 +1,4 @@
-// app/my-ads.tsx (My Ads Manager: Fast Client Compression + CDN Upload + Headline & Target Service Editor)
+// app/my-ads.tsx (My Ads Manager: 1440px WebP HD Compression + CDN Upload + Creative Review Flow)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -38,7 +38,7 @@ const SLOT_TITLES: Record<string, string> = {
   urgent_lead: '4. Urgent Job Lead Direct Push',
 };
 
-// Compress image on Web Canvas to max 1280px width (~80-120KB JPEG) for instant loading
+// Compress banner on Web Canvas to 1440px WebP (quality 0.82) for sharp text at ~80-120KB
 const compressBannerForFastLoad = async (rawUri: string): Promise<string> => {
   if (Platform.OS !== 'web') return rawUri;
   return new Promise((resolve) => {
@@ -46,9 +46,9 @@ const compressBannerForFastLoad = async (rawUri: string): Promise<string> => {
       const img = new (window as any).Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        const maxWidth = 1280;
-        let targetW = img.width || 1280;
-        let targetH = img.height || 480;
+        const maxWidth = 1440;
+        let targetW = img.width || 1440;
+        let targetH = img.height || 540;
         if (targetW > maxWidth) {
           targetH = Math.round((targetH * maxWidth) / targetW);
           targetW = maxWidth;
@@ -58,9 +58,16 @@ const compressBannerForFastLoad = async (rawUri: string): Promise<string> => {
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
         if (!ctx) return resolve(rawUri);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, targetW, targetH);
-        const compressed = canvas.toDataURL('image/jpeg', 0.76);
-        resolve(compressed);
+
+        const webpData = canvas.toDataURL('image/webp', 0.82);
+        if (webpData.startsWith('data:image/webp')) {
+          resolve(webpData);
+        } else {
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        }
       };
       img.onerror = () => resolve(rawUri);
       img.src = rawUri;
@@ -74,12 +81,15 @@ const compressBannerForFastLoad = async (rawUri: string): Promise<string> => {
 const uploadBannerToCdnOrFallback = async (dataUrl: string, adId: string): Promise<string> => {
   if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
   try {
+    const isWebp = dataUrl.startsWith('data:image/webp');
+    const ext = isWebp ? 'webp' : 'jpg';
+    const mime = isWebp ? 'image/webp' : 'image/jpeg';
     const res = await fetch(dataUrl);
     const blob = await res.blob();
-    const filePath = `banners/${adId}_${Date.now()}.jpg`;
+    const filePath = `banners/${adId}_${Date.now()}.${ext}`;
     const { error } = await supabase.storage
       .from('ad-banners')
-      .upload(filePath, blob, { contentType: 'image/jpeg', upsert: true });
+      .upload(filePath, blob, { contentType: mime, upsert: true });
     if (!error) {
       const { data: pub } = supabase.storage.from('ad-banners').getPublicUrl(filePath);
       if (pub?.publicUrl) return pub.publicUrl;
@@ -150,7 +160,7 @@ export default function MyAdsManagerScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [8, 3],
-      quality: 0.6,
+      quality: 0.85,
       base64: true,
     });
     if (!result.canceled && result.assets[0]) {
@@ -249,7 +259,7 @@ export default function MyAdsManagerScreen() {
 
           <View style={styles.specCard}>
             <Text style={styles.specTitle}>Creative & Banner Guidelines</Text>
-            <Text style={styles.specLine}>• Hero Banner: 1440 × 540 px (8:3 panoramic widescreen). Auto-optimized for fast loading.</Text>
+            <Text style={styles.specLine}>• Hero Banner: 1440 × 540 px (8:3 panoramic widescreen). Auto-optimized to HD WebP (~100 KB) for instant loading.</Text>
             <Text style={styles.specLine}>• Category Top Pool: Uses your selected service cover photo (16:9) automatically.</Text>
             <Text style={styles.specLine}>• Featured Carousel & Urgent Push: Syncs your Provider Profile avatar & WhatsApp.</Text>
           </View>
@@ -383,7 +393,7 @@ export default function MyAdsManagerScreen() {
                     <TouchableOpacity style={styles.uploadBox} onPress={handlePickBanner}>
                       <Text style={{ fontSize: 26, marginBottom: 6 }}>🖼️</Text>
                       <Text style={styles.uploadBoxTitle}>Tap to Upload Panoramic Hero Banner</Text>
-                      <Text style={styles.uploadBoxSub}>JPG / PNG · 1440 × 540 px (8:3)</Text>
+                      <Text style={styles.uploadBoxSub}>JPG / PNG / WebP · 1440 × 540 px (8:3)</Text>
                     </TouchableOpacity>
                   )}
                 </View>
