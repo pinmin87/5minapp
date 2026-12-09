@@ -1,8 +1,8 @@
-// app/(tabs)/search.tsx (接入 theme/ Light & Dark 双模式 + 多端响应式布局 + 全服务分类明细目录)
+// app/(tabs)/search.tsx (Clean Header without Theme Button + Full Light & Dark Mode Sync + 15 Categories)
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { ThemeToggleButton, useResponsiveUI, useTheme } from '../../theme';
+import { useResponsiveUI, useTheme } from '../../theme';
 
 const POPULAR_SEARCHES = [
   'house cleaning',
@@ -513,7 +513,6 @@ export default function SearchCategoriesScreen() {
         <View style={[styles.headerInner, { maxWidth: formMaxWidth }]}>
           <View style={styles.titleRow}>
             <Text style={[styles.screenTitle, { color: colors.brand }]}>Categories</Text>
-            <ThemeToggleButton compact />
           </View>
 
           <View

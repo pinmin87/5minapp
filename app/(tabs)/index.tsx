@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Fiverr-Inspired Marketplace Home + Search & Quick Filter Pills + CARSOME Hero Banner)
+// app/(tabs)/index.tsx (Clean Brand Header + CARSOME Hero Banner + Fiverr Service Cards & Filter Pills)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -77,8 +76,6 @@ export default function HomeScreen() {
   const [activeAds, setActiveAds] = useState<any[]>(cachedAds || []);
   const [loading, setLoading] = useState(!cachedAds && !cachedSvcs);
   const [refreshing, setRefreshing] = useState(false);
-
-  const [searchText, setSearchText] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
 
   const fetchAllMarketData = async () => {
@@ -145,15 +142,6 @@ export default function HomeScreen() {
     fetchAllMarketData();
   }, []);
 
-  const handleSubmitSearch = () => {
-    const q = searchText.trim();
-    if (!q) return;
-    router.push({
-      pathname: '/service-list',
-      params: { categoryName: encodeURIComponent(q) },
-    });
-  };
-
   const filteredServices = services.filter((item) => {
     if (activeFilter === 'pro' && !item.profiles?.is_subscribed) return false;
     if (activeFilter === 'verified' && !item.profiles?.license_verified) return false;
@@ -180,7 +168,6 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-      {/* Fiverr-Inspired Top Header + Integrated Search Bar */}
       <View
         style={[
           styles.heroBillboard,
@@ -188,42 +175,10 @@ export default function HomeScreen() {
         ]}
       >
         <View style={[styles.headerInnerRow, { maxWidth: containerMaxWidth }]}>
-          <View style={styles.brandTopLine}>
-            <Text style={[styles.brandTitle, { color: colors.brand }]}>5minute.</Text>
-            <Text style={[styles.heroSlogan, { color: colors.headerText }]} numberOfLines={1}>
-              Find trusted local pros in minutes
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.searchBarWrap,
-              {
-                backgroundColor: isDark ? colors.surfaceElevated : '#FFFFFF',
-                borderColor: isDark ? colors.borderStrong : 'transparent',
-                borderWidth: isDark ? 1 : 0,
-              },
-            ]}
-          >
-            <Text style={styles.searchIcon}>🔍</Text>
-            <TextInput
-              style={[styles.searchInput, { color: colors.text }]}
-              placeholder="What service are you looking for today?"
-              placeholderTextColor={colors.textMuted}
-              value={searchText}
-              onChangeText={setSearchText}
-              onSubmitEditing={handleSubmitSearch}
-              returnKeyType="search"
-            />
-            {searchText.trim().length > 0 && (
-              <TouchableOpacity
-                style={[styles.searchGoBtn, { backgroundColor: colors.brand }]}
-                onPress={handleSubmitSearch}
-              >
-                <Text style={[styles.searchGoTxt, { color: colors.brandText }]}>Search</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          <Text style={[styles.brandTitle, { color: colors.brand }]}>5minute.</Text>
+          <Text style={[styles.heroSlogan, { color: colors.headerText }]}>
+            Find Trusted Local Skilled Workers Near You
+          </Text>
         </View>
       </View>
 
@@ -241,7 +196,6 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* Full-Width Panoramic Hero Banner */}
         <RegionalHeroBannerCarousel
           ads={activeAds}
           selectedState={selectedRegionForAds}
@@ -249,7 +203,6 @@ export default function HomeScreen() {
         />
 
         <View style={[styles.innerContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}>
-          {/* Fiverr-Style Popular Categories */}
           <View style={styles.sectionHeaderRow}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Popular Services</Text>
             <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
@@ -288,12 +241,10 @@ export default function HomeScreen() {
             ))}
           </ScrollView>
 
-          {/* Featured Local Providers Spotlight */}
           <View style={{ marginTop: 22 }}>
             <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedRegionForAds} />
           </View>
 
-          {/* Fiverr-Style Quick Filter Pills + Service Gigs Grid */}
           <View style={[styles.sectionHeaderRow, { marginTop: 10, marginBottom: 10 }]}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
               Explore Services
@@ -384,9 +335,9 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   heroBillboard: {
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 14,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 16,
     borderBottomWidth: 1,
     zIndex: 10,
   },
@@ -394,42 +345,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  brandTopLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    gap: 10,
-  },
-  brandTitle: { fontSize: 23, fontWeight: '900', letterSpacing: -0.5 },
-  heroSlogan: { fontSize: 13, fontWeight: '600', flex: 1, textAlign: 'right' },
-
-  searchBarWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 10,
-    paddingLeft: 12,
-    paddingRight: 6,
-    height: 44,
-  },
-  searchIcon: { fontSize: 15, marginRight: 8 },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    ...Platform.select({
-      web: { outlineStyle: 'none' as any },
-      default: {},
-    }),
-  },
-  searchGoBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 7,
-  },
-  searchGoTxt: {
-    fontSize: 12,
-    fontWeight: '900',
-  },
+  brandTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
+  heroSlogan: { fontSize: 15, fontWeight: '700', marginTop: 3, lineHeight: 21 },
 
   innerContent: { paddingHorizontal: 16, paddingTop: 18 },
 
