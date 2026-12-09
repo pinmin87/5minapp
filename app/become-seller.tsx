@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Simple English + Sub Service Category * + Multi-Link Websites & Videos + Work Photos)
+// app/become-seller.tsx (Full Light & Dark Theme Sync + Simple English + Sub Category * + Multi-Link + Photo Limit)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { ThemeToggleButton, useTheme } from '../theme';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
@@ -251,6 +252,7 @@ const optimizeImageBlob = async (uri: string, maxWidth = 1080): Promise<Blob> =>
 export default function BecomeSellerScreen() {
   const navigation = useNavigation();
   const scrollRef = useRef<ScrollView>(null);
+  const { colors, isDark } = useTheme();
 
   const [loading, setLoading] = useState(false);
   const [uploadingLicense, setUploadingLicense] = useState(false);
@@ -625,7 +627,11 @@ export default function BecomeSellerScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Please sign in first.');
 
-      const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
+      let cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
+      if (cleanWa.startsWith('600')) cleanWa = '60' + cleanWa.slice(3);
+      else if (cleanWa.startsWith('01')) cleanWa = '60' + cleanWa.slice(1);
+      else if (cleanWa.startsWith('650')) cleanWa = '65' + cleanWa.slice(3);
+
       const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
       const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
       const serializedVideos = validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
@@ -680,16 +686,52 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  if (initLoading) return <View style={styles.center}><ActivityIndicator size="large" color="#FDCB02" /></View>;
+  const inputThemedStyle = [
+    styles.input,
+    {
+      backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+      borderColor: colors.borderStrong,
+      color: colors.text,
+    },
+  ];
+
+  const triggerThemedStyle = [
+    styles.dropdownTrigger,
+    {
+      backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+      borderColor: colors.borderStrong,
+    },
+  ];
+
+  const menuBoxThemedStyle = [
+    styles.dropdownMenuBox,
+    {
+      backgroundColor: colors.surfaceElevated,
+      borderColor: colors.borderStrong,
+    },
+  ];
+
+  if (initLoading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.brand} />
+      </View>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
-          <Text style={styles.backTxt}>← Back</Text>
+          <Text style={[styles.backTxt, { color: colors.textSecondary }]}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Service Provider Profile</Text>
-        <View style={{ width: 60 }} />
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Service Provider Profile</Text>
+        <ThemeToggleButton compact />
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -697,8 +739,8 @@ export default function BecomeSellerScreen() {
           {feedback && (
             <View
               style={{
-                backgroundColor: feedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
-                borderColor: feedback.type === 'success' ? '#10B981' : '#F43F5E',
+                backgroundColor: feedback.type === 'success' ? colors.successSoft : colors.dangerSoft,
+                borderColor: feedback.type === 'success' ? colors.success : colors.danger,
                 borderWidth: 1,
                 borderRadius: 10,
                 padding: 14,
@@ -707,7 +749,7 @@ export default function BecomeSellerScreen() {
             >
               <Text
                 style={{
-                  color: feedback.type === 'success' ? '#065F46' : '#BE123C',
+                  color: feedback.type === 'success' ? colors.success : colors.danger,
                   fontSize: 13,
                   fontWeight: '700',
                   lineHeight: 19,
@@ -719,15 +761,22 @@ export default function BecomeSellerScreen() {
           )}
 
           {/* Profile Completeness Bar */}
-          <View style={styles.strengthCard}>
+          <View
+            style={[
+              styles.strengthCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Text style={styles.strengthLabel}>Profile Completeness</Text>
-              <Text style={styles.strengthVal}>{strengthPct}%</Text>
+              <Text style={[styles.strengthLabel, { color: colors.text }]}>Profile Completeness</Text>
+              <Text style={[styles.strengthVal, { color: isDark ? colors.brand : '#D97706' }]}>
+                {strengthPct}%
+              </Text>
             </View>
-            <View style={styles.progressBg}>
-              <View style={[styles.progressFill, { width: `${strengthPct}%` }]} />
+            <View style={[styles.progressBg, { backgroundColor: colors.surfaceMuted }]}>
+              <View style={[styles.progressFill, { width: `${strengthPct}%`, backgroundColor: colors.brand }]} />
             </View>
-            <Text style={styles.strengthHint}>
+            <Text style={[styles.strengthHint, { color: colors.textSecondary }]}>
               {finalAreasPreview.length > 0 && about.trim() && skills.trim()
                 ? 'Your profile is ready! Customers can view your work and contact you.'
                 : 'Fill in your services, areas & work photos to attract more customers.'}
@@ -736,41 +785,75 @@ export default function BecomeSellerScreen() {
 
           {/* Logo / Avatar Upload */}
           <View style={styles.avatarSection}>
-            <TouchableOpacity style={styles.avatarBox} onPress={pickAvatar} disabled={loading}>
-              {loading ? <ActivityIndicator color="#1E1E1E" /> : avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} /> : (
+            <TouchableOpacity
+              style={[
+                styles.avatarBox,
+                { backgroundColor: colors.surfaceMuted, borderColor: colors.brand },
+              ]}
+              onPress={pickAvatar}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color={colors.brand} />
+              ) : avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+              ) : (
                 <View style={styles.avatarPlaceholderBox}>
                   <Text style={styles.avatarEmoji}>📷</Text>
-                  <Text style={styles.avatarPlaceholderTxt}>Upload Logo</Text>
+                  <Text style={[styles.avatarPlaceholderTxt, { color: colors.textSecondary }]}>
+                    Upload Logo
+                  </Text>
                 </View>
               )}
             </TouchableOpacity>
-            <Text style={styles.avatarHint}>Upload your company logo or a clear photo of yourself (Max 5 MB).</Text>
+            <Text style={[styles.avatarHint, { color: colors.textSecondary }]}>
+              Upload your company logo or a clear photo of yourself (Max 5 MB).
+            </Text>
           </View>
 
           {/* Section 1: Basic Info & WhatsApp */}
-          <View style={styles.formBox}>
+          <View
+            style={[
+              styles.formBox,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={styles.sectionHeader}>1. Basic Info & WhatsApp</Text>
 
-            <Text style={styles.label}>Your Name or Company Name <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TextInput style={styles.input} placeholder="e.g. Master Cool Aircond / Alex Renovation" placeholderTextColor="#94A3B8" value={displayName} onChangeText={setDisplayName} />
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Your Name or Company Name <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder="e.g. Master Cool Aircond / Alex Renovation"
+              placeholderTextColor={colors.textMuted}
+              value={displayName}
+              onChangeText={setDisplayName}
+            />
 
-            <Text style={styles.label}>Main Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Main Service Category <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
             <TouchableOpacity
-              style={styles.dropdownTrigger}
+              style={triggerThemedStyle}
               onPress={() => {
                 setIsCatOpen(!isCatOpen);
                 setIsSubCatOpen(false);
               }}
             >
-              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{primaryCategory}</Text>
-              <Text style={styles.arrowIcon}>{isCatOpen ? '▲' : '▼'}</Text>
+              <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]} numberOfLines={1}>
+                {primaryCategory}
+              </Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isCatOpen ? '▲' : '▼'}
+              </Text>
             </TouchableOpacity>
             {isCatOpen && (
-              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
                 {SERVICE_CATEGORIES.map((cat) => (
                   <TouchableOpacity
                     key={cat}
-                    style={styles.menuItemRow}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
                     onPress={() => {
                       if (cat !== primaryCategory) {
                         setPrimaryCategory(cat);
@@ -779,7 +862,16 @@ export default function BecomeSellerScreen() {
                       setIsCatOpen(false);
                     }}
                   >
-                    <Text style={[styles.menuItemText, primaryCategory === cat && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        primaryCategory === cat && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {primaryCategory === cat ? '✓ ' : ''}{cat}
                     </Text>
                   </TouchableOpacity>
@@ -787,9 +879,11 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <Text style={styles.label}>Sub Service Category <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Sub Service Category <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
             <TouchableOpacity
-              style={styles.dropdownTrigger}
+              style={triggerThemedStyle}
               onPress={() => {
                 setIsSubCatOpen(!isSubCatOpen);
                 setIsCatOpen(false);
@@ -798,26 +892,38 @@ export default function BecomeSellerScreen() {
               <Text
                 style={[
                   styles.dropdownTriggerTxt,
-                  !subCategory && { color: '#94A3B8', fontWeight: '500' },
+                  { color: subCategory ? colors.text : colors.textMuted },
+                  !subCategory && { fontWeight: '500' },
                 ]}
                 numberOfLines={1}
               >
                 {subCategory || `Choose sub category under ${primaryCategory}...`}
               </Text>
-              <Text style={styles.arrowIcon}>{isSubCatOpen ? '▲' : '▼'}</Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isSubCatOpen ? '▲' : '▼'}
+              </Text>
             </TouchableOpacity>
             {isSubCatOpen && (
-              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
                 {availableSubCategories.map((sub) => (
                   <TouchableOpacity
                     key={sub}
-                    style={styles.menuItemRow}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
                     onPress={() => {
                       setSubCategory(sub);
                       setIsSubCatOpen(false);
                     }}
                   >
-                    <Text style={[styles.menuItemText, subCategory === sub && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        subCategory === sub && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {subCategory === sub ? '✓ ' : ''}{sub}
                     </Text>
                   </TouchableOpacity>
@@ -825,98 +931,193 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <Text style={styles.label}>Price or Quote Info (Optional)</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Price or Quote Info (Optional)</Text>
             <TextInput
-              style={styles.input}
+              style={inputThemedStyle}
               placeholder="e.g. Free site visit & quote / From MYR 120"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.textMuted}
               value={quoteRateHint}
               onChangeText={setQuoteRateHint}
             />
 
-            <Text style={styles.label}>WhatsApp Number (with 60 or 65)</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              WhatsApp Number (with 60 or 65, no extra 0)
+            </Text>
             <TextInput
-              style={styles.input}
+              style={inputThemedStyle}
               placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.textMuted}
               value={whatsappNumber}
               onChangeText={setWhatsappNumber}
               keyboardType="phone-pad"
             />
-            <Text style={styles.subHelper}>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
               {isSubscribed
                 ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
                 : 'Note: Upgrade to a Pro Plan to show your WhatsApp button to customers.'}
             </Text>
 
-            <Text style={styles.label}>Languages You Speak <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLangOpen(!isLangOpen)}>
-              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Choose languages...'}</Text>
-              <Text style={styles.arrowIcon}>{isLangOpen ? '▲' : '▼'}</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Languages You Speak <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TouchableOpacity style={triggerThemedStyle} onPress={() => setIsLangOpen(!isLangOpen)}>
+              <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]} numberOfLines={1}>
+                {selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Choose languages...'}
+              </Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isLangOpen ? '▲' : '▼'}
+              </Text>
             </TouchableOpacity>
 
             {isLangOpen && (
-              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
-                <Text style={styles.menuGroupTitle}>Common Languages</Text>
+              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
+                <Text
+                  style={[
+                    styles.menuGroupTitle,
+                    { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
+                  ]}
+                >
+                  Common Languages
+                </Text>
                 {POPULAR_LANGS.map(lang => (
-                  <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
-                    <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
+                  <TouchableOpacity
+                    key={lang}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
+                    onPress={() => toggleLanguage(lang)}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        selectedLangs.includes(lang) && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
                     </Text>
                   </TouchableOpacity>
                 ))}
-                <Text style={styles.menuGroupTitle}>Other Languages</Text>
+                <Text
+                  style={[
+                    styles.menuGroupTitle,
+                    { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
+                  ]}
+                >
+                  Other Languages
+                </Text>
                 {OTHER_LANGS.map(lang => (
-                  <TouchableOpacity key={lang} style={styles.menuItemRow} onPress={() => toggleLanguage(lang)}>
-                    <Text style={[styles.menuItemText, selectedLangs.includes(lang) && styles.menuItemTextActive]}>
+                  <TouchableOpacity
+                    key={lang}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
+                    onPress={() => toggleLanguage(lang)}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        selectedLangs.includes(lang) && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
             )}
-            <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="Other language (optional)" placeholderTextColor="#94A3B8" value={customLang} onChangeText={setCustomLang} />
+            <TextInput
+              style={[...inputThemedStyle, { marginTop: 8 }]}
+              placeholder="Other language (optional)"
+              placeholderTextColor={colors.textMuted}
+              value={customLang}
+              onChangeText={setCustomLang}
+            />
           </View>
 
           {/* Section 2: What You Do, Experience & Work Photos */}
-          <View style={[styles.formBox, { marginTop: 16 }]}>
+          <View
+            style={[
+              styles.formBox,
+              { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={styles.sectionHeader}>2. What You Do, Experience & Work Photos</Text>
-            <Text style={styles.subHelper}>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
               Tell customers what you specialize in and show photos of your past jobs.
             </Text>
 
-            <Text style={styles.label}>Short Headline</Text>
-            <TextInput style={styles.input} placeholder="e.g. Experienced Aircond & Wiring Specialist" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
-
-            <Text style={styles.label}>Services You Offer <Text style={{ color: '#EF4444' }}>*</Text></Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Short Headline</Text>
             <TextInput
-              style={[styles.input, { height: 110 }]}
+              style={inputThemedStyle}
+              placeholder="e.g. Experienced Aircond & Wiring Specialist"
+              placeholderTextColor={colors.textMuted}
+              value={title}
+              onChangeText={setTitle}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Services You Offer <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TextInput
+              style={[...inputThemedStyle, { height: 110 }]}
               placeholder="Write what work you do, warranty provided, and how customers can book you..."
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.textMuted}
               value={about}
               onChangeText={setAbout}
               multiline
               textAlignVertical="top"
             />
 
-            <Text style={styles.label}>Your Main Skills (separate with commas) <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TextInput style={styles.input} placeholder="e.g. Aircond Chemical Wash, Gas Refill, Wiring, Plumbing" placeholderTextColor="#94A3B8" value={skills} onChangeText={setSkills} />
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Your Main Skills (separate with commas) <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder="e.g. Aircond Chemical Wash, Gas Refill, Wiring, Plumbing"
+              placeholderTextColor={colors.textMuted}
+              value={skills}
+              onChangeText={setSkills}
+            />
 
-            <Text style={styles.label}>Years of Experience</Text>
-            <TextInput style={styles.input} placeholder="e.g. 8 years experience · Over 1,000 homes served" placeholderTextColor="#94A3B8" value={workExp} onChangeText={setWorkExp} />
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Years of Experience</Text>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder="e.g. 8 years experience · Over 1,000 homes served"
+              placeholderTextColor={colors.textMuted}
+              value={workExp}
+              onChangeText={setWorkExp}
+            />
 
-            <Text style={styles.label}>Training or Certificate (Optional)</Text>
-            <TextInput style={styles.input} placeholder="e.g. Wireman PW4 / Technical Diploma" placeholderTextColor="#94A3B8" value={education} onChangeText={setEducation} />
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Training or Certificate (Optional)</Text>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder="e.g. Wireman PW4 / Technical Diploma"
+              placeholderTextColor={colors.textMuted}
+              value={education}
+              onChangeText={setEducation}
+            />
 
             {/* Photos of Past Work with Size Limit */}
-            <Text style={styles.label}>Photos of Your Past Work ({portfolioImages.length} / 6)</Text>
-            <Text style={styles.subHelper}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Photos of Your Past Work ({portfolioImages.length} / 6)
+            </Text>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
               Limit: Max 6 photos · Up to 5 MB per photo (JPG, PNG, WebP · Auto-resized to 1080px for fast loading).
             </Text>
 
             <View style={styles.portfolioGrid}>
               {portfolioImages.map((imgUrl, idx) => (
-                <View key={idx} style={styles.portfolioThumbBox}>
+                <View
+                  key={idx}
+                  style={[
+                    styles.portfolioThumbBox,
+                    { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
+                  ]}
+                >
                   <Image source={{ uri: imgUrl }} style={styles.portfolioThumbImg} />
                   <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removePortfolioPhoto(idx)}>
                     <Text style={styles.removePhotoTxt}>✕</Text>
@@ -925,14 +1126,24 @@ export default function BecomeSellerScreen() {
               ))}
 
               {portfolioImages.length < 6 && (
-                <TouchableOpacity style={styles.addPhotoBox} onPress={pickPortfolioPhotos} disabled={uploadingPortfolio}>
+                <TouchableOpacity
+                  style={[
+                    styles.addPhotoBox,
+                    {
+                      backgroundColor: isDark ? colors.surfaceElevated : '#FFFDF5',
+                      borderColor: colors.brand,
+                    },
+                  ]}
+                  onPress={pickPortfolioPhotos}
+                  disabled={uploadingPortfolio}
+                >
                   {uploadingPortfolio ? (
-                    <ActivityIndicator color="#1E1E1E" />
+                    <ActivityIndicator color={colors.brand} />
                   ) : (
                     <>
                       <Text style={{ fontSize: 22, marginBottom: 4 }}>🖼️</Text>
-                      <Text style={styles.addPhotoTxt}>+ Add Photo</Text>
-                      <Text style={styles.addPhotoLimit}>Max 5 MB</Text>
+                      <Text style={[styles.addPhotoTxt, { color: colors.text }]}>+ Add Photo</Text>
+                      <Text style={[styles.addPhotoLimit, { color: colors.textSecondary }]}>Max 5 MB</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -941,12 +1152,14 @@ export default function BecomeSellerScreen() {
 
             {/* Multiple Website / Social Links */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+              <Text style={[styles.label, { color: colors.textSecondary, marginTop: 0, marginBottom: 0 }]}>
                 Website, Facebook, Instagram or TikTok Links ({portfolioLinks.length} / 5)
               </Text>
               {portfolioLinks.length < 5 && (
                 <TouchableOpacity onPress={addLinkField}>
-                  <Text style={styles.selectAllTxt}>+ Add Another Link</Text>
+                  <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#D97706' }]}>
+                    + Add Another Link
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -955,7 +1168,7 @@ export default function BecomeSellerScreen() {
               {portfolioLinks.map((linkVal, idx) => (
                 <View key={idx} style={styles.linkInputRow}>
                   <TextInput
-                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    style={[...inputThemedStyle, { flex: 1, marginBottom: 0 }]}
                     placeholder={
                       idx === 0
                         ? 'https://facebook.com/yourpage or website'
@@ -963,14 +1176,20 @@ export default function BecomeSellerScreen() {
                         ? 'https://instagram.com/yourpage'
                         : 'https://tiktok.com/@yourpage'
                     }
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor={colors.textMuted}
                     value={linkVal}
                     onChangeText={(txt) => updateLinkAt(idx, txt)}
                     autoCapitalize="none"
                   />
                   {(portfolioLinks.length > 1 || linkVal.trim() !== '') && (
-                    <TouchableOpacity style={styles.removeLinkBtn} onPress={() => removeLinkField(idx)}>
-                      <Text style={styles.removeLinkTxt}>✕</Text>
+                    <TouchableOpacity
+                      style={[
+                        styles.removeLinkBtn,
+                        { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                      ]}
+                      onPress={() => removeLinkField(idx)}
+                    >
+                      <Text style={[styles.removeLinkTxt, { color: colors.danger }]}>✕</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -979,12 +1198,14 @@ export default function BecomeSellerScreen() {
 
             {/* Multiple Work Video Links */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+              <Text style={[styles.label, { color: colors.textSecondary, marginTop: 0, marginBottom: 0 }]}>
                 Work Video Links — YouTube, TikTok or Drive ({videoLinks.length} / 5)
               </Text>
               {videoLinks.length < 5 && (
                 <TouchableOpacity onPress={addVideoLinkField}>
-                  <Text style={styles.selectAllTxt}>+ Add Another Video</Text>
+                  <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#D97706' }]}>
+                    + Add Another Video
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -993,7 +1214,7 @@ export default function BecomeSellerScreen() {
               {videoLinks.map((vidVal, idx) => (
                 <View key={idx} style={styles.linkInputRow}>
                   <TextInput
-                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    style={[...inputThemedStyle, { flex: 1, marginBottom: 0 }]}
                     placeholder={
                       idx === 0
                         ? 'https://youtube.com/watch?v=... or TikTok video link'
@@ -1001,14 +1222,20 @@ export default function BecomeSellerScreen() {
                         ? 'https://tiktok.com/@yourname/video/...'
                         : 'https://drive.google.com/...'
                     }
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor={colors.textMuted}
                     value={vidVal}
                     onChangeText={(txt) => updateVideoLinkAt(idx, txt)}
                     autoCapitalize="none"
                   />
                   {(videoLinks.length > 1 || vidVal.trim() !== '') && (
-                    <TouchableOpacity style={styles.removeLinkBtn} onPress={() => removeVideoLinkField(idx)}>
-                      <Text style={styles.removeLinkTxt}>✕</Text>
+                    <TouchableOpacity
+                      style={[
+                        styles.removeLinkBtn,
+                        { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                      ]}
+                      onPress={() => removeVideoLinkField(idx)}
+                    >
+                      <Text style={[styles.removeLinkTxt, { color: colors.danger }]}>✕</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1017,22 +1244,36 @@ export default function BecomeSellerScreen() {
           </View>
 
           {/* Section 3: Where You Work */}
-          <View style={[styles.formBox, { marginTop: 16 }]}>
+          <View
+            style={[
+              styles.formBox,
+              { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={styles.sectionHeader}>3. Where You Work (Service Areas)</Text>
-            <Text style={styles.subHelper}>Choose the state and areas you cover so nearby customers can find you.</Text>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
+              Choose the state and areas you cover so nearby customers can find you.
+            </Text>
 
-            <Text style={styles.label}>Country <Text style={{ color: '#EF4444' }}>*</Text></Text>
-            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}>
-              <Text style={styles.dropdownTriggerTxt}>{country}</Text>
-              <Text style={styles.arrowIcon}>{isCountryOpen ? '▲' : '▼'}</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Country <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TouchableOpacity
+              style={triggerThemedStyle}
+              onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}
+            >
+              <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]}>{country}</Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isCountryOpen ? '▲' : '▼'}
+              </Text>
             </TouchableOpacity>
 
             {isCountryOpen && (
-              <View style={styles.dropdownMenuBox}>
+              <View style={menuBoxThemedStyle}>
                 {ALLOWED_COUNTRIES.map(c => (
                   <TouchableOpacity
                     key={c}
-                    style={styles.menuItemRow}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
                     onPress={() => {
                       const nextC = c as 'Malaysia' | 'Singapore';
                       setCountry(nextC);
@@ -1043,7 +1284,16 @@ export default function BecomeSellerScreen() {
                       setIsCountryOpen(false);
                     }}
                   >
-                    <Text style={[styles.menuItemText, country === c && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        country === c && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {country === c ? '✓ ' : ''}{c}
                     </Text>
                   </TouchableOpacity>
@@ -1051,27 +1301,41 @@ export default function BecomeSellerScreen() {
               </View>
             )}
 
-            <Text style={styles.label}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
               {country === 'Malaysia' ? 'State' : 'Region'} <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
-            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}>
-              <Text style={styles.dropdownTriggerTxt}>{serviceState}</Text>
-              <Text style={styles.arrowIcon}>{isStateOpen ? '▲' : '▼'}</Text>
+            <TouchableOpacity
+              style={triggerThemedStyle}
+              onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}
+            >
+              <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]}>{serviceState}</Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isStateOpen ? '▲' : '▼'}
+              </Text>
             </TouchableOpacity>
 
             {isStateOpen && (
-              <ScrollView style={styles.dropdownMenuBox} nestedScrollEnabled>
+              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
                 {availableStates.map(st => (
                   <TouchableOpacity
                     key={st}
-                    style={styles.menuItemRow}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
                     onPress={() => {
                       setServiceState(st);
                       setSelectedAreas([]);
                       setIsStateOpen(false);
                     }}
                   >
-                    <Text style={[styles.menuItemText, serviceState === st && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        serviceState === st && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {serviceState === st ? '✓ ' : ''}{st}
                     </Text>
                   </TouchableOpacity>
@@ -1080,11 +1344,11 @@ export default function BecomeSellerScreen() {
             )}
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
-              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>
+              <Text style={[styles.label, { color: colors.textSecondary, marginTop: 0, marginBottom: 0 }]}>
                 Areas You Cover in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
               <TouchableOpacity onPress={selectAllDistrictsInState}>
-                <Text style={styles.selectAllTxt}>
+                <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#D97706' }]}>
                   {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
                 </Text>
               </TouchableOpacity>
@@ -1096,10 +1360,22 @@ export default function BecomeSellerScreen() {
                 return (
                   <TouchableOpacity
                     key={area}
-                    style={[styles.areaChip, active && styles.areaChipActive]}
+                    style={[
+                      styles.areaChip,
+                      {
+                        backgroundColor: active ? colors.brandSoft : colors.surfaceMuted,
+                        borderColor: active ? colors.brand : colors.border,
+                      },
+                    ]}
                     onPress={() => toggleDistrict(area)}
                   >
-                    <Text style={[styles.areaChipTxt, active && styles.areaChipTxtActive]}>
+                    <Text
+                      style={[
+                        styles.areaChipTxt,
+                        { color: active ? (isDark ? colors.brand : '#1E1E1E') : colors.textSecondary },
+                        active && { fontWeight: '800' },
+                      ]}
+                    >
                       {active ? '✓ ' : '+ '}{area}
                     </Text>
                   </TouchableOpacity>
@@ -1107,48 +1383,82 @@ export default function BecomeSellerScreen() {
               })}
             </View>
 
-            <Text style={styles.label}>Other Towns / Taman (Optional, separate with commas)</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Other Towns / Taman (Optional, separate with commas)
+            </Text>
             <TextInput
-              style={styles.input}
+              style={inputThemedStyle}
               placeholder={country === 'Malaysia' ? 'e.g. Taman Molek, Setia Tropika, Bandar Dato Onn' : 'e.g. Tampines Hub, Jurong Point'}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.textMuted}
               value={customArea}
               onChangeText={setCustomArea}
             />
           </View>
 
           {/* Section 4: Business License (Optional) */}
-          <View style={[styles.formBox, { marginTop: 16, borderColor: licenseVerified ? '#10B981' : '#E2E8F0' }]}>
+          <View
+            style={[
+              styles.formBox,
+              {
+                marginTop: 16,
+                backgroundColor: colors.surface,
+                borderColor: licenseVerified ? colors.success : colors.border,
+              },
+            ]}
+          >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Business License (Optional)</Text>
-              <View style={[styles.verifyBadge, licenseVerified ? styles.verifyBadgeDone : styles.verifyBadgePending]}>
-                <Text style={[styles.verifyBadgeTxt, { color: licenseVerified ? '#065F46' : '#854D0E' }]}>
+              <View
+                style={[
+                  styles.verifyBadge,
+                  { backgroundColor: licenseVerified ? colors.successSoft : colors.brandSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.verifyBadgeTxt,
+                    { color: licenseVerified ? colors.success : (isDark ? colors.brand : '#854D0E') },
+                  ]}
+                >
                   {licenseVerified ? 'VERIFIED' : 'NOT VERIFIED YET'}
                 </Text>
               </View>
             </View>
-            <Text style={styles.subHelper}>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
               Add your {country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license to get a Verified badge on your page.
             </Text>
 
-            <Text style={styles.label}>License Type</Text>
-            <TouchableOpacity style={styles.dropdownTrigger} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
-              <Text style={styles.dropdownTriggerTxt} numberOfLines={1}>{licenseType}</Text>
-              <Text style={styles.arrowIcon}>{isLicTypeOpen ? '▲' : '▼'}</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>License Type</Text>
+            <TouchableOpacity style={triggerThemedStyle} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
+              <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]} numberOfLines={1}>
+                {licenseType}
+              </Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isLicTypeOpen ? '▲' : '▼'}
+              </Text>
             </TouchableOpacity>
 
             {isLicTypeOpen && (
-              <View style={styles.dropdownMenuBox}>
+              <View style={menuBoxThemedStyle}>
                 {OFFICIAL_LICENSE_TYPES[country].map((lt) => (
                   <TouchableOpacity
                     key={lt}
-                    style={styles.menuItemRow}
+                    style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
                     onPress={() => {
                       setLicenseType(lt);
                       setIsLicTypeOpen(false);
                     }}
                   >
-                    <Text style={[styles.menuItemText, licenseType === lt && { fontWeight: '900', color: '#1E1E1E' }]}>
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: colors.textSecondary },
+                        licenseType === lt && {
+                          fontWeight: '900',
+                          color: isDark ? colors.brand : '#1E1E1E',
+                        },
+                      ]}
+                    >
                       {licenseType === lt ? '✓ ' : ''}{lt}
                     </Text>
                   </TouchableOpacity>
@@ -1156,11 +1466,11 @@ export default function BecomeSellerScreen() {
               </View>
             )}
 
-            <Text style={styles.label}>License / SSM / UEN Number</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>License / SSM / UEN Number</Text>
             <TextInput
-              style={styles.input}
+              style={inputThemedStyle}
               placeholder={country === 'Malaysia' ? 'e.g. 202403123456' : 'e.g. 202412345A'}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.textMuted}
               value={certifications}
               onChangeText={(txt) => {
                 setCertifications(txt);
@@ -1168,21 +1478,36 @@ export default function BecomeSellerScreen() {
               }}
             />
 
-            <Text style={styles.label}>Upload License Photo or Paste Link (Max 5 MB)</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              Upload License Photo or Paste Link (Max 5 MB)
+            </Text>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 }}>
-              <TouchableOpacity style={styles.uploadDocBtn} onPress={pickLicenseDoc} disabled={uploadingLicense}>
+              <TouchableOpacity
+                style={[
+                  styles.uploadDocBtn,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                ]}
+                onPress={pickLicenseDoc}
+                disabled={uploadingLicense}
+              >
                 {uploadingLicense ? (
-                  <ActivityIndicator size="small" color="#1E1E1E" />
+                  <ActivityIndicator size="small" color={colors.brand} />
                 ) : (
-                  <Text style={styles.uploadDocBtnTxt}>Upload License Photo</Text>
+                  <Text style={[styles.uploadDocBtnTxt, { color: colors.text }]}>
+                    Upload License Photo
+                  </Text>
                 )}
               </TouchableOpacity>
-              {licenseDocUrl ? <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803D' }}>Photo Attached</Text> : null}
+              {licenseDocUrl ? (
+                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.success }}>
+                  Photo Attached
+                </Text>
+              ) : null}
             </View>
             <TextInput
-              style={styles.input}
+              style={inputThemedStyle}
               placeholder="Or paste link here..."
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.textMuted}
               value={licenseDocUrl}
               onChangeText={(txt) => {
                 setLicenseDocUrl(txt);
@@ -1204,72 +1529,64 @@ export default function BecomeSellerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderColor: '#E2E8F0' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15, borderBottomWidth: 1 },
   backBtn: { paddingVertical: 4 },
-  backTxt: { fontSize: 15, fontWeight: '700', color: '#64748B' },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
+  backTxt: { fontSize: 15, fontWeight: '700' },
+  headerTitle: { fontSize: 16, fontWeight: '800' },
   scroll: { padding: 20 },
   responsiveWrapper: { width: '100%', maxWidth: 760, alignSelf: 'center' },
-  strengthCard: { backgroundColor: '#FFF', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 },
-  strengthLabel: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
-  strengthVal: { fontSize: 12, fontWeight: '900', color: '#D97706' },
-  progressBg: { height: 7, backgroundColor: '#E2E8F0', borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
-  progressFill: { height: 7, backgroundColor: '#FDCB02', borderRadius: 4 },
-  strengthHint: { fontSize: 11, color: '#64748B', fontWeight: '600' },
+  strengthCard: { padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  strengthLabel: { fontSize: 12, fontWeight: '800' },
+  strengthVal: { fontSize: 12, fontWeight: '900' },
+  progressBg: { height: 7, borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
+  progressFill: { height: 7, borderRadius: 4 },
+  strengthHint: { fontSize: 11, fontWeight: '600' },
   avatarSection: { alignItems: 'center', marginBottom: 20, marginTop: 6 },
-  avatarBox: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#F1F5F9', borderWidth: 2, borderColor: '#FDCB02', borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  avatarBox: { width: 100, height: 100, borderRadius: 50, borderWidth: 2, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   avatarImg: { width: '100%', height: '100%' },
   avatarPlaceholderBox: { alignItems: 'center', justifyContent: 'center' },
   avatarEmoji: { fontSize: 28, marginBottom: 4 },
-  avatarPlaceholderTxt: { fontSize: 12, fontWeight: '700', color: '#64748B' },
-  avatarHint: { fontSize: 12, color: '#64748B', marginTop: 10, fontWeight: '500', textAlign: 'center' },
-  formBox: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0' },
+  avatarPlaceholderTxt: { fontSize: 12, fontWeight: '700' },
+  avatarHint: { fontSize: 12, marginTop: 10, fontWeight: '500', textAlign: 'center' },
+  formBox: { padding: 20, borderRadius: 12, borderWidth: 1 },
   sectionHeader: { fontSize: 12, fontWeight: '900', color: '#1E1E1E', backgroundColor: '#FDCB02', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, textTransform: 'uppercase', marginBottom: 10, marginTop: 4 },
-  subHelper: { fontSize: 11, color: '#64748B', lineHeight: 16, marginBottom: 8 },
-  label: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 6, marginTop: 12 },
+  subHelper: { fontSize: 11, lineHeight: 16, marginBottom: 8 },
+  label: { fontSize: 12, fontWeight: '700', marginBottom: 6, marginTop: 12 },
   input: {
     borderWidth: 1,
-    borderColor: '#CBD5E1',
     borderRadius: 8,
     padding: 12,
     fontSize: 14,
-    color: '#334155',
-    backgroundColor: '#F8FAFC',
     ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
   },
-  dropdownTrigger: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 12, backgroundColor: '#F8FAFC' },
-  dropdownTriggerTxt: { fontSize: 14, color: '#334155', flex: 1, fontWeight: '600' },
-  arrowIcon: { fontSize: 12, color: '#94A3B8' },
-  dropdownMenuBox: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 4, padding: 4, maxHeight: 210 },
-  menuGroupTitle: { fontSize: 10, fontWeight: '900', color: '#94A3B8', padding: 6, backgroundColor: '#F8FAFC', textTransform: 'uppercase' },
-  menuItemRow: { padding: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  menuItemText: { fontSize: 13, color: '#64748B' },
-  menuItemTextActive: { color: '#1E1E1E', fontWeight: 'bold' },
+  dropdownTrigger: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderRadius: 8, padding: 12 },
+  dropdownTriggerTxt: { fontSize: 14, flex: 1, fontWeight: '600' },
+  arrowIcon: { fontSize: 12 },
+  dropdownMenuBox: { borderWidth: 1, borderRadius: 8, marginTop: 4, padding: 4, maxHeight: 210 },
+  menuGroupTitle: { fontSize: 10, fontWeight: '900', padding: 6, textTransform: 'uppercase' },
+  menuItemRow: { padding: 10, borderBottomWidth: 1 },
+  menuItemText: { fontSize: 13 },
   portfolioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6, marginBottom: 6 },
-  portfolioThumbBox: { width: 96, height: 96, borderRadius: 10, overflow: 'hidden', position: 'relative', borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F1F5F9' },
+  portfolioThumbBox: { width: 96, height: 96, borderRadius: 10, overflow: 'hidden', position: 'relative', borderWidth: 1 },
   portfolioThumbImg: { width: '100%', height: '100%', resizeMode: 'cover' },
   removePhotoBadge: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(15,23,42,0.8)', justifyContent: 'center', alignItems: 'center' },
   removePhotoTxt: { color: '#FFF', fontSize: 11, fontWeight: '900' },
-  addPhotoBox: { width: 96, height: 96, borderRadius: 10, borderWidth: 1.5, borderColor: '#FDCB02', borderStyle: 'dashed', backgroundColor: '#FFFDF5', justifyContent: 'center', alignItems: 'center', padding: 6 },
-  addPhotoTxt: { fontSize: 11, fontWeight: '800', color: '#1E1E1E', textAlign: 'center' },
-  addPhotoLimit: { fontSize: 9, fontWeight: '700', color: '#64748B', marginTop: 2 },
+  addPhotoBox: { width: 96, height: 96, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center', padding: 6 },
+  addPhotoTxt: { fontSize: 11, fontWeight: '800', textAlign: 'center' },
+  addPhotoLimit: { fontSize: 9, fontWeight: '700', marginTop: 2 },
   linkInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  removeLinkBtn: { width: 38, height: 42, borderRadius: 8, backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3', justifyContent: 'center', alignItems: 'center' },
-  removeLinkTxt: { fontSize: 13, fontWeight: '900', color: '#E11D48' },
-  selectAllTxt: { fontSize: 12, fontWeight: '800', color: '#D97706', textDecorationLine: 'underline' },
+  removeLinkBtn: { width: 38, height: 42, borderRadius: 8, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  removeLinkTxt: { fontSize: 13, fontWeight: '900' },
+  selectAllTxt: { fontSize: 12, fontWeight: '800', textDecorationLine: 'underline' },
   chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  areaChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
-  areaChipActive: { backgroundColor: '#FEF9C3', borderColor: '#FDCB02' },
-  areaChipTxt: { fontSize: 12, fontWeight: '600', color: '#64748B' },
-  areaChipTxtActive: { color: '#1E1E1E', fontWeight: '800' },
+  areaChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
+  areaChipTxt: { fontSize: 12, fontWeight: '600' },
   verifyBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  verifyBadgeDone: { backgroundColor: '#DCFCE7' },
-  verifyBadgePending: { backgroundColor: '#FEF9C3' },
   verifyBadgeTxt: { fontSize: 10, fontWeight: '900' },
-  uploadDocBtn: { backgroundColor: '#F1F5F9', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
-  uploadDocBtnTxt: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
+  uploadDocBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1 },
+  uploadDocBtnTxt: { fontSize: 12, fontWeight: '800' },
   submitBtn: { backgroundColor: '#FDCB02', padding: 18, borderRadius: 12, alignItems: 'center', marginTop: 25 },
   submitBtnTxt: { fontSize: 16, fontWeight: '900', color: '#1E1E1E' },
 });

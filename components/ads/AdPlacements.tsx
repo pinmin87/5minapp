@@ -11,12 +11,16 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useTheme } from '../../theme';
 
 const openWhatsApp = (phone: string, sellerName: string) => {
-  const clean = (phone || '').replace(/[^0-9]/g, '');
-  if (!clean) return;
+  let digits = (phone || '').replace(/[^0-9]/g, '');
+  if (!digits) return;
+  if (digits.startsWith('600')) digits = '60' + digits.slice(3);
+  else if (digits.startsWith('01')) digits = '60' + digits.slice(1);
+  else if (digits.startsWith('650')) digits = '65' + digits.slice(3);
   const msg = encodeURIComponent(`Hi ${sellerName}, I saw your featured listing on 5minute and would like to inquire.`);
-  Linking.openURL(`https://wa.me/${clean}?text=${msg}`);
+  Linking.openURL(`https://wa.me/${digits}?text=${msg}`);
 };
 
 const navigateToAdDestination = (ad: any) => {
@@ -87,7 +91,6 @@ export function RegionalHeroBannerCarousel({
     }
   };
 
-  // First-time cold load skeleton (prevents flashing empty state while fetching)
   if (loading && heroAds.length === 0) {
     return (
       <View style={[styles.fullHeroContainer, styles.skeletonCenter, { width, height: bannerHeight }]}>
@@ -96,7 +99,6 @@ export function RegionalHeroBannerCarousel({
     );
   }
 
-  // Empty state when no active ads exist in DB
   if (heroAds.length === 0) {
     return (
       <View style={[styles.fullHeroContainer, { width, height: bannerHeight }]}>
@@ -147,7 +149,7 @@ export function RegionalHeroBannerCarousel({
             return (
               <TouchableOpacity
                 key={ad.id}
-                style={{ width, height: bannerHeight, position: 'relative', backgroundColor: '#1E1E1E' }}
+                style={{ width, height: bannerHeight, position: 'relative', backgroundColor: '#18181B' }}
                 activeOpacity={0.95}
                 onPress={() => navigateToAdDestination(ad)}
               >
@@ -265,8 +267,10 @@ export function RegionalHeroBannerCarousel({
   );
 }
 
-// 3. Local Featured Providers Carousel
+// 3. Local Featured Providers Carousel (Light / Dark Mode Adaptive)
 export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: any[]; selectedState?: string }) {
+  const { colors, isDark } = useTheme();
+
   const featuredAds = ads.filter((a) => {
     if (a.ad_slot !== 'featured_strip' || !a.is_active) return false;
     if (new Date(a.expires_at).getTime() < Date.now()) return false;
@@ -277,15 +281,28 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
   return (
     <View style={styles.featuredSection}>
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>Featured Local Providers</Text>
-        <Text style={styles.sectionTag}>SPONSORED</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Featured Local Providers</Text>
+        <Text
+          style={[
+            styles.sectionTag,
+            { color: colors.textSecondary, backgroundColor: colors.surfaceMuted },
+          ]}
+        >
+          SPONSORED
+        </Text>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 20 }}>
         {featuredAds.map((ad) => {
           const hasWa = !!ad.is_subscribed && !!(ad.whatsapp_number || '').trim();
           return (
-            <View key={ad.id} style={styles.featCard}>
+            <View
+              key={ad.id}
+              style={[
+                styles.featCard,
+                { backgroundColor: colors.surface, borderColor: colors.brand },
+              ]}
+            >
               <TouchableOpacity
                 style={styles.featTop}
                 onPress={() => router.push({ pathname: '/public-profile', params: { id: ad.seller_id } })}
@@ -293,18 +310,31 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
                 {ad.banner_image_url ? (
                   <Image source={{ uri: ad.banner_image_url }} style={styles.featAvatar} />
                 ) : (
-                  <View style={styles.featAvatarFallback}>
-                    <Text style={styles.featInitial}>{(ad.seller_name || 'P').charAt(0).toUpperCase()}</Text>
+                  <View
+                    style={[
+                      styles.featAvatarFallback,
+                      { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+                    ]}
+                  >
+                    <Text style={[styles.featInitial, { color: isDark ? colors.brand : '#1E1E1E' }]}>
+                      {(ad.seller_name || 'P').charAt(0).toUpperCase()}
+                    </Text>
                   </View>
                 )}
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.featName} numberOfLines={1}>{ad.seller_name}</Text>
-                  <Text style={styles.featState} numberOfLines={1}>📍 {ad.target_state || 'Verified'}</Text>
+                  <Text style={[styles.featName, { color: colors.text }]} numberOfLines={1}>
+                    {ad.seller_name}
+                  </Text>
+                  <Text style={[styles.featState, { color: colors.textSecondary }]} numberOfLines={1}>
+                    📍 {ad.target_state || 'Verified'}
+                  </Text>
                   <Text style={styles.featRating}>★ 5.0 · Featured Pro</Text>
                 </View>
               </TouchableOpacity>
 
-              <Text style={styles.featHeadline} numberOfLines={2}>{ad.headline}</Text>
+              <Text style={[styles.featHeadline, { color: colors.textSecondary }]} numberOfLines={2}>
+                {ad.headline}
+              </Text>
 
               {hasWa ? (
                 <TouchableOpacity style={styles.waBtn} onPress={() => openWhatsApp(ad.whatsapp_number, ad.seller_name)}>
@@ -323,13 +353,21 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
         })}
 
         <TouchableOpacity
-          style={styles.featSlotCard}
+          style={[
+            styles.featSlotCard,
+            {
+              backgroundColor: isDark ? colors.surface : '#FFFDF5',
+              borderColor: colors.brand,
+            },
+          ]}
           activeOpacity={0.85}
           onPress={() => router.push('/upgrade-pro')}
         >
           <Text style={styles.slotBadgeMini}>OPEN SLOT</Text>
-          <Text style={styles.slotCardTitle}>Feature Your Brand Here</Text>
-          <Text style={styles.slotCardDesc}>Show your logo, coverage area & WhatsApp button to local buyers.</Text>
+          <Text style={[styles.slotCardTitle, { color: colors.text }]}>Feature Your Brand Here</Text>
+          <Text style={[styles.slotCardDesc, { color: colors.textSecondary }]}>
+            Show your logo, coverage area & WhatsApp button to local buyers.
+          </Text>
           <View style={styles.slotCardBtn}>
             <Text style={styles.slotCardBtnTxt}>Get Featured →</Text>
           </View>
@@ -339,8 +377,10 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
   );
 }
 
-// 4. Urgent Job Lead Direct Push Banner
+// 4. Urgent Job Lead Direct Push Banner (Light / Dark Mode Adaptive)
 export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
+  const { colors, isDark } = useTheme();
+
   const urgentAds = ads.filter(
     (a) => a.ad_slot === 'urgent_lead' && a.is_active && new Date(a.expires_at).getTime() >= Date.now()
   );
@@ -348,32 +388,59 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
   return (
     <View style={styles.urgentWrap}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-        <Text style={styles.urgentHeader}>Priority Urgent-Response Providers</Text>
+        <Text style={[styles.urgentHeader, { color: colors.textSecondary }]}>
+          Priority Urgent-Response Providers
+        </Text>
         <TouchableOpacity onPress={() => router.push('/upgrade-pro')}>
-          <Text style={styles.pushLinkTxt}>Boost Lead →</Text>
+          <Text style={[styles.pushLinkTxt, { color: isDark ? colors.brand : '#D97706' }]}>
+            Boost Lead →
+          </Text>
         </TouchableOpacity>
       </View>
 
       {urgentAds.length === 0 ? (
-        <TouchableOpacity style={styles.urgentSlotCard} onPress={() => router.push('/upgrade-pro')}>
-          <Text style={styles.urgentSlotTxt}>⚡ Pin your business at the top of urgent job leads</Text>
-          <Text style={styles.urgentArrow}>Boost →</Text>
+        <TouchableOpacity
+          style={[
+            styles.urgentSlotCard,
+            {
+              backgroundColor: isDark ? colors.surface : '#FFFDF5',
+              borderColor: colors.brand,
+            },
+          ]}
+          onPress={() => router.push('/upgrade-pro')}
+        >
+          <Text style={[styles.urgentSlotTxt, { color: colors.text }]}>
+            ⚡ Pin your business at the top of urgent job leads
+          </Text>
+          <Text style={[styles.urgentArrow, { color: isDark ? colors.brand : '#1E1E1E' }]}>
+            Boost →
+          </Text>
         </TouchableOpacity>
       ) : (
         urgentAds.map((ad) => (
           <TouchableOpacity
             key={ad.id}
-            style={styles.urgentCard}
+            style={[
+              styles.urgentCard,
+              {
+                backgroundColor: isDark ? colors.surfaceElevated : '#FEFCE8',
+                borderColor: colors.brand,
+              },
+            ]}
             onPress={() => router.push({ pathname: '/public-profile', params: { id: ad.seller_id } })}
           >
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <Text style={styles.urgentName}>{ad.seller_name}</Text>
+                <Text style={[styles.urgentName, { color: colors.text }]}>{ad.seller_name}</Text>
                 <View style={styles.urgentBadge}><Text style={styles.urgentBadgeTxt}>URGENT PUSH</Text></View>
               </View>
-              <Text style={styles.urgentSub} numberOfLines={1}>📍 {ad.target_state} · {ad.headline}</Text>
+              <Text style={[styles.urgentSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                📍 {ad.target_state} · {ad.headline}
+              </Text>
             </View>
-            <Text style={styles.urgentArrow}>View →</Text>
+            <Text style={[styles.urgentArrow, { color: isDark ? colors.brand : '#1E1E1E' }]}>
+              View →
+            </Text>
           </TouchableOpacity>
         ))
       )}
@@ -581,23 +648,19 @@ const styles = StyleSheet.create({
 
   featuredSection: { marginBottom: 20 },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  sectionTitle: { fontSize: 16, fontWeight: '900', color: '#1E293B' },
-  sectionTag: { fontSize: 10, fontWeight: '900', color: '#64748B', backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  sectionTitle: { fontSize: 16, fontWeight: '900' },
+  sectionTag: { fontSize: 10, fontWeight: '900', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
   featCard: {
     width: 210,
-    backgroundColor: '#FFF',
     borderRadius: 12,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: '#FDCB02',
   },
   featSlotCard: {
     width: 200,
-    backgroundColor: '#FFFDF5',
     borderRadius: 12,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: '#FDCB02',
     borderStyle: 'dashed',
     justifyContent: 'space-between',
   },
@@ -613,51 +676,47 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 8,
   },
-  slotCardTitle: { fontSize: 14, fontWeight: '900', color: '#1E293B', marginBottom: 4 },
-  slotCardDesc: { fontSize: 11, color: '#64748B', lineHeight: 16, marginBottom: 12 },
+  slotCardTitle: { fontSize: 14, fontWeight: '900', marginBottom: 4 },
+  slotCardDesc: { fontSize: 11, lineHeight: 16, marginBottom: 12 },
   slotCardBtn: { backgroundColor: '#FDCB02', paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
   slotCardBtnTxt: { fontSize: 11, fontWeight: '900', color: '#1E1E1E' },
   featTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   featAvatar: { width: 44, height: 44, borderRadius: 22 },
-  featAvatarFallback: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#FDCB02' },
-  featInitial: { fontSize: 16, fontWeight: '900', color: '#1E1E1E' },
-  featName: { fontSize: 13, fontWeight: '900', color: '#1E293B' },
-  featState: { fontSize: 11, color: '#64748B', marginTop: 1 },
+  featAvatarFallback: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
+  featInitial: { fontSize: 16, fontWeight: '900' },
+  featName: { fontSize: 13, fontWeight: '900' },
+  featState: { fontSize: 11, marginTop: 1 },
   featRating: { fontSize: 11, fontWeight: '800', color: '#D97706', marginTop: 1 },
-  featHeadline: { fontSize: 11, color: '#475569', lineHeight: 16, height: 32, marginBottom: 10 },
+  featHeadline: { fontSize: 11, lineHeight: 16, height: 32, marginBottom: 10 },
   waBtn: { backgroundColor: '#25D366', paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
   waBtnTxt: { color: '#FFF', fontSize: 11, fontWeight: '900' },
   profileBtn: { backgroundColor: '#FDCB02', paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
   profileBtnTxt: { color: '#1E1E1E', fontSize: 11, fontWeight: '900' },
 
   urgentWrap: { marginBottom: 16 },
-  urgentHeader: { fontSize: 12, fontWeight: '900', color: '#64748B', textTransform: 'uppercase' },
-  pushLinkTxt: { fontSize: 11, fontWeight: '800', color: '#D97706', textDecorationLine: 'underline' },
+  urgentHeader: { fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
+  pushLinkTxt: { fontSize: 11, fontWeight: '800', textDecorationLine: 'underline' },
   urgentSlotCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#FFFDF5',
     borderWidth: 1.5,
-    borderColor: '#FDCB02',
     borderStyle: 'dashed',
     borderRadius: 10,
     padding: 12,
   },
-  urgentSlotTxt: { fontSize: 12, fontWeight: '700', color: '#334155', flex: 1, paddingRight: 8 },
+  urgentSlotTxt: { fontSize: 12, fontWeight: '700', flex: 1, paddingRight: 8 },
   urgentCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEFCE8',
     borderWidth: 1.5,
-    borderColor: '#FDCB02',
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
   },
-  urgentName: { fontSize: 14, fontWeight: '900', color: '#1E293B' },
+  urgentName: { fontSize: 14, fontWeight: '900' },
   urgentBadge: { backgroundColor: '#1E1E1E', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   urgentBadgeTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
-  urgentSub: { fontSize: 12, color: '#475569' },
-  urgentArrow: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' },
+  urgentSub: { fontSize: 12 },
+  urgentArrow: { fontSize: 12, fontWeight: '900' },
 });

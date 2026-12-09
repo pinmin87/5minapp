@@ -1,7 +1,8 @@
-// app/(tabs)/search.tsx (搜索栏 + 全服务分类明细目录，对齐 IMG_2103 结构，无 Interests)
+// app/(tabs)/search.tsx (接入 theme/ Light & Dark 双模式 + 多端响应式布局 + 全服务分类明细目录)
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ThemeToggleButton, useResponsiveUI, useTheme } from '../../theme';
 
 const POPULAR_SEARCHES = [
   'house cleaning',
@@ -464,6 +465,9 @@ const COMPLETE_CATEGORY_ARCH = [
 ];
 
 export default function SearchCategoriesScreen() {
+  const { colors, isDark } = useTheme();
+  const { isMobile, formMaxWidth, bottomSafeSpace } = useResponsiveUI();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCat, setExpandedCat] = useState<string | null>(null);
 
@@ -496,124 +500,241 @@ export default function SearchCategoriesScreen() {
       });
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.topHeader}>
-        <Text style={styles.screenTitle}>Categories</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.topHeader,
+          {
+            backgroundColor: colors.headerBg,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <View style={[styles.headerInner, { maxWidth: formMaxWidth }]}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.screenTitle, { color: colors.brand }]}>Categories</Text>
+            <ThemeToggleButton compact />
+          </View>
 
-        <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search services or categories..."
-            placeholderTextColor="#94A3B8"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            onSubmitEditing={() => handleSearch()}
-            returnKeyType="search"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Text style={styles.clearBtn}>✕</Text>
-            </TouchableOpacity>
-          )}
+          <View
+            style={[
+              styles.searchBox,
+              {
+                backgroundColor: isDark ? colors.surfaceElevated : '#FFFFFF',
+                borderColor: isDark ? colors.borderStrong : 'transparent',
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}
+          >
+            <Text style={styles.searchIcon}>🔍</Text>
+            <TextInput
+              style={[styles.searchInput, { color: colors.text }]}
+              placeholder="Search services or categories..."
+              placeholderTextColor={colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={() => handleSearch()}
+              returnKeyType="search"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Text style={[styles.clearBtn, { color: colors.textMuted }]}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginTop: 12 }}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {POPULAR_SEARCHES.map((tag) => (
+              <TouchableOpacity
+                key={tag}
+                activeOpacity={0.8}
+                style={[
+                  styles.quickPill,
+                  {
+                    backgroundColor: isDark ? '#27272A' : '#2E2E32',
+                    borderColor: isDark ? '#3F3F46' : 'transparent',
+                    borderWidth: isDark ? 1 : 0,
+                  },
+                ]}
+                onPress={() => handleSearch(tag)}
+              >
+                <Text style={styles.quickPillTxt}>{tag}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ marginTop: 12 }}
-          contentContainerStyle={{ gap: 8 }}
-        >
-          {POPULAR_SEARCHES.map((tag) => (
-            <TouchableOpacity
-              key={tag}
-              style={styles.quickPill}
-              onPress={() => handleSearch(tag)}
-            >
-              <Text style={styles.quickPillTxt}>{tag}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listScroll}
+        contentContainerStyle={{
+          paddingBottom: bottomSafeSpace,
+          paddingTop: isMobile ? 0 : 16,
+          paddingHorizontal: isMobile ? 0 : 16,
+        }}
       >
-        {visibleCategories.map((cat) => {
-          const isOpen = expandedCat === cat.mainTitle || !!queryLower;
-          return (
-            <View key={cat.mainTitle} style={styles.categoryItemBlock}>
+        <View
+          style={[
+            styles.listCardContainer,
+            {
+              maxWidth: formMaxWidth,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: isMobile ? 0 : 16,
+              borderWidth: isMobile ? 0 : 1,
+            },
+          ]}
+        >
+          {visibleCategories.length === 0 ? (
+            <View style={styles.emptySearchBox}>
+              <Text style={{ fontSize: 34, marginBottom: 8 }}>🔎</Text>
+              <Text style={[styles.emptySearchTitle, { color: colors.text }]}>
+                No exact category match for "{searchQuery.trim()}"
+              </Text>
+              <Text style={[styles.emptySearchSub, { color: colors.textSecondary }]}>
+                Search directly across all active services and local providers.
+              </Text>
               <TouchableOpacity
-                style={styles.categoryMainRow}
-                activeOpacity={0.75}
-                onPress={() => toggleExpand(cat.mainTitle)}
+                style={[styles.directSearchBtn, { backgroundColor: colors.brand }]}
+                onPress={() => handleSearch(searchQuery)}
               >
-                <View style={styles.iconBadge}>
-                  <Text style={styles.iconEmoji}>{cat.icon}</Text>
-                </View>
-
-                <View style={{ flex: 1, paddingRight: 10 }}>
-                  <Text style={styles.catTitle}>{cat.mainTitle}</Text>
-                  <Text style={styles.catSub} numberOfLines={1}>
-                    {cat.summary}
-                  </Text>
-                </View>
-
-                <Text style={styles.chevronTxt}>{isOpen ? '▲' : '›'}</Text>
+                <Text style={[styles.directSearchBtnTxt, { color: colors.brandText }]}>
+                  Search "{searchQuery.trim()}" →
+                </Text>
               </TouchableOpacity>
-
-              {isOpen && (
-                <View style={styles.expandedSubPanel}>
-                  {cat.midCats.map((mid) => (
-                    <View key={mid.title} style={styles.midGroup}>
-                      <Text style={styles.midTitle}>{mid.title}</Text>
-                      <View style={styles.subChipsWrap}>
-                        {mid.subs.map((sub) => {
-                          const cleanSub = sub.replace(' NEW', '').trim();
-                          return (
-                            <TouchableOpacity
-                              key={sub}
-                              style={styles.subChip}
-                              onPress={() => handleSearch(cleanSub)}
-                            >
-                              <Text style={styles.subChipTxt}>{cleanSub}</Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              )}
             </View>
-          );
-        })}
+          ) : (
+            visibleCategories.map((cat, idx) => {
+              const isOpen = expandedCat === cat.mainTitle || !!queryLower;
+              const isLast = idx === visibleCategories.length - 1;
+              return (
+                <View
+                  key={cat.mainTitle}
+                  style={[
+                    styles.categoryItemBlock,
+                    {
+                      backgroundColor: colors.surface,
+                      borderBottomColor: colors.border,
+                      borderBottomWidth: isLast ? 0 : 1,
+                    },
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={styles.categoryMainRow}
+                    activeOpacity={0.75}
+                    onPress={() => toggleExpand(cat.mainTitle)}
+                  >
+                    <View
+                      style={[
+                        styles.iconBadge,
+                        {
+                          backgroundColor: colors.brandSoft,
+                          borderColor: colors.brandBorder,
+                        },
+                      ]}
+                    >
+                      <Text style={styles.iconEmoji}>{cat.icon}</Text>
+                    </View>
+
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Text style={[styles.catTitle, { color: colors.text }]}>{cat.mainTitle}</Text>
+                      <Text style={[styles.catSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {cat.summary}
+                      </Text>
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.chevronTxt,
+                        { color: isOpen ? (isDark ? colors.brand : '#D97706') : colors.textMuted },
+                      ]}
+                    >
+                      {isOpen ? '▲' : '›'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {isOpen && (
+                    <View
+                      style={[
+                        styles.expandedSubPanel,
+                        {
+                          backgroundColor: isDark ? colors.bg : '#F8FAFC',
+                          borderTopColor: colors.border,
+                        },
+                      ]}
+                    >
+                      {cat.midCats.map((mid) => (
+                        <View key={mid.title} style={styles.midGroup}>
+                          <Text style={[styles.midTitle, { color: colors.textSecondary }]}>
+                            {mid.title}
+                          </Text>
+                          <View style={styles.subChipsWrap}>
+                            {mid.subs.map((sub) => {
+                              const cleanSub = sub.replace(' NEW', '').trim();
+                              return (
+                                <TouchableOpacity
+                                  key={sub}
+                                  activeOpacity={0.8}
+                                  style={[
+                                    styles.subChip,
+                                    {
+                                      backgroundColor: colors.surface,
+                                      borderColor: colors.borderStrong,
+                                    },
+                                  ]}
+                                  onPress={() => handleSearch(cleanSub)}
+                                >
+                                  <Text style={[styles.subChipTxt, { color: colors.text }]}>
+                                    {cleanSub}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1 },
   topHeader: {
-    backgroundColor: '#1E1E1E',
     paddingHorizontal: 18,
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#2E2E32',
+  },
+  headerInner: {
+    width: '100%',
+    alignSelf: 'center',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   screenTitle: {
     fontSize: 22,
     fontWeight: '900',
-    color: '#FDCB02',
-    marginBottom: 12,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     borderRadius: 10,
     paddingHorizontal: 12,
     height: 44,
@@ -622,29 +743,25 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: '#1E293B',
     ...Platform.select({
       web: { outlineStyle: 'none' as any },
       default: {},
     }),
   },
-  clearBtn: { fontSize: 14, color: '#94A3B8', fontWeight: '800', paddingLeft: 8 },
+  clearBtn: { fontSize: 14, fontWeight: '800', paddingLeft: 8 },
   quickPill: {
-    backgroundColor: '#2E2E32',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
   },
   quickPillTxt: { fontSize: 12, color: '#E2E8F0', fontWeight: '600' },
 
-  listScroll: {
-    paddingBottom: 130,
+  listCardContainer: {
+    width: '100%',
+    alignSelf: 'center',
+    overflow: 'hidden',
   },
-  categoryItemBlock: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-    backgroundColor: '#FFFFFF',
-  },
+  categoryItemBlock: {},
   categoryMainRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -655,9 +772,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: '#FEF9C3',
     borderWidth: 1,
-    borderColor: '#FDCB02',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
@@ -666,43 +781,61 @@ const styles = StyleSheet.create({
   catTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#1E293B',
     marginBottom: 3,
   },
   catSub: {
     fontSize: 12,
-    color: '#64748B',
     fontWeight: '500',
   },
   chevronTxt: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#94A3B8',
+    fontSize: 15,
+    fontWeight: '900',
   },
 
   expandedSubPanel: {
-    backgroundColor: '#F8FAFC',
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
   },
   midGroup: { marginBottom: 12 },
   midTitle: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#475569',
     marginBottom: 8,
     textTransform: 'uppercase',
   },
   subChipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   subChip: {
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
   },
-  subChipTxt: { fontSize: 12, fontWeight: '600', color: '#1E293B' },
+  subChipTxt: { fontSize: 12, fontWeight: '600' },
+
+  emptySearchBox: {
+    padding: 32,
+    alignItems: 'center',
+  },
+  emptySearchTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  emptySearchSub: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 16,
+  },
+  directSearchBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 10,
+  },
+  directSearchBtnTxt: {
+    fontSize: 13,
+    fontWeight: '900',
+  },
 });

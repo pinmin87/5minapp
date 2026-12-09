@@ -1,7 +1,8 @@
-// app/(tabs)/_layout.tsx (统一5键视觉比例 + 极简线条图标 + 跨端自适应胶囊底栏)
+// app/(tabs)/_layout.tsx
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ThemeProvider, useTheme } from '../../theme';
 
 const g = global as any;
 if (!g.CatDoesStore) {
@@ -21,17 +22,18 @@ if (!g.CatDoesStore) {
   };
 }
 
-// 🎨 统一5个按钮的极简线条图标组件（严格相同尺寸、线宽与视觉重心）
 function NavGlyph({
   kind,
   focused,
   size,
+  inactiveColor,
 }: {
   kind: 'home' | 'inbox' | 'search' | 'orders' | 'profile';
   focused: boolean;
   size: number;
+  inactiveColor: string;
 }) {
-  const color = focused ? '#FDCB02' : '#E5E7EB';
+  const color = focused ? '#FDCB02' : inactiveColor;
   const dim = Math.round(size * 0.78);
   const stroke = Math.max(1.7, size * 0.085);
 
@@ -145,7 +147,6 @@ function NavGlyph({
     );
   }
 
-  // profile
   const head = Math.round(dim * 0.36);
   return (
     <View style={{ width: dim, height: dim, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
@@ -174,11 +175,11 @@ function NavGlyph({
   );
 }
 
-export default function TabLayout() {
+function TabsInner() {
   const [role, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
   const { width } = useWindowDimensions();
+  const { colors } = useTheme();
 
-  // 📱💻 跨设备自适应比例：手机紧凑不挡视线，电脑居中精致胶囊
   const isMobile = width < 768;
   const isSmallPhone = width < 390;
 
@@ -233,12 +234,17 @@ export default function TabLayout() {
           height: pillSize,
           borderRadius: pillSize / 2,
         },
-        focused && styles.pillItemActive,
+        focused && { backgroundColor: colors.tabPillActive },
       ]}
     >
-      <NavGlyph kind={kind} focused={focused} size={glyphSize} />
+      <NavGlyph
+        kind={kind}
+        focused={focused}
+        size={glyphSize}
+        inactiveColor={colors.tabIconInactive}
+      />
       {showBadge && !focused && (
-        <View style={styles.badge}>
+        <View style={[styles.badge, { borderColor: colors.tabBarBg }]}>
           <Text style={styles.badgeText}>1</Text>
         </View>
       )}
@@ -257,17 +263,17 @@ export default function TabLayout() {
           right: sideInset,
           height: barHeight,
           borderRadius: barHeight / 2,
-          backgroundColor: '#1C1C1E',
+          backgroundColor: colors.tabBarBg,
           borderTopWidth: 1,
-          borderTopColor: '#2E2E32',
+          borderTopColor: colors.tabBarBorder,
           borderWidth: 1,
-          borderColor: '#2E2E32',
+          borderColor: colors.tabBarBorder,
           paddingBottom: 0,
           paddingHorizontal: isMobile ? 6 : 10,
           elevation: 10,
           shadowColor: '#000',
           shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.28,
+          shadowOpacity: 0.3,
           shadowRadius: 14,
           zIndex: 9999,
         },
@@ -279,44 +285,22 @@ export default function TabLayout() {
         },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          tabBarIcon: ({ focused }) => renderTabIcon('home', focused),
-        }}
-      />
-
-      <Tabs.Screen
-        name="inbox"
-        options={{
-          tabBarIcon: ({ focused }) => renderTabIcon('inbox', focused, true),
-        }}
-      />
-
-      <Tabs.Screen
-        name="search"
-        options={{
-          tabBarIcon: ({ focused }) => renderTabIcon('search', focused),
-        }}
-      />
-
-      <Tabs.Screen
-        name="orders"
-        options={{
-          tabBarIcon: ({ focused }) => renderTabIcon('orders', focused),
-        }}
-      />
-
-      <Tabs.Screen
-        name="two"
-        options={{
-          tabBarIcon: ({ focused }) => renderTabIcon('profile', focused),
-        }}
-      />
-
+      <Tabs.Screen name="index" options={{ tabBarIcon: ({ focused }) => renderTabIcon('home', focused) }} />
+      <Tabs.Screen name="inbox" options={{ tabBarIcon: ({ focused }) => renderTabIcon('inbox', focused, true) }} />
+      <Tabs.Screen name="search" options={{ tabBarIcon: ({ focused }) => renderTabIcon('search', focused) }} />
+      <Tabs.Screen name="orders" options={{ tabBarIcon: ({ focused }) => renderTabIcon('orders', focused) }} />
+      <Tabs.Screen name="two" options={{ tabBarIcon: ({ focused }) => renderTabIcon('profile', focused) }} />
       <Tabs.Screen name="explore" options={{ href: null }} />
       <Tabs.Screen name="edit-service" options={{ href: null }} />
     </Tabs>
+  );
+}
+
+export default function TabLayout() {
+  return (
+    <ThemeProvider>
+      <TabsInner />
+    </ThemeProvider>
   );
 }
 
@@ -325,9 +309,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
-  },
-  pillItemActive: {
-    backgroundColor: '#323236',
   },
   badge: {
     position: 'absolute',
@@ -340,7 +321,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#1C1C1E',
     paddingHorizontal: 3,
     zIndex: 10,
   },

@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (5minute 极速加载版：内存+本地秒开缓存 + 精简字段查询 + CARSOME 风格通栏广告)
+// app/(tabs)/index.tsx
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -16,13 +16,14 @@ import {
 import { LocalFeaturedProvidersCarousel, RegionalHeroBannerCarousel } from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import { supabase } from '../../lib/supabase';
+import { ThemeToggleButton, useResponsiveUI, useTheme } from '../../theme';
 
 const POPULAR_CATEGORIES = [
-  { name: 'House Cleaning', icon: '🧹', color: '#FFFBEB' },
-  { name: 'Air Conditioning', icon: '❄️', color: '#EFF6FF' },
-  { name: 'Plumbing', icon: '🔧', color: '#F0FDF4' },
-  { name: 'House Moving', icon: '🚚', color: '#F5F3FF' },
-  { name: 'Logo Design', icon: '🎨', color: '#F0FDFA' },
+  { name: 'House Cleaning', icon: '🧹', lightBg: '#FFFBEB', darkBg: '#272318' },
+  { name: 'Air Conditioning', icon: '❄️', lightBg: '#EFF6FF', darkBg: '#172333' },
+  { name: 'Plumbing', icon: '🔧', lightBg: '#F0FDF4', darkBg: '#15291E' },
+  { name: 'House Moving', icon: '🚚', lightBg: '#F5F3FF', darkBg: '#221C33' },
+  { name: 'Logo Design', icon: '🎨', lightBg: '#F0FDFA', darkBg: '#142927' },
 ];
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
@@ -56,6 +57,9 @@ const writeCache = (key: string, data: any) => {
 };
 
 export default function HomeScreen() {
+  const { colors, isDark } = useTheme();
+  const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
+
   const cachedAds = readInitialCache(CACHE_KEY_ADS);
   const cachedSvcs = readInitialCache(CACHE_KEY_SVCS);
 
@@ -66,7 +70,6 @@ export default function HomeScreen() {
 
   const fetchAllMarketData = async () => {
     try {
-      // 仅查询前台展示必需的轻量字段，过滤掉 pending_banner_url、description 等重文本字段
       const [servicesRes, adsRes] = await Promise.all([
         supabase
           .from('services')
@@ -139,34 +142,50 @@ export default function HomeScreen() {
     }
   };
 
+  const cardWidthPercent = isDesktop ? '23.6%' : isTablet ? '31.8%' : '48%';
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.heroBillboard}>
-        <Text style={styles.brandTitle}>5minute.</Text>
-        <Text style={styles.heroSlogan}>Find Trusted Local Skilled Workers Near You</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.heroBillboard,
+          { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
+        ]}
+      >
+        <View style={[styles.headerInnerRow, { maxWidth: containerMaxWidth }]}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={[styles.brandTitle, { color: colors.brand }]}>5minute.</Text>
+            <Text style={[styles.heroSlogan, { color: colors.headerText }]}>
+              Find Trusted Local Skilled Workers Near You
+            </Text>
+          </View>
+          <ThemeToggleButton />
+        </View>
       </View>
 
       <InstallPwaBanner />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.mainScrollContainer}
+        contentContainerStyle={{ paddingBottom: bottomSafeSpace }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#FDCB02"
-            colors={['#FDCB02']}
+            tintColor={colors.brand}
+            colors={[colors.brand]}
           />
         }
       >
         <RegionalHeroBannerCarousel ads={activeAds} selectedState="All" loading={loading} />
 
-        <View style={styles.innerContent}>
+        <View style={[styles.innerContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionMainTitle}>Popular Services</Text>
+            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Popular Services</Text>
             <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
-              <Text style={styles.seeAllTxt}>All Categories ›</Text>
+              <Text style={[styles.seeAllTxt, { color: isDark ? colors.brand : '#D97706' }]}>
+                All Categories ›
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -179,7 +198,13 @@ export default function HomeScreen() {
               <TouchableOpacity
                 key={idx}
                 activeOpacity={0.85}
-                style={[styles.categorySquareCard, { backgroundColor: item.color }]}
+                style={[
+                  styles.categorySquareCard,
+                  {
+                    backgroundColor: isDark ? item.darkBg : item.lightBg,
+                    borderColor: colors.border,
+                  },
+                ]}
                 onPress={() =>
                   router.push({
                     pathname: '/service-list',
@@ -188,7 +213,7 @@ export default function HomeScreen() {
                 }
               >
                 <Text style={styles.catSquareIcon}>{item.icon}</Text>
-                <Text style={styles.catSquareName}>{item.name}</Text>
+                <Text style={[styles.catSquareName, { color: colors.text }]}>{item.name}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -198,15 +223,19 @@ export default function HomeScreen() {
           </View>
 
           <View style={[styles.sectionHeaderRow, { marginTop: 12 }]}>
-            <Text style={styles.sectionMainTitle}>Featured & Recent Services</Text>
+            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
+              Featured & Recent Services
+            </Text>
           </View>
 
           {loading && services.length === 0 ? (
-            <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
+            <ActivityIndicator size="large" color={colors.brand} style={{ marginTop: 40 }} />
           ) : services.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No active services available yet.</Text>
-              <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: '#CBD5E1' }]}>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                No active services available yet.
+              </Text>
+              <Text style={[styles.emptyText, { fontSize: 11, marginTop: 5, color: colors.textMuted }]}>
                 (Pull down to refresh)
               </Text>
             </View>
@@ -221,7 +250,15 @@ export default function HomeScreen() {
                   <TouchableOpacity
                     key={item.id}
                     activeOpacity={0.9}
-                    style={[styles.productFeedCard, item.isSponsoredService && styles.sponsoredCardBorder]}
+                    style={[
+                      styles.productFeedCard,
+                      {
+                        width: cardWidthPercent,
+                        backgroundColor: colors.surface,
+                        borderColor: item.isSponsoredService ? colors.brand : colors.border,
+                      },
+                      item.isSponsoredService && styles.sponsoredCardBorder,
+                    ]}
                     onPress={() =>
                       router.push({ pathname: '/service-detail', params: { id: item.id } })
                     }
@@ -238,7 +275,11 @@ export default function HomeScreen() {
                       <View
                         style={[
                           styles.productCoverImg,
-                          { backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center' },
+                          {
+                            backgroundColor: colors.brandSoft,
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                          },
                         ]}
                       >
                         <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
@@ -247,31 +288,37 @@ export default function HomeScreen() {
 
                     <View style={styles.productCardContent}>
                       <View style={styles.expertRow}>
-                        <View style={styles.miniAvatar}>
+                        <View style={[styles.miniAvatar, { backgroundColor: colors.brandSoft }]}>
                           <Text style={{ fontSize: 10 }}>
                             {item.profiles?.license_verified ? '🏅' : '⭐'}
                           </Text>
                         </View>
-                        <Text style={styles.expertName} numberOfLines={1}>
+                        <Text style={[styles.expertName, { color: colors.textSecondary }]} numberOfLines={1}>
                           {sellerLabel}
                         </Text>
                       </View>
 
-                      <Text style={styles.productTitleText} numberOfLines={2}>
+                      <Text style={[styles.productTitleText, { color: colors.text }]} numberOfLines={2}>
                         {item.title}
                       </Text>
 
                       <View style={styles.ratingRow}>
                         <Text style={styles.starIcon}>★</Text>
-                        <Text style={styles.ratingScore}>{item.rating || '5.0'}</Text>
-                        <Text style={styles.ratingCount}>({stableReviewCount})</Text>
+                        <Text style={[styles.ratingScore, { color: colors.text }]}>
+                          {item.rating || '5.0'}
+                        </Text>
+                        <Text style={[styles.ratingCount, { color: colors.textMuted }]}>
+                          ({stableReviewCount})
+                        </Text>
                       </View>
 
-                      <View style={styles.gridCardDivider} />
+                      <View style={[styles.gridCardDivider, { backgroundColor: colors.border }]} />
 
                       <View style={styles.priceRow}>
-                        <Text style={styles.fromTxt}>STARTING AT</Text>
-                        <Text style={styles.actualPrice}>MYR {item.price_lite}</Text>
+                        <Text style={[styles.fromTxt, { color: colors.textMuted }]}>STARTING AT</Text>
+                        <Text style={[styles.actualPrice, { color: colors.accentPrice }]}>
+                          MYR {item.price_lite}
+                        </Text>
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -286,21 +333,24 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-
+  container: { flex: 1 },
   heroBillboard: {
-    backgroundColor: '#1E1E1E',
-    paddingHorizontal: 24,
-    paddingTop: 22,
-    paddingBottom: 18,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#2E2E32',
     zIndex: 10,
   },
-  brandTitle: { fontSize: 24, fontWeight: '900', color: '#FDCB02', letterSpacing: -0.5 },
-  heroSlogan: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginTop: 4, lineHeight: 22 },
+  headerInnerRow: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  brandTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
+  heroSlogan: { fontSize: 15, fontWeight: '700', marginTop: 3, lineHeight: 21 },
 
-  mainScrollContainer: { paddingBottom: 140 },
   innerContent: { paddingHorizontal: 16, paddingTop: 18 },
 
   sectionHeaderRow: {
@@ -310,39 +360,35 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 14,
   },
-  sectionMainTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', letterSpacing: -0.3 },
-  seeAllTxt: { fontSize: 13, fontWeight: '800', color: '#D97706' },
+  sectionMainTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
+  seeAllTxt: { fontSize: 13, fontWeight: '800' },
 
   popularRowScroll: { paddingBottom: 5, gap: 12 },
   categorySquareCard: {
-    width: 130,
-    height: 110,
+    width: 132,
+    height: 112,
     borderRadius: 16,
     padding: 14,
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   catSquareIcon: { fontSize: 28 },
-  catSquareName: { fontSize: 13, fontWeight: '800', color: '#1E293B', lineHeight: 18 },
+  catSquareName: { fontSize: 13, fontWeight: '800', lineHeight: 18 },
 
   waterfallGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   productFeedCard: {
-    backgroundColor: '#FFFFFF',
-    width: '48%',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     overflow: 'hidden',
     marginBottom: 6,
     position: 'relative',
   },
-  sponsoredCardBorder: { borderColor: '#FDCB02', borderWidth: 2 },
+  sponsoredCardBorder: { borderWidth: 2 },
   sponsoredCornerBadge: {
     position: 'absolute',
     top: 8,
     left: 8,
-    backgroundColor: '#1E1E1E',
+    backgroundColor: '#18181B',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 5,
@@ -351,36 +397,34 @@ const styles = StyleSheet.create({
     borderColor: '#FDCB02',
   },
   sponsoredCornerTxt: { fontSize: 8, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.5 },
-  productCoverImg: { width: '100%', height: 120, resizeMode: 'cover' },
+  productCoverImg: { width: '100%', height: 125, resizeMode: 'cover' },
   productCardContent: { padding: 12 },
   expertRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   miniAvatar: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#FFFBEB',
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 6,
   },
-  expertName: { fontSize: 11, fontWeight: '700', color: '#64748B', flex: 1 },
+  expertName: { fontSize: 11, fontWeight: '700', flex: 1 },
   productTitleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1E293B',
     lineHeight: 18,
     height: 36,
     marginBottom: 8,
   },
   ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   starIcon: { color: '#F59E0B', fontSize: 12, marginRight: 3, marginTop: -2 },
-  ratingScore: { fontSize: 12, fontWeight: '800', color: '#1E293B', marginRight: 3 },
-  ratingCount: { fontSize: 11, fontWeight: '600', color: '#94A3B8' },
-  gridCardDivider: { height: 1, backgroundColor: '#F1F5F9', marginBottom: 10 },
+  ratingScore: { fontSize: 12, fontWeight: '800', marginRight: 3 },
+  ratingCount: { fontSize: 11, fontWeight: '600' },
+  gridCardDivider: { height: 1, marginBottom: 10 },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fromTxt: { fontSize: 9, fontWeight: '800', color: '#94A3B8', letterSpacing: 0.3 },
-  actualPrice: { fontSize: 15, fontWeight: '900', color: '#1E293B' },
+  fromTxt: { fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
+  actualPrice: { fontSize: 15, fontWeight: '900' },
 
   emptyContainer: { width: '100%', alignItems: 'center', paddingVertical: 40 },
-  emptyText: { color: '#94A3B8', fontSize: 13, fontWeight: '600' },
+  emptyText: { fontSize: 13, fontWeight: '600' },
 });

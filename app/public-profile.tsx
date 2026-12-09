@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Clickable WhatsApp Direct + Auto-Normalize 6001->601 + Clean No-Package Storefront)
+// app/public-profile.tsx (Full Light & Dark Theme Sync + Clickable WhatsApp Direct + Work Gallery)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { ThemeToggleButton, useTheme } from '../theme';
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
@@ -38,7 +39,6 @@ const parseLinksList = (val: any): string[] => {
   return str.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
 };
 
-// Normalize MY/SG phone numbers for wa.me (e.g. 600177787272 or 0177787272 -> 60177787272)
 const normalizeWhatsAppNumber = (raw: string): string => {
   let digits = (raw || '').replace(/[^0-9]/g, '');
   if (!digits) return '';
@@ -78,6 +78,7 @@ export default function PublicProfileScreen() {
   const { id } = useLocalSearchParams();
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
+  const { colors, isDark } = useTheme();
 
   const isDesktop = width >= 768;
   const containerMaxWidth = 860;
@@ -221,11 +222,18 @@ export default function PublicProfileScreen() {
     }
   };
 
-  if (loading) return <ActivityIndicator style={styles.loader} size="large" color="#FDCB02" />;
+  if (loading) {
+    return (
+      <View style={[styles.loader, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.brand} />
+      </View>
+    );
+  }
+
   if (!profile) {
     return (
-      <View style={styles.loader}>
-        <Text style={{ color: '#64748B', fontWeight: '700' }}>Page not found.</Text>
+      <View style={[styles.loader, { backgroundColor: colors.bg }]}>
+        <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>Page not found.</Text>
       </View>
     );
   }
@@ -245,21 +253,33 @@ export default function PublicProfileScreen() {
   const categoryDisplay = [profile.primary_category, profile.sub_category].filter(Boolean).join(' › ');
 
   const renderHeader = () => (
-    <View style={styles.headerSection}>
-      <View style={styles.profileCard}>
+    <View style={[styles.headerSection, { backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.profileCard,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <View style={styles.avatarWrapper}>
           {profile.avatar_url ? (
             <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
           ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarInitial}>{sellerName.charAt(0).toUpperCase()}</Text>
+            <View
+              style={[
+                styles.avatarPlaceholder,
+                { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+              ]}
+            >
+              <Text style={[styles.avatarInitial, { color: isDark ? colors.brand : '#1E1E1E' }]}>
+                {sellerName.charAt(0).toUpperCase()}
+              </Text>
             </View>
           )}
-          <View style={styles.onlineDot} />
+          <View style={[styles.onlineDot, { borderColor: colors.surface }]} />
         </View>
 
-        <Text style={styles.name}>{sellerName}</Text>
-        <Text style={styles.tagline}>
+        <Text style={[styles.name, { color: colors.text }]}>{sellerName}</Text>
+        <Text style={[styles.tagline, { color: colors.textSecondary }]}>
           {profile.title || (profile.is_seller ? 'Local Service Provider' : '5minute Member')}
         </Text>
 
@@ -270,40 +290,68 @@ export default function PublicProfileScreen() {
             </View>
           )}
           {profile.license_verified && (
-            <View style={styles.verifiedPill}>
-              <Text style={styles.verifiedPillTxt}>🏅 LICENSE VERIFIED</Text>
+            <View
+              style={[
+                styles.verifiedPill,
+                { backgroundColor: colors.successSoft, borderColor: colors.success },
+              ]}
+            >
+              <Text style={[styles.verifiedPillTxt, { color: colors.success }]}>
+                🏅 LICENSE VERIFIED
+              </Text>
             </View>
           )}
         </View>
 
         {(categoryDisplay || profile.quote_rate_hint) && (
-          <View style={styles.categoryQuoteStrip}>
+          <View
+            style={[
+              styles.categoryQuoteStrip,
+              { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+            ]}
+          >
             {categoryDisplay ? (
-              <Text style={styles.catStripTxt}>{categoryDisplay}</Text>
+              <Text style={[styles.catStripTxt, { color: colors.text }]}>{categoryDisplay}</Text>
             ) : null}
             {profile.quote_rate_hint ? (
-              <Text style={styles.rateStripTxt}>· {profile.quote_rate_hint}</Text>
+              <Text style={[styles.rateStripTxt, { color: isDark ? colors.brand : '#854D0E' }]}>
+                · {profile.quote_rate_hint}
+              </Text>
             ) : null}
           </View>
         )}
 
         <View style={styles.ratingRow}>
           <Text style={styles.star}>★</Text>
-          <Text style={styles.ratingScore}>5.0</Text>
-          <Text style={styles.ratingCount}>({profile.is_seller ? 'Active Provider' : 'Member'})</Text>
+          <Text style={[styles.ratingScore, { color: colors.text }]}>5.0</Text>
+          <Text style={[styles.ratingCount, { color: colors.textMuted }]}>
+            ({profile.is_seller ? 'Active Provider' : 'Member'})
+          </Text>
         </View>
 
         {isOwner ? (
           <View style={{ width: '100%', gap: 10 }}>
             <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-              <TouchableOpacity style={[styles.editBtn, { flex: 1 }]} onPress={() => router.push('/become-seller')}>
-                <Text style={styles.editBtnTxt}>Edit Profile & Photos</Text>
+              <TouchableOpacity
+                style={[
+                  styles.editBtn,
+                  {
+                    flex: 1,
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
+                onPress={() => router.push('/become-seller')}
+              >
+                <Text style={[styles.editBtnTxt, { color: colors.text }]}>
+                  Edit Profile & Photos
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.contactBtn, { flex: 1, backgroundColor: '#FDCB02' }]}
+                style={[styles.contactBtn, { flex: 1, backgroundColor: colors.brand }]}
                 onPress={() => router.push('/(tabs)/explore')}
               >
-                <Text style={[styles.contactBtnTxt, { color: '#1E1E1E' }]}>+ Add Package</Text>
+                <Text style={[styles.contactBtnTxt, { color: colors.brandText }]}>+ Add Package</Text>
               </TouchableOpacity>
             </View>
 
@@ -346,22 +394,33 @@ export default function PublicProfileScreen() {
             <TouchableOpacity
               style={[
                 styles.contactBtn,
-                hasWhatsAppDirect && { backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' },
+                hasWhatsAppDirect
+                  ? {
+                      backgroundColor: colors.surfaceMuted,
+                      borderWidth: 1,
+                      borderColor: colors.borderStrong,
+                    }
+                  : { backgroundColor: colors.brand },
               ]}
               onPress={handleContactMe}
               disabled={contacting}
             >
               {contacting ? (
-                <ActivityIndicator color="#1E1E1E" size="small" />
+                <ActivityIndicator color={colors.brandText} size="small" />
               ) : (
-                <Text style={[styles.contactBtnTxt, hasWhatsAppDirect && { color: '#1E293B' }]}>
+                <Text
+                  style={[
+                    styles.contactBtnTxt,
+                    { color: hasWhatsAppDirect ? colors.text : colors.brandText },
+                  ]}
+                >
                   {hasWhatsAppDirect ? 'Message in App' : 'Ask for Quote / Message'}
                 </Text>
               )}
             </TouchableOpacity>
 
             {!hasWhatsAppDirect && (
-              <Text style={styles.lockedWaNote}>
+              <Text style={[styles.lockedWaNote, { color: colors.textMuted }]}>
                 Tap Message above to chat and get a quote directly.
               </Text>
             )}
@@ -369,36 +428,60 @@ export default function PublicProfileScreen() {
         )}
       </View>
 
-      <View style={styles.statsGrid}>
+      <View
+        style={[
+          styles.statsGrid,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>State / Area</Text>
-          <Text style={styles.statValue}>{profile.service_state || profile.country || 'Malaysia'}</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>State / Area</Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>
+            {profile.service_state || profile.country || 'Malaysia'}
+          </Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Joined</Text>
-          <Text style={styles.statValue}>{joinDate}</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Joined</Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>{joinDate}</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Experience</Text>
-          <Text style={styles.statValue}>{profile.work_experience || 'Experienced'}</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Experience</Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>
+            {profile.work_experience || 'Experienced'}
+          </Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Status</Text>
-          <Text style={styles.statValue}>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Status</Text>
+          <Text style={[styles.statValue, { color: colors.text }]}>
             {profile.accepts_custom_orders !== false ? 'Open for Jobs' : 'Busy'}
           </Text>
         </View>
       </View>
 
       {workGallery.length > 0 && (
-        <View style={styles.aboutSection}>
-          <Text style={styles.sectionTitle}>Photos of Past Work ({workGallery.length})</Text>
+        <View
+          style={[
+            styles.aboutSection,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              borderBottomColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Photos of Past Work ({workGallery.length})
+          </Text>
           <View style={styles.galleryGrid}>
             {workGallery.map((imgUrl: string, idx: number) => (
               <TouchableOpacity
                 key={idx}
                 activeOpacity={0.9}
-                style={[styles.galleryItem, isDesktop && styles.galleryItemDesktop]}
+                style={[
+                  styles.galleryItem,
+                  isDesktop && styles.galleryItemDesktop,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                ]}
                 onPress={() => setPreviewPhoto(imgUrl)}
               >
                 <Image source={{ uri: imgUrl }} style={styles.galleryImg} />
@@ -408,45 +491,82 @@ export default function PublicProfileScreen() {
         </View>
       )}
 
-      <View style={styles.aboutSection}>
-        <Text style={styles.sectionTitle}>Services Offered & About {sellerName}</Text>
-        <Text style={styles.bioText}>
+      <View
+        style={[
+          styles.aboutSection,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          Services Offered & About {sellerName}
+        </Text>
+        <Text style={[styles.bioText, { color: colors.textSecondary }]}>
           {profile.about || profile.bio || 'Message us anytime to discuss your job and get a quote.'}
         </Text>
 
-        <View style={styles.divider} />
-        <Text style={styles.sectionTitle}>Main Skills</Text>
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Main Skills</Text>
         <View style={styles.skillsWrapper}>
           {displaySkills.length > 0 ? (
             displaySkills.map((skill: string, i: number) => (
-              <View key={i} style={styles.skillChip}>
-                <Text style={styles.skillTxt}>{skill}</Text>
+              <View
+                key={i}
+                style={[
+                  styles.skillChip,
+                  { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
+                ]}
+              >
+                <Text style={[styles.skillTxt, { color: colors.text }]}>{skill}</Text>
               </View>
             ))
           ) : (
-            <Text style={styles.bioText}>Custom service requests welcome.</Text>
+            <Text style={[styles.bioText, { color: colors.textSecondary }]}>
+              Custom service requests welcome.
+            </Text>
           )}
         </View>
 
-        <View style={styles.divider} />
-        <Text style={styles.sectionTitle}>Languages</Text>
-        <Text style={styles.bioText}>
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Languages</Text>
+        <Text style={[styles.bioText, { color: colors.textSecondary }]}>
           {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
         </Text>
 
         {(socialLinks.length > 0 || videoWorkLinks.length > 0) && (
           <>
-            <View style={styles.divider} />
-            <Text style={styles.sectionTitle}>Links & Work Videos</Text>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Links & Work Videos</Text>
             <View style={{ gap: 8 }}>
               {socialLinks.map((lnk, idx) => (
-                <TouchableOpacity key={`soc_${idx}`} style={styles.linkBtn} onPress={() => openSafeUrl(lnk)}>
-                  <Text style={styles.linkBtnTxt}>{formatLinkLabel(lnk, false)}</Text>
+                <TouchableOpacity
+                  key={`soc_${idx}`}
+                  style={[
+                    styles.linkBtn,
+                    { backgroundColor: colors.bg, borderColor: colors.borderStrong },
+                  ]}
+                  onPress={() => openSafeUrl(lnk)}
+                >
+                  <Text style={[styles.linkBtnTxt, { color: isDark ? colors.brand : '#2563EB' }]}>
+                    {formatLinkLabel(lnk, false)}
+                  </Text>
                 </TouchableOpacity>
               ))}
               {videoWorkLinks.map((vlnk, idx) => (
-                <TouchableOpacity key={`vid_${idx}`} style={styles.linkBtn} onPress={() => openSafeUrl(vlnk)}>
-                  <Text style={styles.linkBtnTxt}>{formatLinkLabel(vlnk, true)}</Text>
+                <TouchableOpacity
+                  key={`vid_${idx}`}
+                  style={[
+                    styles.linkBtn,
+                    { backgroundColor: colors.bg, borderColor: colors.borderStrong },
+                  ]}
+                  onPress={() => openSafeUrl(vlnk)}
+                >
+                  <Text style={[styles.linkBtnTxt, { color: isDark ? colors.brand : '#2563EB' }]}>
+                    {formatLinkLabel(vlnk, true)}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -455,12 +575,29 @@ export default function PublicProfileScreen() {
       </View>
 
       {coverageDistricts.length > 0 && (
-        <View style={styles.aboutSection}>
-          <Text style={styles.sectionTitle}>Areas Covered ({profile.service_state || 'Malaysia'})</Text>
+        <View
+          style={[
+            styles.aboutSection,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              borderBottomColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Areas Covered ({profile.service_state || 'Malaysia'})
+          </Text>
           <View style={styles.skillsWrapper}>
             {coverageDistricts.map((area: string, idx: number) => (
-              <View key={idx} style={styles.areaBadge}>
-                <Text style={styles.areaBadgeTxt}>{area}</Text>
+              <View
+                key={idx}
+                style={[
+                  styles.areaBadge,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.areaBadgeTxt, { color: colors.text }]}>{area}</Text>
               </View>
             ))}
           </View>
@@ -468,29 +605,71 @@ export default function PublicProfileScreen() {
       )}
 
       {(profile.certifications || profile.license_doc_url || profile.education) && (
-        <View style={[styles.aboutSection, profile.license_verified && { borderColor: '#10B981', borderWidth: 1.5 }]}>
+        <View
+          style={[
+            styles.aboutSection,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              borderBottomColor: colors.border,
+            },
+            profile.license_verified && { borderColor: colors.success, borderWidth: 1.5 },
+          ]}
+        >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Business License & Training</Text>
-            <View style={[styles.statusPill, profile.license_verified ? styles.statusPillGreen : styles.statusPillGray]}>
-              <Text style={[styles.statusPillTxt, { color: profile.license_verified ? '#065F46' : '#64748B' }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 0 }]}>
+              Business License & Training
+            </Text>
+            <View
+              style={[
+                styles.statusPill,
+                { backgroundColor: profile.license_verified ? colors.successSoft : colors.surfaceMuted },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusPillTxt,
+                  { color: profile.license_verified ? colors.success : colors.textSecondary },
+                ]}
+              >
                 {profile.license_verified ? 'VERIFIED' : 'SUBMITTED'}
               </Text>
             </View>
           </View>
 
-          {profile.license_type ? <Text style={styles.bioText}>• Type: {profile.license_type}</Text> : null}
-          {profile.certifications ? <Text style={styles.bioText}>• License No: {profile.certifications}</Text> : null}
-          {profile.education ? <Text style={styles.bioText}>• Training: {profile.education}</Text> : null}
+          {profile.license_type ? (
+            <Text style={[styles.bioText, { color: colors.textSecondary }]}>
+              • Type: {profile.license_type}
+            </Text>
+          ) : null}
+          {profile.certifications ? (
+            <Text style={[styles.bioText, { color: colors.textSecondary }]}>
+              • License No: {profile.certifications}
+            </Text>
+          ) : null}
+          {profile.education ? (
+            <Text style={[styles.bioText, { color: colors.textSecondary }]}>
+              • Training: {profile.education}
+            </Text>
+          ) : null}
           {profile.license_doc_url ? (
-            <TouchableOpacity style={[styles.linkBtn, { marginTop: 10 }]} onPress={() => openSafeUrl(profile.license_doc_url)}>
-              <Text style={styles.linkBtnTxt}>View License Photo →</Text>
+            <TouchableOpacity
+              style={[
+                styles.linkBtn,
+                { marginTop: 10, backgroundColor: colors.bg, borderColor: colors.borderStrong },
+              ]}
+              onPress={() => openSafeUrl(profile.license_doc_url)}
+            >
+              <Text style={[styles.linkBtnTxt, { color: isDark ? colors.brand : '#2563EB' }]}>
+                View License Photo →
+              </Text>
             </TouchableOpacity>
           ) : null}
         </View>
       )}
 
       {services.length > 0 && (
-        <Text style={[styles.sectionTitle, { marginLeft: 20, marginBottom: 12, marginTop: 10 }]}>
+        <Text style={[styles.sectionTitle, { color: colors.text, marginLeft: 20, marginBottom: 12, marginTop: 10 }]}>
           Service Packages ({services.length})
         </Text>
       )}
@@ -498,15 +677,29 @@ export default function PublicProfileScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.topNav}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.topNav,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <View style={styles.topNavInner}>
           <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
-            <Text style={styles.backTxt}>← Back</Text>
+            <Text style={[styles.backTxt, { color: colors.text }]}>← Back</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.shareBtn} onPress={handleShareProfile}>
-            <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E293B' }}>Share</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <ThemeToggleButton compact />
+            <TouchableOpacity
+              style={[
+                styles.shareBtn,
+                { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+              ]}
+              onPress={handleShareProfile}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>Share</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -522,33 +715,54 @@ export default function PublicProfileScreen() {
         ListHeaderComponent={renderHeader}
         numColumns={2}
         columnWrapperStyle={styles.listRow}
-        contentContainerStyle={[styles.listContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}
+        contentContainerStyle={[
+          styles.listContent,
+          { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' },
+        ]}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={null}
         renderItem={({ item }) => {
           const safeImgs = parseJsonArray(item.image_urls);
           return (
             <TouchableOpacity
-              style={[styles.productCard, { width: cardWidth }]}
+              style={[
+                styles.productCard,
+                {
+                  width: cardWidth,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
               activeOpacity={0.9}
               onPress={() => router.push({ pathname: '/service-detail', params: { id: item.id } })}
             >
               {safeImgs.length > 0 ? (
                 <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
               ) : (
-                <View style={[styles.productCoverImg, { backgroundColor: '#FEF9C3', justifyContent: 'center', alignItems: 'center' }]}>
+                <View
+                  style={[
+                    styles.productCoverImg,
+                    { backgroundColor: colors.brandSoft, justifyContent: 'center', alignItems: 'center' },
+                  ]}
+                >
                   <Text style={{ color: '#D97706', fontSize: 20 }}>⚡️</Text>
                 </View>
               )}
               <View style={styles.productCardContent}>
-                <Text style={styles.productTitleText} numberOfLines={2}>{item.title}</Text>
+                <Text style={[styles.productTitleText, { color: colors.text }]} numberOfLines={2}>
+                  {item.title}
+                </Text>
                 <View style={styles.ratingRowCard}>
                   <Text style={styles.starIconCard}>★</Text>
-                  <Text style={styles.ratingScoreCard}>{item.rating || '5.0'}</Text>
+                  <Text style={[styles.ratingScoreCard, { color: colors.text }]}>
+                    {item.rating || '5.0'}
+                  </Text>
                 </View>
-                <View style={styles.priceRowCard}>
-                  <Text style={styles.fromTxtCard}>FROM</Text>
-                  <Text style={styles.actualPriceCard}>MYR {item.price_lite}</Text>
+                <View style={[styles.priceRowCard, { borderTopColor: colors.border }]}>
+                  <Text style={[styles.fromTxtCard, { color: colors.textMuted }]}>FROM</Text>
+                  <Text style={[styles.actualPriceCard, { color: colors.accentPrice }]}>
+                    MYR {item.price_lite}
+                  </Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -571,80 +785,78 @@ export default function PublicProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  topNav: { backgroundColor: '#FFF', borderBottomWidth: 1, borderColor: '#F1F5F9', zIndex: 10 },
+  topNav: { borderBottomWidth: 1, zIndex: 10 },
   topNavInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, maxWidth: 860, width: '100%', alignSelf: 'center' },
   backBtn: { paddingVertical: 5 },
-  backTxt: { fontSize: 15, fontWeight: '800', color: '#1E293B' },
-  shareBtn: { paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' },
+  backTxt: { fontSize: 15, fontWeight: '800' },
+  shareBtn: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1 },
   toastBar: { backgroundColor: '#1E1E1E', padding: 10, alignItems: 'center' },
   toastTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '800' },
-  headerSection: { backgroundColor: '#F8FAFC', paddingBottom: 10 },
-  profileCard: { alignItems: 'center', backgroundColor: '#FFF', padding: 26, paddingBottom: 24, borderBottomWidth: 1, borderColor: '#F1F5F9' },
+  headerSection: { paddingBottom: 10 },
+  profileCard: { alignItems: 'center', padding: 26, paddingBottom: 24, borderBottomWidth: 1 },
   avatarWrapper: { position: 'relative', marginBottom: 14 },
   avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#FDCB02' },
-  avatarPlaceholder: { width: 96, height: 96, borderRadius: 48, backgroundColor: '#FEF9C3', borderWidth: 2, borderColor: '#FDCB02', justifyContent: 'center', alignItems: 'center' },
-  avatarInitial: { fontSize: 34, fontWeight: '900', color: '#1E1E1E' },
-  onlineDot: { position: 'absolute', bottom: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#10B981', borderWidth: 3, borderColor: '#FFF' },
-  name: { fontSize: 22, fontWeight: '900', color: '#1E293B', marginBottom: 4, textAlign: 'center' },
-  tagline: { fontSize: 14, color: '#64748B', fontWeight: '600', marginBottom: 10, textAlign: 'center' },
+  avatarPlaceholder: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
+  avatarInitial: { fontSize: 34, fontWeight: '900' },
+  onlineDot: { position: 'absolute', bottom: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#10B981', borderWidth: 3 },
+  name: { fontSize: 22, fontWeight: '900', marginBottom: 4, textAlign: 'center' },
+  tagline: { fontSize: 14, fontWeight: '600', marginBottom: 10, textAlign: 'center' },
   badgesWrap: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginBottom: 10 },
   proPill: { backgroundColor: '#1E1E1E', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: '#FDCB02' },
   proPillTxt: { fontSize: 10, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.4 },
-  verifiedPill: { backgroundColor: '#DCFCE7', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: '#10B981' },
-  verifiedPillTxt: { fontSize: 10, fontWeight: '900', color: '#065F46', letterSpacing: 0.4 },
-  categoryQuoteStrip: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, backgroundColor: '#FEFCE8', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#FDCB02', marginBottom: 10 },
-  catStripTxt: { fontSize: 12, fontWeight: '800', color: '#1E1E1E' },
-  rateStripTxt: { fontSize: 12, fontWeight: '700', color: '#854D0E' },
+  verifiedPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
+  verifiedPillTxt: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
+  categoryQuoteStrip: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8, borderWidth: 1, marginBottom: 10 },
+  catStripTxt: { fontSize: 12, fontWeight: '800' },
+  rateStripTxt: { fontSize: 12, fontWeight: '700' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
   star: { color: '#F59E0B', fontSize: 16, marginRight: 4, marginTop: -2 },
-  ratingScore: { fontSize: 15, fontWeight: '900', color: '#1E293B', marginRight: 6 },
-  ratingCount: { fontSize: 13, fontWeight: '600', color: '#94A3B8' },
+  ratingScore: { fontSize: 15, fontWeight: '900', marginRight: 6 },
+  ratingCount: { fontSize: 13, fontWeight: '600' },
   whatsappDirectBtn: { backgroundColor: '#25D366', paddingVertical: 15, paddingHorizontal: 20, borderRadius: 10, width: '100%', alignItems: 'center' },
   whatsappDirectTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
-  contactBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 20, borderRadius: 10, width: '100%', alignItems: 'center' },
-  contactBtnTxt: { color: '#1E1E1E', fontSize: 15, fontWeight: '900' },
-  lockedWaNote: { fontSize: 11, color: '#94A3B8', textAlign: 'center', marginTop: 2 },
-  editBtn: { backgroundColor: '#F1F5F9', paddingVertical: 14, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0' },
-  editBtnTxt: { color: '#1E293B', fontSize: 13, fontWeight: '800' },
+  contactBtn: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 10, width: '100%', alignItems: 'center' },
+  contactBtnTxt: { fontSize: 15, fontWeight: '900' },
+  lockedWaNote: { fontSize: 11, textAlign: 'center', marginTop: 2 },
+  editBtn: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', borderWidth: 1 },
+  editBtnTxt: { fontSize: 13, fontWeight: '800' },
   ownerUpgradeBanner: { backgroundColor: '#1E1E1E', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: '#FDCB02', alignItems: 'center' },
   ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '900', textAlign: 'center' },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#FFF', padding: 20, marginBottom: 10, borderBottomWidth: 1, borderColor: '#F1F5F9' },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 20, marginBottom: 10, borderBottomWidth: 1 },
   statBox: { width: '50%', marginBottom: 14, paddingRight: 8 },
-  statLabel: { fontSize: 11, color: '#64748B', fontWeight: '700', marginBottom: 4 },
-  statValue: { fontSize: 13, color: '#1E293B', fontWeight: '800' },
-  aboutSection: { backgroundColor: '#FFF', padding: 20, marginBottom: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#F1F5F9' },
-  sectionTitle: { fontSize: 16, fontWeight: '900', color: '#1E293B', marginBottom: 12 },
-  bioText: { fontSize: 14, color: '#475569', lineHeight: 22 },
-  divider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 18 },
+  statLabel: { fontSize: 11, fontWeight: '700', marginBottom: 4 },
+  statValue: { fontSize: 13, fontWeight: '800' },
+  aboutSection: { padding: 20, marginBottom: 10, borderTopWidth: 1, borderBottomWidth: 1 },
+  sectionTitle: { fontSize: 16, fontWeight: '900', marginBottom: 12 },
+  bioText: { fontSize: 14, lineHeight: 22 },
+  divider: { height: 1, marginVertical: 18 },
   galleryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  galleryItem: { width: '48%', aspectRatio: 1.25, borderRadius: 10, overflow: 'hidden', backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
+  galleryItem: { width: '48%', aspectRatio: 1.25, borderRadius: 10, overflow: 'hidden', borderWidth: 1 },
   galleryItemDesktop: { width: '31.5%' },
   galleryImg: { width: '100%', height: '100%', resizeMode: 'cover' },
   skillsWrapper: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  skillChip: { backgroundColor: '#FEFCE8', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#FDCB02' },
-  skillTxt: { fontSize: 13, color: '#1E293B', fontWeight: '700' },
-  areaBadge: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
-  areaBadgeTxt: { fontSize: 12, color: '#1E293B', fontWeight: '700' },
+  skillChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  skillTxt: { fontSize: 13, fontWeight: '700' },
+  areaBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  areaBadgeTxt: { fontSize: 12, fontWeight: '700' },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusPillGreen: { backgroundColor: '#DCFCE7' },
-  statusPillGray: { backgroundColor: '#F1F5F9' },
   statusPillTxt: { fontSize: 10, fontWeight: '900' },
-  linkBtn: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' },
-  linkBtnTxt: { fontSize: 13, fontWeight: '800', color: '#2563EB' },
+  linkBtn: { padding: 12, borderRadius: 8, borderWidth: 1 },
+  linkBtnTxt: { fontSize: 13, fontWeight: '800' },
   listContent: { paddingBottom: 140 },
   listRow: { paddingHorizontal: 15, justifyContent: 'space-between', marginBottom: 15 },
-  productCard: { backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' },
+  productCard: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
   productCoverImg: { width: '100%', height: 115, resizeMode: 'cover' },
   productCardContent: { padding: 12 },
-  productTitleText: { fontSize: 12, fontWeight: '700', color: '#1E293B', lineHeight: 18, height: 36, marginBottom: 8 },
+  productTitleText: { fontSize: 12, fontWeight: '700', lineHeight: 18, height: 36, marginBottom: 8 },
   ratingRowCard: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   starIconCard: { color: '#F59E0B', fontSize: 11, marginRight: 2, marginTop: -2 },
-  ratingScoreCard: { fontSize: 11, fontWeight: '800', color: '#1E293B' },
-  priceRowCard: { borderTopWidth: 1, borderColor: '#F1F5F9', paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fromTxtCard: { fontSize: 8, fontWeight: '800', color: '#94A3B8' },
-  actualPriceCard: { fontSize: 13, fontWeight: '900', color: '#1E293B' },
+  ratingScoreCard: { fontSize: 11, fontWeight: '800' },
+  priceRowCard: { borderTopWidth: 1, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  fromTxtCard: { fontSize: 8, fontWeight: '800' },
+  actualPriceCard: { fontSize: 13, fontWeight: '900' },
   lightboxOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   lightboxCloseBtn: { position: 'absolute', top: 50, right: 24, backgroundColor: '#FDCB02', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, zIndex: 20 },
   lightboxCloseTxt: { fontSize: 13, fontWeight: '900', color: '#1E1E1E' },
