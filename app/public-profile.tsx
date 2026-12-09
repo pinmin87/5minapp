@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Full Light & Dark Theme Sync + Clickable WhatsApp Direct + Work Gallery)
+// app/public-profile.tsx (Full Light & Dark Theme Sync + Clean Header + Clickable WhatsApp Direct + Work Gallery)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -17,7 +17,7 @@ import {
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { ThemeToggleButton, useTheme } from '../theme';
+import { useTheme } from '../theme';
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
@@ -688,18 +688,15 @@ export default function PublicProfileScreen() {
           <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
             <Text style={[styles.backTxt, { color: colors.text }]}>← Back</Text>
           </TouchableOpacity>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <ThemeToggleButton compact />
-            <TouchableOpacity
-              style={[
-                styles.shareBtn,
-                { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
-              ]}
-              onPress={handleShareProfile}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>Share</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={[
+              styles.shareBtn,
+              { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+            ]}
+            onPress={handleShareProfile}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>Share</Text>
+          </TouchableOpacity>
         </View>
       </View>
 

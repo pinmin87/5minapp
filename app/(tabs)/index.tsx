@@ -16,7 +16,7 @@ import {
 import { LocalFeaturedProvidersCarousel, RegionalHeroBannerCarousel } from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import { supabase } from '../../lib/supabase';
-import { ThemeToggleButton, useResponsiveUI, useTheme } from '../../theme';
+import { useResponsiveUI, useTheme } from '../../theme';
 
 const POPULAR_CATEGORIES = [
   { name: 'House Cleaning', icon: '🧹', lightBg: '#FFFBEB', darkBg: '#272318' },
@@ -153,13 +153,10 @@ export default function HomeScreen() {
         ]}
       >
         <View style={[styles.headerInnerRow, { maxWidth: containerMaxWidth }]}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={[styles.brandTitle, { color: colors.brand }]}>5minute.</Text>
-            <Text style={[styles.heroSlogan, { color: colors.headerText }]}>
-              Find Trusted Local Skilled Workers Near You
-            </Text>
-          </View>
-          <ThemeToggleButton />
+          <Text style={[styles.brandTitle, { color: colors.brand }]}>5minute.</Text>
+          <Text style={[styles.heroSlogan, { color: colors.headerText }]}>
+            Find Trusted Local Skilled Workers Near You
+          </Text>
         </View>
       </View>
 
@@ -344,9 +341,6 @@ const styles = StyleSheet.create({
   headerInnerRow: {
     width: '100%',
     alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   brandTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
   heroSlogan: { fontSize: 15, fontWeight: '700', marginTop: 3, lineHeight: 21 },

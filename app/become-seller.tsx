@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Full Light & Dark Theme Sync + Simple English + Sub Category * + Multi-Link + Photo Limit)
+// app/become-seller.tsx (Full Light & Dark Theme Sync + Clean Header + Simple English + Sub Category * + Multi-Link)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { ThemeToggleButton, useTheme } from '../theme';
+import { useTheme } from '../theme';
 
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
@@ -731,7 +731,7 @@ export default function BecomeSellerScreen() {
           <Text style={[styles.backTxt, { color: colors.textSecondary }]}>← Back</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.text }]}>Service Provider Profile</Text>
-        <ThemeToggleButton compact />
+        <View style={{ width: 60 }} />
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">

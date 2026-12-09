@@ -1,9 +1,10 @@
-// app/(tabs)/two.tsx (完整无损版：Pro订阅置顶 + My Ads Manager入口 + 多角色Admin入口 + 11项完整度同步 + 7天清算引擎)
+// app/(tabs)/two.tsx (完整无损版：Account Settings 内置 Light/Dark Mode + My Ads Manager + Admin入口 + 7天清算引擎)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import SellerJobBoard from '../../components/seller/SellerJobBoard';
 import { supabase } from '../../lib/supabase';
+import { ThemeToggleButton, useTheme } from '../../theme';
 
 const SERVICE_STATUS_TABS = ['ACTIVE', 'PENDING APPROVAL', 'REQUIRES MODIFICATION', 'DRAFT', 'DENIED', 'PAUSED'];
 const BILLING_TABS = ['Billing history', 'Billing info', 'Balances', 'Payment methods', 'Ongoing payments'];
@@ -67,12 +68,31 @@ if (!g.CatDoesStore) {
   };
 }
 
-const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '' }: any) => (
-  <TouchableOpacity activeOpacity={0.6} style={[styles.menuItem, !isLast && styles.menuItemBorder]} onPress={onPress}>
+const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors }: any) => (
+  <TouchableOpacity
+    activeOpacity={0.6}
+    style={[
+      styles.menuItem,
+      !isLast && [styles.menuItemBorder, { borderBottomColor: colors?.border || '#F1F5F9' }],
+    ]}
+    onPress={onPress}
+  >
     {icon && <Text style={styles.menuIcon}>{icon}</Text>}
-    <Text style={styles.menuTitle}>{title}</Text>
+    <Text style={[styles.menuTitle, { color: colors?.text || '#334155' }]}>{title}</Text>
     {badgeText ? (
-      <View style={styles.menuBadge}><Text style={styles.menuBadgeTxt}>{badgeText}</Text></View>
+      <View
+        style={[
+          styles.menuBadge,
+          {
+            backgroundColor: colors?.brandSoft || '#FEF9C3',
+            borderColor: colors?.brand || '#FDCB02',
+          },
+        ]}
+      >
+        <Text style={[styles.menuBadgeTxt, { color: colors?.mode === 'dark' ? colors.brand : '#1E1E1E' }]}>
+          {badgeText}
+        </Text>
+      </View>
     ) : null}
   </TouchableOpacity>
 );
@@ -358,6 +378,7 @@ const SellerEarningsLocal = (props: any) => {
 };
 
 export default function ProfileScreen() {
+  const { colors, isDark, setThemeMode } = useTheme();
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -651,15 +672,15 @@ export default function ProfileScreen() {
     return (
       <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
         <TouchableOpacity style={styles.billingBackBtn} onPress={() => setActiveView('menu')}>
-          <Text style={styles.billingBackTxt}>← Back to Menu</Text>
+          <Text style={[styles.billingBackTxt, { color: colors.text }]}>← Back to Menu</Text>
         </TouchableOpacity>
-        <Text style={styles.billingMainTitle}>Billing and payments</Text>
+        <Text style={[styles.billingMainTitle, { color: colors.text }]}>Billing and payments</Text>
 
-        <View style={styles.billingTabsWrapper}>
+        <View style={[styles.billingTabsWrapper, { borderBottomColor: colors.border }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.billingTabsContainer}>
             {BILLING_TABS.map((tab: string) => (
               <TouchableOpacity key={tab} style={[styles.billingTab, billingTab === tab && styles.billingTabActive]} onPress={() => setBillingTab(tab)}>
-                <Text style={[styles.billingTabTxt, billingTab === tab && styles.billingTabTxtActive]}>{tab}</Text>
+                <Text style={[styles.billingTabTxt, billingTab === tab && { color: colors.text }]}>{tab}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -682,13 +703,13 @@ export default function ProfileScreen() {
                     <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '600' }}>Selected ({selectedInvoices.length})</Text>
                     <TouchableOpacity style={styles.billingDownloadBtn} onPress={handleDownloadSelectedPDF}>
                       <Text style={{ color: '#E11D48', marginRight: 6, fontWeight: '800' }}>📄</Text>
-                      <Text style={[styles.billingDownloadTxt, { color: '#1E293B' }]}>Download selected</Text>
+                      <Text style={[styles.billingDownloadTxt, { color: colors.text }]}>Download selected</Text>
                     </TouchableOpacity>
                   </>
                 )}
                 <TouchableOpacity style={styles.billingDownloadBtn} onPress={handleDownloadReport}>
-                  <Text style={{ color: '#1E1E1E', marginRight: 6, fontWeight: '800' }}>📄</Text>
-                  <Text style={styles.billingDownloadTxt}>Download report</Text>
+                  <Text style={{ color: colors.text, marginRight: 6, fontWeight: '800' }}>📄</Text>
+                  <Text style={[styles.billingDownloadTxt, { color: colors.text }]}>Download report</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -730,46 +751,46 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={{ maxWidth: 600 }}>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Full name</Text>
-                <TextInput style={styles.formInput} value={billName} onChangeText={setBillName} placeholder="Enter your full name" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>Full name</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billName} onChangeText={setBillName} placeholder="Enter your full name" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Company name</Text>
-                <TextInput style={styles.formInput} value={billCompany} onChangeText={setBillCompany} placeholder="Optional" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>Company name</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billCompany} onChangeText={setBillCompany} placeholder="Optional" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Country</Text>
-                <TouchableOpacity style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]} onPress={() => setShowCountryDropdown(true)}>
-                  <Text style={{ color: billCountry ? '#1E293B' : '#94A3B8', fontSize: 14 }}>{billCountry || 'Select a country'}</Text>
+                <Text style={[styles.formLabel, { color: colors.text }]}>Country</Text>
+                <TouchableOpacity style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]} onPress={() => setShowCountryDropdown(true)}>
+                  <Text style={{ color: billCountry ? colors.text : '#94A3B8', fontSize: 14 }}>{billCountry || 'Select a country'}</Text>
                   <Text style={{ color: '#94A3B8', fontSize: 12 }}>▼</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>State/Region</Text>
-                <TextInput style={styles.formInput} value={billState} onChangeText={setBillState} placeholder="e.g. Johor / Selangor" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>State/Region</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billState} onChangeText={setBillState} placeholder="e.g. Johor / Selangor" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Address</Text>
-                <TextInput style={styles.formInput} value={billAddress} onChangeText={setBillAddress} placeholder="Street or POB" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>Address</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billAddress} onChangeText={setBillAddress} placeholder="Street or POB" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>City</Text>
-                <TextInput style={styles.formInput} value={billCity} onChangeText={setBillCity} placeholder="e.g. Johor Bahru" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>City</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billCity} onChangeText={setBillCity} placeholder="e.g. Johor Bahru" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Postal code</Text>
-                <TextInput style={styles.formInput} value={billZip} onChangeText={setBillZip} placeholder="Enter postal code" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>Postal code</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billZip} onChangeText={setBillZip} placeholder="Enter postal code" placeholderTextColor="#94A3B8" />
               </View>
               <View style={styles.formRow}>
-                <Text style={styles.formLabel}>Tax ID / SSM / ACRA No.</Text>
-                <TextInput style={styles.formInput} value={billTax} onChangeText={setBillTax} placeholder="Optional" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: colors.text }]}>Tax ID / SSM / ACRA No.</Text>
+                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billTax} onChangeText={setBillTax} placeholder="Optional" placeholderTextColor="#94A3B8" />
               </View>
 
               <View style={{ marginTop: 20 }}>
-                <Text style={[styles.formLabel, { fontSize: 15 }]}>Invoices</Text>
+                <Text style={[styles.formLabel, { fontSize: 15, color: colors.text }]}>Invoices</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 30 }}>
                   <CustomCheckbox value={billEmailInvoices} onValueChange={setBillEmailInvoices} />
-                  <Text style={{ fontSize: 13, color: '#334155', marginLeft: 10 }}>I want to get invoices via email as well.</Text>
+                  <Text style={{ fontSize: 13, color: colors.textSecondary, marginLeft: 10 }}>I want to get invoices via email as well.</Text>
                 </View>
               </View>
 
@@ -794,28 +815,28 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 25 }}>
               <View style={{ flex: 1, minWidth: 320 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 15 }}>5minute Balance</Text>
-                <View style={styles.balanceCard}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 15 }}>5minute Balance</Text>
+                <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                     <Text style={styles.balanceLabel}>Earnings ⓘ</Text>
                     <TouchableOpacity onPress={() => setActiveView('seller_earnings')}><Text style={styles.balanceLink}>Your Earnings Page</Text></TouchableOpacity>
                   </View>
-                  <Text style={styles.balanceAmt}>MYR {metrics?.available?.toFixed(2) || '0.00'}</Text>
+                  <Text style={[styles.balanceAmt, { color: colors.text }]}>MYR {metrics?.available?.toFixed(2) || '0.00'}</Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 30 }]}>Available for withdrawal or purchases.</Text>
-                  <View style={[styles.secDivider, { marginVertical: 25 }]} />
+                  <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: colors.border }]} />
                   <Text style={[styles.balanceLabel, { marginBottom: 12 }]}>From canceled orders ⓘ</Text>
-                  <Text style={[styles.balanceAmt, { fontSize: 24, marginBottom: 10 }]}>MYR 0.00</Text>
+                  <Text style={[styles.balanceAmt, { fontSize: 24, marginBottom: 10, color: colors.text }]}>MYR 0.00</Text>
                 </View>
               </View>
 
               <View style={{ flex: 1, minWidth: 320 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 15 }}>5minute Credits</Text>
-                <View style={styles.balanceCard}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 15 }}>5minute Credits</Text>
+                <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <Text style={[styles.balanceLabel, { marginBottom: 20 }]}>Credits ⓘ</Text>
-                  <Text style={styles.balanceAmt}>MYR 0.00</Text>
+                  <Text style={[styles.balanceAmt, { color: colors.text }]}>MYR 0.00</Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 30 }]}>Use for purchases.</Text>
-                  <View style={[styles.secDivider, { marginVertical: 25 }]} />
-                  <Text style={{ fontSize: 18, fontWeight: '800', color: '#1E293B', marginBottom: 12 }}>Like to earn some credits?</Text>
+                  <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: colors.border }]} />
+                  <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 12 }}>Like to earn some credits?</Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 20 }]}>Refer people you know and everyone benefits!</Text>
                   <TouchableOpacity style={styles.yellowBtnCentered} onPress={() => showCustomAlert('Referral', 'Share your 5minute link via WhatsApp to earn credits!')}>
                     <Text style={styles.yellowBtnTxt}>Earn 5minute Credits</Text>
@@ -829,22 +850,22 @@ export default function ProfileScreen() {
         {billingTab === 'Payment methods' && (
           <View style={styles.billingContent}>
             {savedPaymentMethods.map((pm: any, idx: number) => (
-              <View key={idx} style={styles.savedPaymentRow}>
+              <View key={idx} style={[styles.savedPaymentRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <Text style={styles.savedPaymentIcon}>{pm.type === 'card' ? '💳' : '🅿️'}</Text>
-                <Text style={styles.savedPaymentTitle}>{pm.type === 'card' ? 'Credit or debit card' : 'PayPal'}</Text>
+                <Text style={[styles.savedPaymentTitle, { color: colors.text }]}>{pm.type === 'card' ? 'Credit or debit card' : 'PayPal'}</Text>
                 <Text style={styles.savedPaymentStatus}>● Connected</Text>
               </View>
             ))}
-            <TouchableOpacity style={styles.addPaymentCard} onPress={() => setAddPaymentModalVisible(true)}>
-              <Text style={styles.addPaymentPlus}>+</Text>
-              <Text style={styles.addPaymentTxt}>Add a payment method</Text>
+            <TouchableOpacity style={[styles.addPaymentCard, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={() => setAddPaymentModalVisible(true)}>
+              <Text style={[styles.addPaymentPlus, { color: colors.text }]}>+</Text>
+              <Text style={[styles.addPaymentTxt, { color: colors.text }]}>Add a payment method</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {billingTab === 'Ongoing payments' && (
           <View style={styles.billingContent}>
-            <View style={styles.ongoingTableWrapper}>
+            <View style={[styles.ongoingTableWrapper, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                 <View style={{ minWidth: 800 }}>
                   <View style={styles.ongoingTableHeader}>
@@ -856,7 +877,7 @@ export default function ProfileScreen() {
                     <Text style={[styles.tableColHeader, { flex: 1.5 }]}>Payment method</Text>
                   </View>
                   <View style={styles.ongoingEmptyState}>
-                    <Text style={styles.ongoingEmptyTitle}>You don't have any ongoing payments</Text>
+                    <Text style={[styles.ongoingEmptyTitle, { color: colors.text }]}>You don't have any ongoing payments</Text>
                     <Text style={styles.ongoingEmptyIllustration}>⚡️</Text>
                   </View>
                 </View>
@@ -870,31 +891,213 @@ export default function ProfileScreen() {
 
   const renderAccountSettingsMenu = () => (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}>
-        <Text style={styles.innerBackTxt}>← Back to Menu</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('menu')}>
+        <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Menu</Text>
       </TouchableOpacity>
-      <View style={styles.acctHeaderBlock}><Text style={styles.acctMainTitle}>Account Settings</Text><Text style={styles.acctSubtext}>Manage your personal information, account security, and notification preferences.</Text></View>
-      <View style={styles.acctGrid}><TouchableOpacity style={styles.acctCard} onPress={() => setActiveView('personal_info')}><Text style={styles.acctCardIcon}>👤</Text><Text style={styles.acctCardTitle}>Personal info</Text><Text style={styles.acctCardDesc}>Provide personal details and how we can reach you.</Text></TouchableOpacity><TouchableOpacity style={styles.acctCard} onPress={() => setActiveView('account_security')}><Text style={styles.acctCardIcon}>🔒</Text><Text style={styles.acctCardTitle}>Account security</Text><Text style={styles.acctCardDesc}>Manage your password, login methods, and account status.</Text></TouchableOpacity><TouchableOpacity style={styles.acctCard} onPress={() => setActiveView('notifications')}><Text style={styles.acctCardIcon}>🔔</Text><Text style={styles.acctCardTitle}>Notifications</Text><Text style={styles.acctCardDesc}>Decide how you'd like to stay updated on your 5minute activity.</Text></TouchableOpacity></View>
+      <View style={styles.acctHeaderBlock}>
+        <Text style={[styles.acctMainTitle, { color: colors.text }]}>Account Settings</Text>
+        <Text style={[styles.acctSubtext, { color: colors.textSecondary }]}>
+          Manage your appearance, personal information, security, and notifications.
+        </Text>
+      </View>
+
+      {/* Appearance / Light & Dark Mode Card inside Account Settings */}
+      <View
+        style={[
+          styles.acctCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: isDark ? colors.brandBorder : colors.border,
+          },
+        ]}
+      >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 22 }}>{isDark ? '🌙' : '☀️'}</Text>
+            <Text style={[styles.acctCardTitle, { color: colors.text, marginBottom: 0 }]}>
+              Appearance (Light / Dark Mode)
+            </Text>
+          </View>
+          <ThemeToggleButton compact />
+        </View>
+        <Text style={[styles.acctCardDesc, { color: colors.textSecondary, marginBottom: 14 }]}>
+          Choose how 5minute looks across all screens. Changes apply immediately everywhere.
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.themeChoiceBtn,
+              {
+                backgroundColor: !isDark ? colors.brand : colors.surfaceMuted,
+                borderColor: !isDark ? '#1E1E1E' : colors.borderStrong,
+              },
+            ]}
+            onPress={() => setThemeMode('light')}
+          >
+            <Text style={[styles.themeChoiceTxt, { color: !isDark ? '#1E1E1E' : colors.text }]}>
+              ☀️ Light Mode
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.themeChoiceBtn,
+              {
+                backgroundColor: isDark ? colors.brand : colors.surfaceMuted,
+                borderColor: isDark ? colors.brand : colors.borderStrong,
+              },
+            ]}
+            onPress={() => setThemeMode('dark')}
+          >
+            <Text style={[styles.themeChoiceTxt, { color: isDark ? '#1E1E1E' : colors.text }]}>
+              🌙 Dark Mode
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={styles.acctGrid}>
+        <TouchableOpacity
+          style={[styles.acctCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          onPress={() => setActiveView('personal_info')}
+        >
+          <Text style={styles.acctCardIcon}>👤</Text>
+          <Text style={[styles.acctCardTitle, { color: colors.text }]}>Personal info</Text>
+          <Text style={[styles.acctCardDesc, { color: colors.textSecondary }]}>
+            Provide personal details and how we can reach you.
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.acctCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          onPress={() => setActiveView('account_security')}
+        >
+          <Text style={styles.acctCardIcon}>🔒</Text>
+          <Text style={[styles.acctCardTitle, { color: colors.text }]}>Account security</Text>
+          <Text style={[styles.acctCardDesc, { color: colors.textSecondary }]}>
+            Manage your password, login methods, and account status.
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.acctCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          onPress={() => setActiveView('notifications')}
+        >
+          <Text style={styles.acctCardIcon}>🔔</Text>
+          <Text style={[styles.acctCardTitle, { color: colors.text }]}>Notifications</Text>
+          <Text style={[styles.acctCardDesc, { color: colors.textSecondary }]}>
+            Decide how you'd like to stay updated on your 5minute activity.
+          </Text>
+        </TouchableOpacity>
+      </View>
     </ScrollView>
   );
 
   const renderPersonalInfo = () => (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('account_settings')}>
-        <Text style={styles.innerBackTxt}>← Back to Account Settings</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('account_settings')}>
+        <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Account Settings</Text>
       </TouchableOpacity>
-      <Text style={styles.acctMainTitle}>Personal info</Text>
-      <View style={styles.piContainer}><View style={styles.piList}>{[{ label: 'Full name', value: profile?.full_name || '', field: 'name' as const }, { label: 'Display name', value: profile?.display_name || '', field: 'name' as const }, { label: 'Email address', value: user?.email || '', field: 'email' as const }, { label: 'Visibility', value: profile?.visibility || 'Online', field: 'visibility' as const }].map(item => (<View key={item.label} style={styles.piRow}><View style={{ flex: 1 }}><Text style={styles.piLabel}>{item.label}</Text><Text style={styles.piValue}>{item.value || 'Not set'}</Text></View><TouchableOpacity onPress={() => openEditModal(item.field, item.value)}><Text style={styles.piActionText}>{item.field === 'visibility' ? 'Change' : 'Edit'}</Text></TouchableOpacity></View>))}</View><View style={styles.piInfoCard}><View style={styles.piInfoIconBox}><Text style={styles.piInfoIcon}>🛡️</Text></View><Text style={styles.piInfoTitle}>Which details can be edited?</Text><Text style={styles.piInfoDesc}>Contact info and display names can be edited. Personal identities require verification.</Text></View></View>
+      <Text style={[styles.acctMainTitle, { color: colors.text }]}>Personal info</Text>
+      <View style={styles.piContainer}>
+        <View style={styles.piList}>
+          {[
+            { label: 'Full name', value: profile?.full_name || '', field: 'name' as const },
+            { label: 'Display name', value: profile?.display_name || '', field: 'name' as const },
+            { label: 'Email address', value: user?.email || '', field: 'email' as const },
+            { label: 'Visibility', value: profile?.visibility || 'Online', field: 'visibility' as const },
+          ].map(item => (
+            <View key={item.label} style={[styles.piRow, { borderBottomColor: colors.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.piLabel, { color: colors.text }]}>{item.label}</Text>
+                <Text style={[styles.piValue, { color: colors.textSecondary }]}>{item.value || 'Not set'}</Text>
+              </View>
+              <TouchableOpacity onPress={() => openEditModal(item.field, item.value)}>
+                <Text style={[styles.piActionText, { color: isDark ? colors.brand : '#1E293B' }]}>
+                  {item.field === 'visibility' ? 'Change' : 'Edit'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+        <View style={[styles.piInfoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.piInfoIconBox}><Text style={styles.piInfoIcon}>🛡️</Text></View>
+          <Text style={[styles.piInfoTitle, { color: colors.text }]}>Which details can be edited?</Text>
+          <Text style={[styles.piInfoDesc, { color: colors.textSecondary }]}>
+            Contact info and display names can be edited. Personal identities require verification.
+          </Text>
+        </View>
+      </View>
     </ScrollView>
   );
 
   const renderAccountSecurity = () => (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('account_settings')}>
-        <Text style={styles.innerBackTxt}>← Back to Account Settings</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('account_settings')}>
+        <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Account Settings</Text>
       </TouchableOpacity>
-      <Text style={styles.acctMainTitle}>Account security</Text>
-      <View style={styles.secContainer}><View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: '#E2E8F0' }]}><Text style={styles.secSectionTitle}>PASSWORD</Text><View style={[styles.formRow, { marginTop: 20, flexDirection: 'row', alignItems: 'center' }]}><Text style={styles.secLabel}>Current password</Text><View style={styles.secInputWrapper}><TextInput style={styles.secInputInner} value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry={!showCurrentPassword} /><TouchableOpacity style={styles.eyeBtn} onPress={() => setShowCurrentPassword(!showCurrentPassword)}><Text>{showCurrentPassword ? '🙈' : '👁️'}</Text></TouchableOpacity></View></View><View style={[styles.formRow, { flexDirection: 'row', alignItems: 'center' }]}><Text style={styles.secLabel}>New password</Text><View style={styles.secInputWrapper}><TextInput style={styles.secInputInner} value={newPassword} onChangeText={setNewPassword} secureTextEntry={!showNewPassword} /><TouchableOpacity style={styles.eyeBtn} onPress={() => setShowNewPassword(!showNewPassword)}><Text>{showNewPassword ? '🙈' : '👁️'}</Text></TouchableOpacity></View></View><View style={[styles.formRow, { flexDirection: 'row', alignItems: 'center' }]}><Text style={styles.secLabel}>Confirm password</Text><View style={styles.secInputWrapper}><TextInput style={styles.secInputInner} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showConfirmPassword} /><TouchableOpacity style={styles.eyeBtn} onPress={() => setShowConfirmPassword(!showConfirmPassword)}><Text>{showConfirmPassword ? '🙈' : '👁️'}</Text></TouchableOpacity></View></View><Text style={styles.secHint}>At least 8 characters long, must contain uppercase, lowercase and a number.</Text><TouchableOpacity style={[styles.secYellowBtn, { alignSelf: 'flex-end', marginTop: 15 }]} onPress={handleChangePassword} disabled={isUpdatingPassword}>{isUpdatingPassword ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.secYellowBtnTxt}>Change password</Text>}</TouchableOpacity></View><View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: '#E2E8F0' }]}><Text style={styles.secSectionTitle}>ACCOUNT ACCESS</Text><View style={[styles.secRowTextBtn, { marginTop: 20 }]}><Text style={styles.secLabel}>Two-factor authentication</Text><Text style={styles.secDescText}>Adds an extra layer of security to your 5minute account.</Text><Switch value={tfaEnabled} onValueChange={setTfaEnabled} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} /></View></View><View style={[styles.secBlock, { borderBottomWidth: 0 }]}><Text style={styles.secSectionTitle}>ACCOUNT STATUS</Text><View style={[styles.secRowTextBtn, { marginTop: 20, alignItems: 'flex-start' }]}><Text style={styles.secLabel}>Visibility & status</Text><View style={{ flex: 1, marginRight: 20 }}><View style={[styles.statusTagLocalReadOnly, { alignSelf: 'flex-start', marginBottom: 6, paddingVertical: 4, backgroundColor: isDeactivated ? '#FFE4E6' : '#FEF9C3' }]}><Text style={[styles.statusTagTxtLocalReadOnly, { fontSize: 10, color: isDeactivated ? '#E11D48' : '#854D0E' }]}>{isDeactivated ? 'ACCOUNT DEACTIVATED' : 'ACCOUNT ACTIVE'}</Text></View><Text style={styles.secDescText}>{isDeactivated ? 'Your services are hidden and you cannot accept new orders.' : 'Your profile and services are public. Toggle below to change.'}</Text></View><TouchableOpacity onPress={() => setStatusModalVisible(true)}><Text style={[styles.piActionText, isDeactivated ? { color: '#15803D' } : { color: '#E11D48' }]}>{isDeactivated ? 'Reactivate' : 'Deactivate'}</Text></TouchableOpacity></View></View></View>
+      <Text style={[styles.acctMainTitle, { color: colors.text }]}>Account security</Text>
+      <View style={styles.secContainer}>
+        <View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: colors.border }]}>
+          <Text style={styles.secSectionTitle}>PASSWORD</Text>
+          <View style={[styles.formRow, { marginTop: 20, flexDirection: 'row', alignItems: 'center' }]}>
+            <Text style={[styles.secLabel, { color: colors.text }]}>Current password</Text>
+            <View style={[styles.secInputWrapper, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+              <TextInput style={[styles.secInputInner, { color: colors.text }]} value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry={!showCurrentPassword} />
+              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowCurrentPassword(!showCurrentPassword)}><Text>{showCurrentPassword ? '🙈' : '👁️'}</Text></TouchableOpacity>
+            </View>
+          </View>
+          <View style={[styles.formRow, { flexDirection: 'row', alignItems: 'center' }]}>
+            <Text style={[styles.secLabel, { color: colors.text }]}>New password</Text>
+            <View style={[styles.secInputWrapper, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+              <TextInput style={[styles.secInputInner, { color: colors.text }]} value={newPassword} onChangeText={setNewPassword} secureTextEntry={!showNewPassword} />
+              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowNewPassword(!showNewPassword)}><Text>{showNewPassword ? '🙈' : '👁️'}</Text></TouchableOpacity>
+            </View>
+          </View>
+          <View style={[styles.formRow, { flexDirection: 'row', alignItems: 'center' }]}>
+            <Text style={[styles.secLabel, { color: colors.text }]}>Confirm password</Text>
+            <View style={[styles.secInputWrapper, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+              <TextInput style={[styles.secInputInner, { color: colors.text }]} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showConfirmPassword} />
+              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowConfirmPassword(!showConfirmPassword)}><Text>{showConfirmPassword ? '🙈' : '👁️'}</Text></TouchableOpacity>
+            </View>
+          </View>
+          <Text style={styles.secHint}>At least 8 characters long, must contain uppercase, lowercase and a number.</Text>
+          <TouchableOpacity style={[styles.secYellowBtn, { alignSelf: 'flex-end', marginTop: 15 }]} onPress={handleChangePassword} disabled={isUpdatingPassword}>
+            {isUpdatingPassword ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.secYellowBtnTxt}>Change password</Text>}
+          </TouchableOpacity>
+        </View>
+        <View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: colors.border }]}>
+          <Text style={styles.secSectionTitle}>ACCOUNT ACCESS</Text>
+          <View style={[styles.secRowTextBtn, { marginTop: 20 }]}>
+            <Text style={[styles.secLabel, { color: colors.text }]}>Two-factor authentication</Text>
+            <Text style={[styles.secDescText, { color: colors.textSecondary }]}>Adds an extra layer of security to your 5minute account.</Text>
+            <Switch value={tfaEnabled} onValueChange={setTfaEnabled} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} />
+          </View>
+        </View>
+        <View style={[styles.secBlock, { borderBottomWidth: 0 }]}>
+          <Text style={styles.secSectionTitle}>ACCOUNT STATUS</Text>
+          <View style={[styles.secRowTextBtn, { marginTop: 20, alignItems: 'flex-start' }]}>
+            <Text style={[styles.secLabel, { color: colors.text }]}>Visibility & status</Text>
+            <View style={{ flex: 1, marginRight: 20 }}>
+              <View style={[styles.statusTagLocalReadOnly, { alignSelf: 'flex-start', marginBottom: 6, paddingVertical: 4, backgroundColor: isDeactivated ? '#FFE4E6' : '#FEF9C3' }]}>
+                <Text style={[styles.statusTagTxtLocalReadOnly, { fontSize: 10, color: isDeactivated ? '#E11D48' : '#854D0E' }]}>
+                  {isDeactivated ? 'ACCOUNT DEACTIVATED' : 'ACCOUNT ACTIVE'}
+                </Text>
+              </View>
+              <Text style={[styles.secDescText, { color: colors.textSecondary }]}>
+                {isDeactivated ? 'Your services are hidden and you cannot accept new orders.' : 'Your profile and services are public. Toggle below to change.'}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setStatusModalVisible(true)}>
+              <Text style={[styles.piActionText, isDeactivated ? { color: '#15803D' } : { color: '#E11D48' }]}>
+                {isDeactivated ? 'Reactivate' : 'Deactivate'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
     </ScrollView>
   );
 
@@ -903,15 +1106,33 @@ export default function ProfileScreen() {
     const Check = ({ field }: { field: keyof typeof notifPrefs }) => (<TouchableOpacity activeOpacity={0.7} style={[styles.customCheckbox, notifPrefs[field] && styles.customCheckboxChecked]} onPress={() => setNotifPrefs({ ...notifPrefs, [field]: !notifPrefs[field] })}>{notifPrefs[field] && <Text style={styles.customCheckmark}>✓</Text>}</TouchableOpacity>);
     return (
       <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-        <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('account_settings')}>
-          <Text style={styles.innerBackTxt}>← Back to Account Settings</Text>
+        <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('account_settings')}>
+          <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Account Settings</Text>
         </TouchableOpacity>
-        <Text style={styles.acctMainTitle}>Notifications</Text>
-        <Text style={styles.notifSubDesc}>Choose how you receive updates. Preferences are synced across your devices.</Text>
-        <View style={styles.notifHeaderRow}><Text style={[styles.notifHeaderTxt, styles.notifLabelCol]}>TYPE</Text><Text style={[styles.notifHeaderTxt, styles.notifCheckCol]}>EMAIL</Text><Text style={[styles.notifHeaderTxt, styles.notifCheckCol]}>PUSH</Text></View>
-        {[{ key: 'inbox', label: 'New inbox messages' }, { key: 'order_msg', label: 'Order messages' }, { key: 'order_upd', label: 'Order updates' }, { key: 'rating', label: 'Order ratings' }, { key: 'buyer', label: 'Job leads (if provider)' }, { key: 'gig', label: 'Service performance (if provider)' }].map(item => (<View key={item.key} style={styles.notifRow}><View style={styles.notifLabelCol}><Text style={styles.notifLabelTxt}>{item.label}</Text></View><View style={styles.notifCheckCol}><Check field={`${item.key}_email` as any} /></View><View style={styles.notifCheckCol}><Check field={`${item.key}_push` as any} /></View></View>))}
-        <View style={styles.notifRealtimeRow}><View style={{ flex: 1, marginRight: 20 }}><Text style={styles.notifLabelTxt}>Real-time updates</Text><Text style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}>Enable sound and dynamic visual alerts in app.</Text></View><Switch value={notifPrefs.realtime} onValueChange={(v) => setNotifPrefs({ ...notifPrefs, realtime: v, sound: v })} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} /></View>
-        <TouchableOpacity style={styles.notifUpdateBtn} onPress={handleSaveNotifs} disabled={isSavingNotifs}>{isSavingNotifs ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.notifUpdateBtnTxt}>Save preferences</Text>}</TouchableOpacity>
+        <Text style={[styles.acctMainTitle, { color: colors.text }]}>Notifications</Text>
+        <Text style={[styles.notifSubDesc, { color: colors.textSecondary }]}>Choose how you receive updates. Preferences are synced across your devices.</Text>
+        <View style={[styles.notifHeaderRow, { borderColor: colors.borderStrong }]}>
+          <Text style={[styles.notifHeaderTxt, styles.notifLabelCol, { color: colors.text }]}>TYPE</Text>
+          <Text style={[styles.notifHeaderTxt, styles.notifCheckCol, { color: colors.text }]}>EMAIL</Text>
+          <Text style={[styles.notifHeaderTxt, styles.notifCheckCol, { color: colors.text }]}>PUSH</Text>
+        </View>
+        {[{ key: 'inbox', label: 'New inbox messages' }, { key: 'order_msg', label: 'Order messages' }, { key: 'order_upd', label: 'Order updates' }, { key: 'rating', label: 'Order ratings' }, { key: 'buyer', label: 'Job leads (if provider)' }, { key: 'gig', label: 'Service performance (if provider)' }].map(item => (
+          <View key={item.key} style={[styles.notifRow, { borderColor: colors.border }]}>
+            <View style={styles.notifLabelCol}><Text style={[styles.notifLabelTxt, { color: colors.text }]}>{item.label}</Text></View>
+            <View style={styles.notifCheckCol}><Check field={`${item.key}_email` as any} /></View>
+            <View style={styles.notifCheckCol}><Check field={`${item.key}_push` as any} /></View>
+          </View>
+        ))}
+        <View style={[styles.notifRealtimeRow, { borderColor: colors.border }]}>
+          <View style={{ flex: 1, marginRight: 20 }}>
+            <Text style={[styles.notifLabelTxt, { color: colors.text }]}>Real-time updates</Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>Enable sound and dynamic visual alerts in app.</Text>
+          </View>
+          <Switch value={notifPrefs.realtime} onValueChange={(v) => setNotifPrefs({ ...notifPrefs, realtime: v, sound: v })} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} />
+        </View>
+        <TouchableOpacity style={styles.notifUpdateBtn} onPress={handleSaveNotifs} disabled={isSavingNotifs}>
+          {isSavingNotifs ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.notifUpdateBtnTxt}>Save preferences</Text>}
+        </TouchableOpacity>
       </ScrollView>
     );
   };
@@ -964,17 +1185,17 @@ export default function ProfileScreen() {
     }
   };
 
-  if (loading && !refreshing) return <SafeAreaView style={styles.safeArea}><ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 50 }} /></SafeAreaView>;
+  if (loading && !refreshing) return <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}><ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 50 }} /></SafeAreaView>;
 
   if (!user) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex1}>
-          <ScrollView contentContainerStyle={styles.loginContainer} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.loginContainer, { backgroundColor: colors.bg }]} keyboardShouldPersistTaps="handled">
             <View style={styles.brandBox}>
               <View style={styles.brandBadge}><Text style={styles.brandEmoji}>⚡️</Text></View>
-              <Text style={styles.brandTitle}>5minute.</Text>
-              <Text style={styles.brandSub}>{isLoginMode ? 'Sign in to your account' : 'Create a new account'}</Text>
+              <Text style={[styles.brandTitle, { color: colors.text }]}>5minute.</Text>
+              <Text style={[styles.brandSub, { color: colors.textSecondary }]}>{isLoginMode ? 'Sign in to your account' : 'Create a new account'}</Text>
             </View>
 
             {authFeedback && (
@@ -1002,9 +1223,9 @@ export default function ProfileScreen() {
             )}
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email Address</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Email Address</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]}
                 placeholder="you@example.com"
                 placeholderTextColor="#94A3B8"
                 value={authEmail}
@@ -1017,9 +1238,9 @@ export default function ProfileScreen() {
               />
             </View>
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Password</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Password</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]}
                 placeholder="••••••••"
                 placeholderTextColor="#94A3B8"
                 value={authPassword}
@@ -1034,14 +1255,14 @@ export default function ProfileScreen() {
               {authLoading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>}
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.secondaryBtn}
+              style={[styles.secondaryBtn, { backgroundColor: colors.surfaceMuted }]}
               onPress={() => {
                 setIsLoginMode(!isLoginMode);
                 setAuthFeedback(null);
               }}
               disabled={authLoading}
             >
-              <Text style={styles.secondaryBtnTxt}>{isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}</Text>
+              <Text style={[styles.secondaryBtnTxt, { color: colors.textSecondary }]}>{isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}</Text>
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -1050,13 +1271,23 @@ export default function ProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
+      <View style={[styles.container, { backgroundColor: colors.bg }]}>
         <View style={styles.profileHeader}>
-          <View style={styles.avatarPlaceholder}>{profile?.avatar_url ? (<Image source={{ uri: profile.avatar_url }} style={{ width: 50, height: 50, borderRadius: 25 }} />) : (<Text style={{ fontSize: 24 }}>⚡️</Text>)}</View>
+          <View style={[styles.avatarPlaceholder, { backgroundColor: colors.brandSoft, borderColor: colors.brand }]}>
+            {profile?.avatar_url ? (
+              <Image source={{ uri: profile.avatar_url }} style={{ width: 50, height: 50, borderRadius: 25 }} />
+            ) : (
+              <Text style={{ fontSize: 24 }}>⚡️</Text>
+            )}
+          </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.userName} numberOfLines={1}>{profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}</Text>
-            <Text style={styles.userEmail} numberOfLines={1}>{user?.email}</Text>
+            <Text style={[styles.userName, { color: colors.text }]} numberOfLines={1}>
+              {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
+            </Text>
+            <Text style={[styles.userEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+              {user?.email}
+            </Text>
           </View>
           {profile?.is_subscribed && (
             <View style={styles.proTagHeader}><Text style={styles.proTagHeaderTxt}>👑 PRO</Text></View>
@@ -1087,41 +1318,54 @@ export default function ProfileScreen() {
                 </TouchableOpacity>
               )}
 
-              {role === 'seller' && (<View style={styles.strengthBox}><View style={styles.strengthHeader}><Text style={styles.strengthTitle}>Profile Strength</Text><Text style={[styles.strengthPct, { color: '#1E1E1E' }]}>{currentStrength}%</Text></View><View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: `${currentStrength}%`, backgroundColor: '#FDCB02' }]} /></View></View>)}
+              {role === 'seller' && (
+                <View style={[styles.strengthBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View style={styles.strengthHeader}>
+                    <Text style={[styles.strengthTitle, { color: colors.text }]}>Profile Strength</Text>
+                    <Text style={[styles.strengthPct, { color: isDark ? colors.brand : '#1E1E1E' }]}>{currentStrength}%</Text>
+                  </View>
+                  <View style={[styles.progressBarBg, { backgroundColor: colors.surfaceMuted }]}>
+                    <View style={[styles.progressBarFill, { width: `${currentStrength}%`, backgroundColor: '#FDCB02' }]} />
+                  </View>
+                </View>
+              )}
 
               {role === 'buyer' && (
-                <View style={styles.menuSectionWrapper}>
-                  <MenuItem title="Post a Job" onPress={() => router.push('/post-brief')} />
-                  <MenuItem title="All Jobs" onPress={() => setActiveView('all_jobs')} />
-                  <MenuItem title="My Orders" onPress={() => router.push('/orders')} />
-                  <MenuItem title="Profile" onPress={() => setActiveView('buyer_profile')} />
-                  <MenuItem title="Account settings" onPress={() => setActiveView('account_settings')} />
-                  <MenuItem title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
+                <View style={[styles.menuSectionWrapper, { borderBottomColor: colors.border }]}>
+                  <MenuItem colors={colors} title="Post a Job" onPress={() => router.push('/post-brief')} />
+                  <MenuItem colors={colors} title="All Jobs" onPress={() => setActiveView('all_jobs')} />
+                  <MenuItem colors={colors} title="My Orders" onPress={() => router.push('/orders')} />
+                  <MenuItem colors={colors} title="Profile" onPress={() => setActiveView('buyer_profile')} />
+                  <MenuItem colors={colors} title="Account settings" badgeText={isDark ? 'DARK' : 'LIGHT'} onPress={() => setActiveView('account_settings')} />
+                  <MenuItem colors={colors} title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
                 </View>
               )}
 
               {role === 'seller' && (
-                <View style={styles.menuSectionWrapper}>
+                <View style={[styles.menuSectionWrapper, { borderBottomColor: colors.border }]}>
                   <MenuItem
+                    colors={colors}
                     title="👑 Pro Subscription & Ads Boost"
                     badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
                     onPress={() => router.push('/upgrade-pro')}
                   />
                   <MenuItem
+                    colors={colors}
                     title="📢 My Ads Manager"
                     badgeText="BANNERS"
                     onPress={() => router.push('/my-ads')}
                   />
-                  <MenuItem title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
-                  <MenuItem title="Provider Profile" onPress={() => router.push('/become-seller')} />
-                  <MenuItem title="Manage Services" onPress={() => setActiveView('seller_services')} />
-                  <MenuItem title="Earnings" onPress={() => setActiveView('seller_earnings')} />
-                  <MenuItem title="Account settings" onPress={() => setActiveView('account_settings')} />
-                  <MenuItem title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
+                  <MenuItem colors={colors} title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
+                  <MenuItem colors={colors} title="Provider Profile" onPress={() => router.push('/become-seller')} />
+                  <MenuItem colors={colors} title="Manage Services" onPress={() => setActiveView('seller_services')} />
+                  <MenuItem colors={colors} title="Earnings" onPress={() => setActiveView('seller_earnings')} />
+                  <MenuItem colors={colors} title="Account settings" badgeText={isDark ? 'DARK' : 'LIGHT'} onPress={() => setActiveView('account_settings')} />
+                  <MenuItem colors={colors} title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
                 </View>
               )}
               <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0 }]}>
                 <MenuItem
+                  colors={colors}
                   icon="🚪"
                   title="Sign out"
                   onPress={async () => {
@@ -1438,6 +1682,8 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   flex1: { flex: 1 }, flexScroll: { flex: 1, width: '100%' }, safeArea: { flex: 1, backgroundColor: '#fff' }, container: { flex: 1, backgroundColor: '#fff', paddingHorizontal: 20 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   acctMainTitle: { fontSize: 28, fontWeight: '900', color: '#1E293B', marginBottom: 4 }, acctHeaderBlock: { marginBottom: 20 }, acctSubtext: { fontSize: 13, color: '#64748B', lineHeight: 20 }, acctGrid: { marginTop: 10 }, acctCardDesc: { fontSize: 13, color: '#64748B', lineHeight: 19 },
+  themeChoiceBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, alignItems: 'center' },
+  themeChoiceTxt: { fontSize: 13, fontWeight: '900' },
   formRow: { marginBottom: 20 }, formLabel: { fontSize: 13, fontWeight: '700', color: '#1E293B', marginBottom: 8 }, formInput: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, padding: 12, fontSize: 14, color: '#1E293B', backgroundColor: '#FFF' },
   yellowBtnCentered: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 8, marginTop: 10, alignSelf: 'flex-start' }, yellowBtnTxt: { color: '#1E1E1E', fontSize: 14, fontWeight: '900' },
   innerBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1, borderColor: '#F1F5F9' }, innerBackTxt: { fontSize: 15, fontWeight: '800', color: '#1E1E1E' },
