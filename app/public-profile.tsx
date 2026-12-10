@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Full Light & Dark Theme Sync + Clean Header + Clickable WhatsApp Direct + Work Gallery)
+// app/public-profile.tsx (Displays Service Hours + Clean Category Strip + Light/Dark Theme Sync)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -199,7 +199,7 @@ export default function PublicProfileScreen() {
               job_title: `Quote Inquiry for ${sellerName}`,
               buyer_id: buyerId,
               seller_id: id,
-              last_message: 'Hi, I would like to ask about your services and price.',
+              last_message: 'Hi, I would like to ask about your services.',
             },
           ])
           .select()
@@ -303,23 +303,16 @@ export default function PublicProfileScreen() {
           )}
         </View>
 
-        {(categoryDisplay || profile.quote_rate_hint) && (
+        {categoryDisplay ? (
           <View
             style={[
               styles.categoryQuoteStrip,
               { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
             ]}
           >
-            {categoryDisplay ? (
-              <Text style={[styles.catStripTxt, { color: colors.text }]}>{categoryDisplay}</Text>
-            ) : null}
-            {profile.quote_rate_hint ? (
-              <Text style={[styles.rateStripTxt, { color: isDark ? colors.brand : '#854D0E' }]}>
-                · {profile.quote_rate_hint}
-              </Text>
-            ) : null}
+            <Text style={[styles.catStripTxt, { color: colors.text }]}>{categoryDisplay}</Text>
           </View>
-        )}
+        ) : null}
 
         <View style={styles.ratingRow}>
           <Text style={styles.star}>★</Text>
@@ -451,9 +444,9 @@ export default function PublicProfileScreen() {
           </Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Status</Text>
-          <Text style={[styles.statValue, { color: colors.text }]}>
-            {profile.accepts_custom_orders !== false ? 'Open for Jobs' : 'Busy'}
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Service Hours</Text>
+          <Text style={[styles.statValue, { color: colors.text }]} numberOfLines={2}>
+            {profile.service_hours || (profile.accepts_custom_orders !== false ? 'Open for Jobs' : 'By Appointment')}
           </Text>
         </View>
       </View>
@@ -507,6 +500,16 @@ export default function PublicProfileScreen() {
         <Text style={[styles.bioText, { color: colors.textSecondary }]}>
           {profile.about || profile.bio || 'Message us anytime to discuss your job and get a quote.'}
         </Text>
+
+        {profile.service_hours ? (
+          <>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Service Hours</Text>
+            <Text style={[styles.bioText, { color: colors.textSecondary }]}>
+              {profile.service_hours}
+            </Text>
+          </>
+        ) : null}
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Main Skills</Text>
@@ -807,7 +810,6 @@ const styles = StyleSheet.create({
   verifiedPillTxt: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
   categoryQuoteStrip: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8, borderWidth: 1, marginBottom: 10 },
   catStripTxt: { fontSize: 12, fontWeight: '800' },
-  rateStripTxt: { fontSize: 12, fontWeight: '700' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
   star: { color: '#F59E0B', fontSize: 16, marginRight: 4, marginTop: -2 },
   ratingScore: { fontSize: 15, fontWeight: '900', marginRight: 6 },

@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Full Light & Dark Theme Sync + Clean Header + Simple English + Sub Category * + Multi-Link)
+// app/become-seller.tsx (Removed Quote Info + Service Hours Options + Granular Johor Areas + Category-Linked Skill Chips)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +20,16 @@ import { useTheme } from '../theme';
 const POPULAR_LANGS = ['English', 'Mandarin', 'Malay'];
 const OTHER_LANGS = ['Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Arabic', 'French', 'German', 'Spanish'];
 const ALLOWED_COUNTRIES = ['Malaysia', 'Singapore'];
+
+const SERVICE_HOURS_OPTIONS = [
+  'Mon – Fri (9:00 AM – 6:00 PM)',
+  'Mon – Sat (9:00 AM – 6:00 PM)',
+  'Daily / 7 Days a Week',
+  'Weekends & Public Holidays',
+  'Evening / After Office Hours',
+  '24/7 Emergency Service',
+  'By Appointment Only',
+];
 
 const SUB_CATEGORIES_BY_MAIN: Record<string, string[]> = {
   'Home Services & Cleaning': [
@@ -139,6 +149,161 @@ const SUB_CATEGORIES_BY_MAIN: Record<string, string[]> = {
   ],
 };
 
+const SKILLS_BY_CATEGORY: Record<string, string[]> = {
+  'Home Services & Cleaning': [
+    'General House Cleaning',
+    'Deep Cleaning',
+    'Move-In / Out Cleaning',
+    'Aircond Chemical Wash',
+    'Aircond Gas Refill',
+    'Aircond Repair & Install',
+    'Pipe Leak Repair',
+    'Toilet & Sink Repair',
+    'Water Heater Install',
+    'Electrical Wiring & DB',
+    'Ceiling Fan & Lighting',
+    'Furniture Assembly',
+    'Termite & Pest Control',
+    'Washing Machine & Fridge Repair',
+  ],
+  'Construction & Renovation': [
+    'Full House Renovation',
+    'Kitchen Cabinet & Tabletop',
+    'Built-in Wardrobe',
+    'Interior & Exterior Painting',
+    'Roof Leak & Waterproofing',
+    'Floor & Wall Tiling',
+    'Plaster Ceiling & Partition',
+    'Autogate & Metal Grille',
+    'Aluminium & Glass Works',
+    'Hacking & Masonry',
+  ],
+  'Automotive Services': [
+    'Engine Overhaul & Repair',
+    'Regular Car Servicing',
+    'Brake & Suspension',
+    'Car Aircond Flushing & Gas',
+    'Car Wash & Detailing',
+    'Ceramic Coating & Polish',
+    'Tyre & Alignment',
+    'Battery & Jump Start',
+    'Dashcam & Android Player',
+    '24/7 Car Towing',
+  ],
+  'Moving & Logistics': [
+    'House Moving',
+    'Office Relocation',
+    '1-Ton Lorry',
+    '3-Ton Lorry',
+    '5-Ton Lorry',
+    'Manpower Loading & Unloading',
+    'Furniture Wrapping & Packing',
+    'Piano & Safe Moving',
+    'Bulky Waste Disposal',
+    'Same-Day Express Delivery',
+  ],
+  'Business & Professional Services': [
+    'Bookkeeping & Accounting',
+    'Income Tax & SST Filing',
+    'Payroll & EPF/SOCSO',
+    'Sdn Bhd / SSM Registration',
+    'Company Secretarial',
+    'Contract & Legal Drafting',
+    'Motor & Business Insurance',
+    'Property Sales & Rental',
+  ],
+  'IT & Digital Technology': [
+    'PC & Laptop Repair',
+    'Data Recovery',
+    'WiFi & Mesh Networking',
+    'CCTV & Alarm Installation',
+    'Smart Door Lock Setup',
+    'Website & E-Commerce Dev',
+    'Mobile App Development',
+    'AI Chatbot & Automation',
+    'POS & Office IT Support',
+  ],
+  'Design, Marketing & Creative': [
+    'Logo & Brand Identity',
+    'Social Media Poster & Banner',
+    'Packaging & Menu Design',
+    'Facebook & Instagram Ads',
+    'Google Ads & SEO',
+    'TikTok Content & Ads',
+    'Video Shooting & Editing',
+    'Product & Event Photography',
+    'Signboard & Sticker Printing',
+  ],
+  'Events & Entertainment': [
+    'Event Planning & Coordination',
+    'Halal / Buffet Catering',
+    'Canopy, Tables & Chairs Rental',
+    'PA Sound & Lighting System',
+    'Emcee & Live Band',
+    'Balloon & Floral Backdrop',
+    'Wedding Decoration',
+  ],
+  'Education & Coaching': [
+    'Primary & Secondary Tuition',
+    'SPM / IGCSE Exam Prep',
+    'Mathematics & Science',
+    'English & Mandarin Classes',
+    'Bahasa Melayu Classes',
+    'Piano & Guitar Lessons',
+    'Basketball & Badminton Coaching',
+    'Swimming Lessons',
+  ],
+  'Beauty & Personal Wellness': [
+    'Haircut & Styling',
+    'Hair Coloring & Treatment',
+    'Facial & Skincare',
+    'Bridal & Event Makeup',
+    'Eyebrow Embroidery & Lashes',
+    'Manicure & Pedicure',
+    'Postnatal & Body Massage',
+  ],
+  'Healthcare & Caregiving': [
+    'Home Nursing Care',
+    'Elderly Caregiver',
+    'Post-Surgery Recovery Care',
+    'Sports & Rehab Physiotherapy',
+    'Personal Fitness Trainer',
+    'Babysitting & Confinement Care',
+  ],
+  'Pet Services': [
+    'Dog Grooming & Bath',
+    'Cat Grooming & Bath',
+    'Home Pet Boarding',
+    'Pet Daycare & Sitting',
+    'Dog Obedience Training',
+    'Pet Taxi & Relocation',
+  ],
+  'Gardening & Outdoor Services': [
+    'Grass Cutting & Lawn Care',
+    'Tree Trimming & Removal',
+    'Landscape Design',
+    'High-Pressure Water Jet Wash',
+    'Swimming Pool Cleaning',
+    'Solar Panel Cleaning',
+  ],
+  'Laundry & Garment Care': [
+    'Wash, Dry & Fold',
+    'Dry Cleaning & Curtains',
+    'Pickup & Delivery Laundry',
+    'Clothes & Suit Alteration',
+    'Custom Tailoring',
+    'Shoe & Bag Cleaning & Repair',
+  ],
+  'Rental & Equipment Services': [
+    'Car & MPV Rental',
+    'Van & Lorry Rental',
+    'Scaffolding & Power Tools',
+    'Cleaning Machine Rental',
+    'Event Canopy & Sound Rental',
+    'Studio & Event Space Rental',
+  ],
+};
+
 const SERVICE_CATEGORIES = Object.keys(SUB_CATEGORIES_BY_MAIN);
 
 const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
@@ -161,7 +326,59 @@ const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
 };
 
 export const MALAYSIA_LOCATIONS: Record<string, string[]> = {
-  'Johor': ['Johor Bahru (JB)', 'Skudai', 'Mount Austin', 'Iskandar Puteri / Nusajaya', 'Bukit Indah', 'Kulai', 'Senai', 'Pasir Gudang', 'Masai', 'Ulu Tiram', 'Pekan Nanas', 'Pontian', 'Batu Pahat', 'Kluang', 'Muar', 'Segamat', 'Kota Tinggi', 'Mersing'],
+  'Johor': [
+    'Johor Bahru City Centre (JB)',
+    'Taman Pelangi / Sentosa',
+    'Taman Century / KSL',
+    'Taman Abad / Kebun Teh',
+    'Larkin',
+    'Tampoi',
+    'Danga Bay',
+    'Permas Jaya / Stulang',
+    'Mount Austin',
+    'Taman Molek',
+    'Taman Johor Jaya',
+    'Taman Gaya / Pelangi Indah',
+    'Setia Tropika',
+    "Bandar Dato' Onn",
+    'Adda Heights',
+    'Desa Tebrau',
+    'Ulu Tiram',
+    'Skudai',
+    'Taman Universiti',
+    'Mutiara Rini',
+    'Taman Ungku Tun Aminah (TUTA)',
+    'Sutera Utama',
+    'Taman Impian Emas',
+    'Bukit Indah',
+    'Nusa Bestari',
+    'Horizon Hills',
+    'Iskandar Puteri / Nusajaya',
+    'Eco Botanic',
+    'Gelang Patah',
+    'Pulai / Kangkar Pulai',
+    'Pasir Gudang',
+    'Masai',
+    'Bandar Seri Alam',
+    'Kota Masai',
+    'Plentong',
+    'Senai',
+    'Kulai',
+    'Saleng',
+    'Pekan Nanas',
+    'Pontian',
+    'Simpang Renggam',
+    'Kluang',
+    'Ayer Hitam / Yong Peng',
+    'Batu Pahat',
+    'Parit Raja',
+    'Muar',
+    'Tangkak',
+    'Segamat',
+    'Kota Tinggi',
+    'Desaru / Pengerang',
+    'Mersing',
+  ],
   'Kuala Lumpur': ['KLCC / Bukit Bintang', 'Cheras', 'Kepong', 'Mont Kiara / Sri Hartamas', 'Bangsar / Mid Valley', 'Setapak / Wangsa Maju', 'Sentul', 'Seputeh / Old Klang Road', 'Taman Tun Dr Ismail (TTDI)', 'Bukit Jalil / Sri Petaling'],
   'Selangor': ['Petaling Jaya (PJ)', 'Subang Jaya / USJ', 'Shah Alam', 'Puchong', 'Klang', 'Kajang', 'Cheras Selangor', 'Seri Kembangan', 'Cyberjaya', 'Sepang', 'Ampang', 'Damansara / Kota Damansara', 'Rawang', 'Sungai Buloh', 'Bangi'],
   'Penang': ['George Town', 'Bayan Lepas', 'Gelugor', 'Tanjung Tokong / Tanjung Bungah', 'Air Itam', 'Butterworth', 'Bukit Mertajam', 'Batu Kawan', 'Nibong Tebal', 'Kepala Batas'],
@@ -267,7 +484,6 @@ export default function BecomeSellerScreen() {
 
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
   const [subCategory, setSubCategory] = useState('');
-  const [quoteRateHint, setQuoteRateHint] = useState('');
 
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
@@ -279,7 +495,15 @@ export default function BecomeSellerScreen() {
 
   const [title, setTitle] = useState('');
   const [about, setAbout] = useState('');
-  const [skills, setSkills] = useState('');
+
+  // Service Hours (Preset options + optional custom hours)
+  const [selectedHours, setSelectedHours] = useState<string[]>(['Mon – Sat (9:00 AM – 6:00 PM)']);
+  const [customHours, setCustomHours] = useState('');
+
+  // Main Skills (Preset chips + optional custom skills)
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [customSkills, setCustomSkills] = useState('');
+
   const [workExp, setWorkExp] = useState('');
   const [education, setEducation] = useState('');
 
@@ -325,17 +549,16 @@ export default function BecomeSellerScreen() {
             setSubCategory(data.sub_category);
           }
 
-          setQuoteRateHint(data.quote_rate_hint || '');
-
           const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
           const resolvedCountry: 'Malaysia' | 'Singapore' = rawCountry === 'Singapore' ? 'Singapore' : 'Malaysia';
           setCountry(resolvedCountry);
 
           const locationMap = resolvedCountry === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
           const validStates = Object.keys(locationMap);
-          const resolvedState = data.service_state && validStates.includes(data.service_state)
-            ? data.service_state
-            : validStates[0];
+          const resolvedState =
+            data.service_state && validStates.includes(data.service_state)
+              ? data.service_state
+              : validStates[0];
           setServiceState(resolvedState);
 
           const savedAreas = parseJsonArray(data.service_areas);
@@ -349,7 +572,30 @@ export default function BecomeSellerScreen() {
 
           setTitle(data.title || '');
           setAbout(data.about || '');
-          setSkills(data.skills_and_expertise || '');
+
+          if (data.service_hours) {
+            const splitHrs = String(data.service_hours)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const matchedHrs = splitHrs.filter((h) => SERVICE_HOURS_OPTIONS.includes(h));
+            const extraHrs = splitHrs.filter((h) => !SERVICE_HOURS_OPTIONS.includes(h));
+            setSelectedHours(matchedHrs);
+            if (extraHrs.length > 0) setCustomHours(extraHrs.join(', '));
+          }
+
+          if (data.skills_and_expertise) {
+            const categorySkillPresets = SKILLS_BY_CATEGORY[resolvedMainCat] || [];
+            const splitSkills = String(data.skills_and_expertise)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const matchedSkills = splitSkills.filter((sk) => categorySkillPresets.includes(sk));
+            const extraSkills = splitSkills.filter((sk) => !categorySkillPresets.includes(sk));
+            setSelectedSkills(matchedSkills);
+            if (extraSkills.length > 0) setCustomSkills(extraSkills.join(', '));
+          }
+
           setWorkExp(data.work_experience || '');
           setEducation(data.education || '');
           setLicenseType(data.license_type || OFFICIAL_LICENSE_TYPES[resolvedCountry][0]);
@@ -377,6 +623,7 @@ export default function BecomeSellerScreen() {
   }, []);
 
   const availableSubCategories = SUB_CATEGORIES_BY_MAIN[primaryCategory] || [];
+  const availableSkillOptions = SKILLS_BY_CATEGORY[primaryCategory] || [];
   const locationDict = country === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
   const availableStates = Object.keys(locationDict);
   const currentStateDistricts = locationDict[serviceState] || [];
@@ -386,6 +633,14 @@ export default function BecomeSellerScreen() {
     ...selectedAreas,
     ...customArea.split(',').map((s) => s.trim()).filter(Boolean),
   ];
+  const finalHoursPreview = [
+    ...selectedHours,
+    ...customHours.split(',').map((s) => s.trim()).filter(Boolean),
+  ].join(', ');
+  const finalSkillsPreview = [
+    ...selectedSkills,
+    ...customSkills.split(',').map((s) => s.trim()).filter(Boolean),
+  ].join(', ');
 
   const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
   const validVideoLinks = videoLinks.map((v) => v.trim()).filter(Boolean);
@@ -397,9 +652,9 @@ export default function BecomeSellerScreen() {
     title,
     finalAreasPreview.length > 0 ? 'ok' : '',
     about,
-    skills,
+    finalHoursPreview,
+    finalSkillsPreview,
     workExp,
-    education,
     certifications,
     validVideoLinks.length > 0 ? 'ok' : '',
     hasPortfolioEvidence ? 'ok' : '',
@@ -428,7 +683,9 @@ export default function BecomeSellerScreen() {
         const fileName = `avatar_${Date.now()}.jpg`;
         const blob = await optimizeImageBlob(img.uri, 600);
 
-        const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+        const { error: uploadError } = await supabase.storage
+          .from('avatars')
+          .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
         if (uploadError) throw uploadError;
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
@@ -559,7 +816,9 @@ export default function BecomeSellerScreen() {
         const fileName = `license_${Date.now()}.jpg`;
         const blob = await optimizeImageBlob(img.uri, 1200);
 
-        const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+        const { error: uploadError } = await supabase.storage
+          .from('avatars')
+          .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
         if (uploadError) throw uploadError;
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
@@ -579,6 +838,22 @@ export default function BecomeSellerScreen() {
       setSelectedLangs(selectedLangs.filter((l) => l !== lang));
     } else {
       setSelectedLangs([...selectedLangs, lang]);
+    }
+  };
+
+  const toggleServiceHour = (hourOpt: string) => {
+    if (selectedHours.includes(hourOpt)) {
+      setSelectedHours(selectedHours.filter((h) => h !== hourOpt));
+    } else {
+      setSelectedHours([...selectedHours, hourOpt]);
+    }
+  };
+
+  const toggleSkillOption = (skillOpt: string) => {
+    if (selectedSkills.includes(skillOpt)) {
+      setSelectedSkills(selectedSkills.filter((s) => s !== skillOpt));
+    } else {
+      setSelectedSkills([...selectedSkills, skillOpt]);
     }
   };
 
@@ -617,6 +892,21 @@ export default function BecomeSellerScreen() {
       return;
     }
 
+    if (!about.trim()) {
+      showBanner('error', 'Please describe the services you offer.');
+      return;
+    }
+
+    if (!finalHoursPreview) {
+      showBanner('error', 'Please select or enter your service hours.');
+      return;
+    }
+
+    if (!finalSkillsPreview) {
+      showBanner('error', 'Please select or enter at least one skill.');
+      return;
+    }
+
     if (finalAreasPreview.length === 0) {
       showBanner('error', `Please select at least one area in ${serviceState}.`);
       return;
@@ -636,7 +926,7 @@ export default function BecomeSellerScreen() {
       const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
       const serializedVideos = validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
 
-      const updates = {
+      const baseUpdates: Record<string, any> = {
         id: session.user.id,
         avatar_url: avatarUrl,
         display_name: displayName.trim(),
@@ -644,14 +934,14 @@ export default function BecomeSellerScreen() {
         whatsapp_number: cleanWa,
         primary_category: primaryCategory,
         sub_category: subCategory.trim(),
-        quote_rate_hint: quoteRateHint.trim(),
         speak_language: finalLangs.join(', '),
         title: title.trim(),
         country: formattedCountrySummary,
         service_state: serviceState,
         service_areas: finalAreasPreview,
         about: about.trim(),
-        skills_and_expertise: skills.trim(),
+        service_hours: finalHoursPreview,
+        skills_and_expertise: finalSkillsPreview,
         work_experience: workExp.trim(),
         education: education.trim(),
         license_type: licenseType,
@@ -664,8 +954,16 @@ export default function BecomeSellerScreen() {
         is_seller: true,
       };
 
-      const { error } = await supabase.from('profiles').upsert(updates);
-      if (error) throw error;
+      const { error } = await supabase.from('profiles').upsert(baseUpdates);
+      if (error) {
+        if (error.message && error.message.includes('service_hours')) {
+          const { service_hours, ...fallbackUpdates } = baseUpdates;
+          const { error: retryErr } = await supabase.from('profiles').upsert(fallbackUpdates);
+          if (retryErr) throw retryErr;
+        } else {
+          throw error;
+        }
+      }
 
       showBanner('success', 'Saved! Opening your page...');
       setTimeout(() => {
@@ -777,9 +1075,9 @@ export default function BecomeSellerScreen() {
               <View style={[styles.progressFill, { width: `${strengthPct}%`, backgroundColor: colors.brand }]} />
             </View>
             <Text style={[styles.strengthHint, { color: colors.textSecondary }]}>
-              {finalAreasPreview.length > 0 && about.trim() && skills.trim()
+              {finalAreasPreview.length > 0 && about.trim() && finalSkillsPreview
                 ? 'Your profile is ready! Customers can view your work and contact you.'
-                : 'Fill in your services, areas & work photos to attract more customers.'}
+                : 'Fill in your services, working hours, areas & work photos to attract more customers.'}
             </Text>
           </View>
 
@@ -858,6 +1156,7 @@ export default function BecomeSellerScreen() {
                       if (cat !== primaryCategory) {
                         setPrimaryCategory(cat);
                         setSubCategory('');
+                        setSelectedSkills([]);
                       }
                       setIsCatOpen(false);
                     }}
@@ -903,6 +1202,9 @@ export default function BecomeSellerScreen() {
                 {isSubCatOpen ? '▲' : '▼'}
               </Text>
             </TouchableOpacity>
+            <Text style={[styles.subHelper, { color: colors.textSecondary, marginTop: 5 }]}>
+              Customers browsing this category will see your provider profile.
+            </Text>
             {isSubCatOpen && (
               <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
                 {availableSubCategories.map((sub) => (
@@ -931,15 +1233,6 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Price or Quote Info (Optional)</Text>
-            <TextInput
-              style={inputThemedStyle}
-              placeholder="e.g. Free site visit & quote / From MYR 120"
-              placeholderTextColor={colors.textMuted}
-              value={quoteRateHint}
-              onChangeText={setQuoteRateHint}
-            />
-
             <Text style={[styles.label, { color: colors.textSecondary }]}>
               WhatsApp Number (with 60 or 65, no extra 0)
             </Text>
@@ -951,7 +1244,7 @@ export default function BecomeSellerScreen() {
               onChangeText={setWhatsappNumber}
               keyboardType="phone-pad"
             />
-            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
+            <Text style={[styles.subHelper, { color: colors.textSecondary, marginTop: 4 }]}>
               {isSubscribed
                 ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
                 : 'Note: Upgrade to a Pro Plan to show your WhatsApp button to customers.'}
@@ -979,7 +1272,7 @@ export default function BecomeSellerScreen() {
                 >
                   Common Languages
                 </Text>
-                {POPULAR_LANGS.map(lang => (
+                {POPULAR_LANGS.map((lang) => (
                   <TouchableOpacity
                     key={lang}
                     style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
@@ -1007,7 +1300,7 @@ export default function BecomeSellerScreen() {
                 >
                   Other Languages
                 </Text>
-                {OTHER_LANGS.map(lang => (
+                {OTHER_LANGS.map((lang) => (
                   <TouchableOpacity
                     key={lang}
                     style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
@@ -1038,16 +1331,16 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 2: What You Do, Experience & Work Photos */}
+          {/* Section 2: What You Do, Service Hours, Skills & Work Photos */}
           <View
             style={[
               styles.formBox,
               { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>2. What You Do, Experience & Work Photos</Text>
+            <Text style={styles.sectionHeader}>2. What You Do, Hours & Work Photos</Text>
             <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
-              Tell customers what you specialize in and show photos of your past jobs.
+              Tell customers what you specialize in, your working hours, and show photos of your past jobs.
             </Text>
 
             <Text style={[styles.label, { color: colors.textSecondary }]}>Short Headline</Text>
@@ -1072,15 +1365,101 @@ export default function BecomeSellerScreen() {
               textAlignVertical="top"
             />
 
+            {/* Service Hours Selector */}
             <Text style={[styles.label, { color: colors.textSecondary }]}>
-              Your Main Skills (separate with commas) <Text style={{ color: '#EF4444' }}>*</Text>
+              Service Hours <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
+              Tap to choose your operating schedule (you can select more than one).
+            </Text>
+            <View style={styles.chipsContainer}>
+              {SERVICE_HOURS_OPTIONS.map((hourOpt) => {
+                const active = selectedHours.includes(hourOpt);
+                return (
+                  <TouchableOpacity
+                    key={hourOpt}
+                    style={[
+                      styles.areaChip,
+                      {
+                        backgroundColor: active ? colors.brandSoft : colors.surfaceMuted,
+                        borderColor: active ? colors.brand : colors.border,
+                      },
+                    ]}
+                    onPress={() => toggleServiceHour(hourOpt)}
+                  >
+                    <Text
+                      style={[
+                        styles.areaChipTxt,
+                        { color: active ? (isDark ? colors.brand : '#1E1E1E') : colors.textSecondary },
+                        active && { fontWeight: '800' },
+                      ]}
+                    >
+                      {active ? '✓ ' : '+ '}
+                      {hourOpt}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
             <TextInput
               style={inputThemedStyle}
-              placeholder="e.g. Aircond Chemical Wash, Gas Refill, Wiring, Plumbing"
+              placeholder="Or type custom hours (e.g. 8:00 AM – 10:00 PM)"
               placeholderTextColor={colors.textMuted}
-              value={skills}
-              onChangeText={setSkills}
+              value={customHours}
+              onChangeText={setCustomHours}
+            />
+
+            {/* Main Skills Selector + Custom Input */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 4 }}>
+              <Text style={[styles.label, { color: colors.textSecondary, marginTop: 0, marginBottom: 0 }]}>
+                Main Skills ({selectedSkills.length} selected) <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
+              {selectedSkills.length > 0 && (
+                <TouchableOpacity onPress={() => setSelectedSkills([])}>
+                  <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#D97706' }]}>
+                    Clear
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <Text style={[styles.subHelper, { color: colors.textSecondary }]}>
+              Tap your skills below, or type any extra skills in the box underneath.
+            </Text>
+            <View style={styles.chipsContainer}>
+              {availableSkillOptions.map((skillOpt) => {
+                const active = selectedSkills.includes(skillOpt);
+                return (
+                  <TouchableOpacity
+                    key={skillOpt}
+                    style={[
+                      styles.areaChip,
+                      {
+                        backgroundColor: active ? colors.brandSoft : colors.surfaceMuted,
+                        borderColor: active ? colors.brand : colors.border,
+                      },
+                    ]}
+                    onPress={() => toggleSkillOption(skillOpt)}
+                  >
+                    <Text
+                      style={[
+                        styles.areaChipTxt,
+                        { color: active ? (isDark ? colors.brand : '#1E1E1E') : colors.textSecondary },
+                        active && { fontWeight: '800' },
+                      ]}
+                    >
+                      {active ? '✓ ' : '+ '}
+                      {skillOpt}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder="Add other skills not listed above (separate with commas)"
+              placeholderTextColor={colors.textMuted}
+              value={customSkills}
+              onChangeText={setCustomSkills}
             />
 
             <Text style={[styles.label, { color: colors.textSecondary }]}>Years of Experience</Text>
@@ -1260,7 +1639,10 @@ export default function BecomeSellerScreen() {
             </Text>
             <TouchableOpacity
               style={triggerThemedStyle}
-              onPress={() => { setIsCountryOpen(!isCountryOpen); setIsStateOpen(false); }}
+              onPress={() => {
+                setIsCountryOpen(!isCountryOpen);
+                setIsStateOpen(false);
+              }}
             >
               <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]}>{country}</Text>
               <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
@@ -1270,7 +1652,7 @@ export default function BecomeSellerScreen() {
 
             {isCountryOpen && (
               <View style={menuBoxThemedStyle}>
-                {ALLOWED_COUNTRIES.map(c => (
+                {ALLOWED_COUNTRIES.map((c) => (
                   <TouchableOpacity
                     key={c}
                     style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
@@ -1306,7 +1688,10 @@ export default function BecomeSellerScreen() {
             </Text>
             <TouchableOpacity
               style={triggerThemedStyle}
-              onPress={() => { setIsStateOpen(!isStateOpen); setIsCountryOpen(false); }}
+              onPress={() => {
+                setIsStateOpen(!isStateOpen);
+                setIsCountryOpen(false);
+              }}
             >
               <Text style={[styles.dropdownTriggerTxt, { color: colors.text }]}>{serviceState}</Text>
               <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
@@ -1316,7 +1701,7 @@ export default function BecomeSellerScreen() {
 
             {isStateOpen && (
               <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
-                {availableStates.map(st => (
+                {availableStates.map((st) => (
                   <TouchableOpacity
                     key={st}
                     style={[styles.menuItemRow, { borderBottomColor: colors.border }]}
@@ -1388,7 +1773,7 @@ export default function BecomeSellerScreen() {
             </Text>
             <TextInput
               style={inputThemedStyle}
-              placeholder={country === 'Malaysia' ? 'e.g. Taman Molek, Setia Tropika, Bandar Dato Onn' : 'e.g. Tampines Hub, Jurong Point'}
+              placeholder={country === 'Malaysia' ? 'e.g. Taman Perling, Taman Daya, Taman Bukit Tiram' : 'e.g. Tampines Hub, Jurong Point'}
               placeholderTextColor={colors.textMuted}
               value={customArea}
               onChangeText={setCustomArea}
