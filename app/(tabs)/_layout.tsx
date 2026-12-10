@@ -26,14 +26,16 @@ function NavGlyph({
   kind,
   focused,
   size,
+  activeColor,
   inactiveColor,
 }: {
   kind: 'home' | 'inbox' | 'search' | 'orders' | 'profile';
   focused: boolean;
   size: number;
+  activeColor: string;
   inactiveColor: string;
 }) {
-  const color = focused ? '#FDCB02' : inactiveColor;
+  const color = focused ? activeColor : inactiveColor;
   const dim = Math.round(size * 0.78);
   const stroke = Math.max(1.7, size * 0.085);
 
@@ -178,7 +180,7 @@ function NavGlyph({
 function TabsInner() {
   const [role, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
   const { width } = useWindowDimensions();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const isMobile = width < 768;
   const isSmallPhone = width < 390;
@@ -241,6 +243,7 @@ function TabsInner() {
         kind={kind}
         focused={focused}
         size={glyphSize}
+        activeColor={colors.tabIconActive}
         inactiveColor={colors.tabIconInactive}
       />
       {showBadge && !focused && (
@@ -270,11 +273,11 @@ function TabsInner() {
           borderColor: colors.tabBarBorder,
           paddingBottom: 0,
           paddingHorizontal: isMobile ? 6 : 10,
-          elevation: 10,
+          elevation: isDark ? 10 : 6,
           shadowColor: '#000',
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.3,
-          shadowRadius: 14,
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: isDark ? 0.3 : 0.08,
+          shadowRadius: 12,
           zIndex: 9999,
         },
         tabBarItemStyle: {

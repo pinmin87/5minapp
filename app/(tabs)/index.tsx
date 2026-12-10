@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Fiverr iOS Typography, Colors & Popular Service Split Cards + Clean Header Preserved)
+// app/(tabs)/index.tsx (Light Mode White Header + Fiverr iOS Typography, Colors & Split Cards)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -171,12 +171,17 @@ export default function HomeScreen() {
       <View
         style={[
           styles.heroBillboard,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
+          {
+            backgroundColor: isDark ? colors.headerBg : '#FFFFFF',
+            borderBottomColor: colors.border,
+          },
         ]}
       >
-        <View style={[styles.headerInnerRow, { maxWidth: containerMaxWidth }]}>
-          <Text style={[styles.brandTitle, { color: colors.brand }]}>5minute.</Text>
-          <Text style={[styles.heroSlogan, { color: colors.headerText }]}>
+        <View style={styles.headerInnerRow}>
+          <Text style={[styles.brandTitle, { color: isDark ? colors.brand : '#18181B' }]}>
+            5minute<Text style={{ color: colors.brand }}>.</Text>
+          </Text>
+          <Text style={[styles.heroSlogan, { color: isDark ? colors.headerText : '#222325' }]}>
             Find Trusted Local Skilled Workers Near You
           </Text>
         </View>
@@ -357,7 +362,6 @@ const styles = StyleSheet.create({
   },
   headerInnerRow: {
     width: '100%',
-    alignSelf: 'center',
   },
   brandTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
   heroSlogan: { fontSize: 15, fontWeight: '600', marginTop: 3, lineHeight: 21 },

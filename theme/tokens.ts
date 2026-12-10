@@ -31,6 +31,7 @@ export interface ThemeColors {
   tabBarBg: string;
   tabBarBorder: string;
   tabPillActive: string;
+  tabIconActive: string;
   tabIconInactive: string;
 }
 
@@ -40,9 +41,9 @@ export const LIGHT_COLORS: ThemeColors = {
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
   surfaceMuted: '#F5F5F5',
-  headerBg: '#18181B',
-  headerText: '#FFFFFF',
-  headerSubtext: '#D4D4D8',
+  headerBg: '#FFFFFF',
+  headerText: '#222325',
+  headerSubtext: '#62646A',
   border: '#E4E5E7',
   borderStrong: '#DADBDD',
   divider: '#EFEFEF',
@@ -59,10 +60,11 @@ export const LIGHT_COLORS: ThemeColors = {
   danger: '#E11D48',
   dangerSoft: '#FFF1F2',
   whatsapp: '#25D366',
-  tabBarBg: '#1C1C1E',
-  tabBarBorder: '#2E2E32',
-  tabPillActive: '#323236',
-  tabIconInactive: '#E5E7EB',
+  tabBarBg: '#FFFFFF',
+  tabBarBorder: '#E4E5E7',
+  tabPillActive: '#FEF9C3',
+  tabIconActive: '#18181B',
+  tabIconInactive: '#222325',
 };
 
 export const DARK_COLORS: ThemeColors = {
@@ -93,6 +95,7 @@ export const DARK_COLORS: ThemeColors = {
   tabBarBg: '#222226',
   tabBarBorder: '#3F3F46',
   tabPillActive: '#38383E',
+  tabIconActive: '#FDCB02',
   tabIconInactive: '#D4D4D8',
 };
 
