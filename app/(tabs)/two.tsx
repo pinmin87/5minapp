@@ -1,7 +1,25 @@
-// app/(tabs)/two.tsx (完整无损版：Account Settings 内置 Light/Dark Mode + My Ads Manager + Admin入口 + 7天清算引擎)
+// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 字体与配色统一 + Account Settings 内置 Light/Dark Mode + 全功能无损版)
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import SellerJobBoard from '../../components/seller/SellerJobBoard';
 import { supabase } from '../../lib/supabase';
 import { ThemeToggleButton, useTheme } from '../../theme';
@@ -14,31 +32,61 @@ const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'Jul
 
 const MOCK_INVOICES = [
   { id: 'FI23216392526', date: '13/03/2026', type: 'Invoice', service: 'Air Conditioning - Chemical Cleaning', order: 'FO21282E4F786', currency: 'MYR', total: '280.00' },
-  { id: 'FI20716225006', date: '10/03/2026', type: 'Invoice', service: 'Logo & Brand Identity Design', order: 'FO5DDE230FC1', currency: 'MYR', total: '450.00' }
+  { id: 'FI20716225006', date: '10/03/2026', type: 'Invoice', service: 'Logo & Brand Identity Design', order: 'FO5DDE230FC1', currency: 'MYR', total: '450.00' },
 ];
 
 const MOCK_ALL_JOBS_TESTING = [
   { id: 'job-001', title: 'Home Aircond Chemical Cleaning (3 Units)', jobType: 'One-time', budgetPrefs: { type: 'Fixed price', fixed: '360', date: '18 Dec 2026' }, created_at: '2026-12-01T12:00:00Z' },
   { id: 'job-002', title: '3-Ton Lorry House Moving Service', jobType: 'One-time', budgetPrefs: { type: 'Fixed price', fixed: '650', date: '25 Dec 2026' }, created_at: '2026-12-02T12:00:00Z' },
-  { id: 'job-003', title: 'Ongoing Social Media Management (TikTok & IG)', jobType: 'Ongoing', budgetPrefs: { type: 'Hourly rate', hourlyFrom: '25', hourlyTo: '50', date: 'Flexible' }, created_at: '2026-12-03T12:00:00Z' }
+  { id: 'job-003', title: 'Ongoing Social Media Management (TikTok & IG)', jobType: 'Ongoing', budgetPrefs: { type: 'Hourly rate', hourlyFrom: '25', hourlyTo: '50', date: 'Flexible' }, created_at: '2026-12-03T12:00:00Z' },
 ];
 
 const MOCK_SELLERS = [
   { id: '1', logo: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=100&q=80', name: 'MASTER COOL AIRCOND', level: 'Level 2 ◆◆◆', rating: '4.9', reviews: '325', type: 'Pro Team', est: '2019', location: 'Johor Bahru, Malaysia', team: [{ name: 'Tan K.W.', role: 'Lead Technician', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=50&q=80' }], tags: ['Chemical Cleaning', 'Aircond Repair', 'Gas Refill', '+5'], portfolio: ['https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 120/unit', responsive: true },
-  { id: '2', logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=100&q=80', name: 'JDI DIGITAL STUDIO', vetted: true, rating: '4.8', reviews: '187', type: 'Agency', est: '2017', location: 'Kuala Lumpur, Malaysia', team: [{ name: 'Jigar', role: 'Founder', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80' }], tags: ['Offers hourly rates', 'Website Development', 'Logo Design', '+12'], portfolio: ['https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 680/project', responsive: true }
+  { id: '2', logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=100&q=80', name: 'JDI DIGITAL STUDIO', vetted: true, rating: '4.8', reviews: '187', type: 'Agency', est: '2017', location: 'Kuala Lumpur, Malaysia', team: [{ name: 'Jigar', role: 'Founder', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80' }], tags: ['Offers hourly rates', 'Website Development', 'Logo Design', '+12'], portfolio: ['https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 680/project', responsive: true },
 ];
 
-const checkIsFilled = (val: any) => { if (!val) return false; if (typeof val === 'string') return val.trim() !== '' && val !== '[]' && val !== '{}'; if (Array.isArray(val)) return val.length > 0; if (typeof val === 'object') return Object.keys(val).length > 0; return true; };
+const checkIsFilled = (val: any) => {
+  if (!val) return false;
+  if (typeof val === 'string') return val.trim() !== '' && val !== '[]' && val !== '{}';
+  if (Array.isArray(val)) return val.length > 0;
+  if (typeof val === 'object') return Object.keys(val).length > 0;
+  return true;
+};
+
 const validatePassword = (pw: string) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw);
-const formatDate = (ds: string) => { if (!ds) return ''; const d = new Date(ds); return `${d.toLocaleDateString('en-GB')} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`; };
-const parseJsonArray = (val: any) => { if (!val) return []; if (Array.isArray(val)) return val; try { return JSON.parse(val); } catch { return []; } };
+
+const formatDate = (ds: string) => {
+  if (!ds) return '';
+  const d = new Date(ds);
+  return `${d.toLocaleDateString('en-GB')} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+const parseJsonArray = (val: any) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    return JSON.parse(val);
+  } catch {
+    return [];
+  }
+};
 
 const generateCalendarGrid = (calDate: Date) => {
-  const y = calDate.getFullYear(); const m = calDate.getMonth();
-  const daysInM = new Date(y, m + 1, 0).getDate(); const firstDay = new Date(y, m, 1).getDay();
-  const startOff = firstDay === 0 ? 6 : firstDay - 1; const days = [];
+  const y = calDate.getFullYear();
+  const m = calDate.getMonth();
+  const daysInM = new Date(y, m + 1, 0).getDate();
+  const firstDay = new Date(y, m, 1).getDay();
+  const startOff = firstDay === 0 ? 6 : firstDay - 1;
+  const days = [];
   for (let i = 0; i < startOff; i++) days.push({ day: '', current: false });
-  for (let i = 1; i <= daysInM; i++) days.push({ day: i, current: true, dateStr: `${i.toString().padStart(2, '0')}/${(m + 1).toString().padStart(2, '0')}/${y}` });
+  for (let i = 1; i <= daysInM; i++) {
+    days.push({
+      day: i,
+      current: true,
+      dateStr: `${i.toString().padStart(2, '0')}/${(m + 1).toString().padStart(2, '0')}/${y}`,
+    });
+  }
   return days;
 };
 
@@ -46,15 +94,38 @@ const triggerPDFDownload = (filename: string, invoice: any, userName: string) =>
   if (Platform.OS === 'web') {
     try {
       const esc = (s: string) => (s || '').toString().replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-      let stream = 'BT\n'; const write = (x: number, y: number, text: string, size: number) => { stream += `/F1 ${size} Tf\n1 0 0 1 ${x} ${y} Tm\n(${esc(text)}) Tj\n`; };
-      const totalNum = parseFloat(invoice.total) || 0; let fee = 15.00; const base = totalNum > fee ? (totalNum - fee).toFixed(2) : totalNum.toFixed(2); if (totalNum <= fee) fee = 0;
-      write(50, 740, `Invoice ${invoice.id}`, 18); write(450, 740, `5minute.`, 22); write(50, 665, userName || `Customer`, 10);
-      let y = 600; write(50, y, `Service`, 10); write(300, y, `Quantity`, 10); write(400, y, `Unit price (${invoice.currency})`, 10); write(500, y, `Total (${invoice.currency})`, 10);
-      y -= 25; write(50, y, `${invoice.service}`, 10); write(300, y, `1`, 10); write(400, y, `${base}`, 10); write(500, y, `${base}`, 10);
-      stream += 'ET\n'; const length = new Blob([stream]).size;
+      let stream = 'BT\n';
+      const write = (x: number, y: number, text: string, size: number) => {
+        stream += `/F1 ${size} Tf\n1 0 0 1 ${x} ${y} Tm\n(${esc(text)}) Tj\n`;
+      };
+      const totalNum = parseFloat(invoice.total) || 0;
+      let fee = 15.0;
+      const base = totalNum > fee ? (totalNum - fee).toFixed(2) : totalNum.toFixed(2);
+      if (totalNum <= fee) fee = 0;
+      write(50, 740, `Invoice ${invoice.id}`, 18);
+      write(450, 740, `5minute.`, 22);
+      write(50, 665, userName || `Customer`, 10);
+      let y = 600;
+      write(50, y, `Service`, 10);
+      write(300, y, `Quantity`, 10);
+      write(400, y, `Unit price (${invoice.currency})`, 10);
+      write(500, y, `Total (${invoice.currency})`, 10);
+      y -= 25;
+      write(50, y, `${invoice.service}`, 10);
+      write(300, y, `1`, 10);
+      write(400, y, `${base}`, 10);
+      write(500, y, `${base}`, 10);
+      stream += 'ET\n';
+      const length = new Blob([stream]).size;
       const pdfData = `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>\nendobj\n4 0 obj\n<< /Length ${length} >>\nstream\n${stream}endstream\nendobj\ntrailer\n<< /Root 1 0 R /Size 5 >>\n%%EOF`;
-      const blob = new Blob([pdfData], { type: 'application/pdf' }); const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      const blob = new Blob([pdfData], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
     } catch (e) {}
   }
 };
@@ -62,43 +133,65 @@ const triggerPDFDownload = (filename: string, invoice: any, userName: string) =>
 const g = global as any;
 if (!g.CatDoesStore) {
   g.CatDoesStore = {
-    role: 'buyer', activeView: 'menu', serviceStatusTab: 'ACTIVE', listeners: [],
-    setRole(r: any) { this.role = r; this.listeners.forEach((l: any) => l(r)); },
-    subscribe(l: any) { this.listeners.push(l); return () => { this.listeners = this.listeners.filter((x: any) => x !== l); }; }
+    role: 'buyer',
+    activeView: 'menu',
+    serviceStatusTab: 'ACTIVE',
+    listeners: [],
+    setRole(r: any) {
+      this.role = r;
+      this.listeners.forEach((l: any) => l(r));
+    },
+    subscribe(l: any) {
+      this.listeners.push(l);
+      return () => {
+        this.listeners = this.listeners.filter((x: any) => x !== l);
+      };
+    },
   };
 }
 
-const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors }: any) => (
-  <TouchableOpacity
-    activeOpacity={0.6}
-    style={[
-      styles.menuItem,
-      !isLast && [styles.menuItemBorder, { borderBottomColor: colors?.border || '#F1F5F9' }],
-    ]}
-    onPress={onPress}
-  >
-    {icon && <Text style={styles.menuIcon}>{icon}</Text>}
-    <Text style={[styles.menuTitle, { color: colors?.text || '#334155' }]}>{title}</Text>
-    {badgeText ? (
-      <View
-        style={[
-          styles.menuBadge,
-          {
-            backgroundColor: colors?.brandSoft || '#FEF9C3',
-            borderColor: colors?.brand || '#FDCB02',
-          },
-        ]}
-      >
-        <Text style={[styles.menuBadgeTxt, { color: colors?.mode === 'dark' ? colors.brand : '#1E1E1E' }]}>
-          {badgeText}
-        </Text>
-      </View>
-    ) : null}
-  </TouchableOpacity>
-);
+const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors }: any) => {
+  const isDarkMode = colors?.mode === 'dark';
+  const titleColor = isDarkMode ? colors.text : '#222325';
+  const dividerColor = isDarkMode ? colors.border : '#EFEFEF';
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.65}
+      style={[
+        styles.menuItem,
+        !isLast && { borderBottomWidth: 1, borderBottomColor: dividerColor },
+      ]}
+      onPress={onPress}
+    >
+      {icon ? <Text style={styles.menuIcon}>{icon}</Text> : null}
+      <Text style={[styles.menuTitle, { color: titleColor }]}>{title}</Text>
+      {badgeText ? (
+        <View
+          style={[
+            styles.menuBadge,
+            {
+              backgroundColor: isDarkMode ? colors.brandSoft : '#F4F4F5',
+              borderColor: isDarkMode ? colors.brandBorder : '#E4E4E7',
+            },
+          ]}
+        >
+          <Text style={[styles.menuBadgeTxt, { color: isDarkMode ? colors.brand : '#222325' }]}>
+            {badgeText}
+          </Text>
+        </View>
+      ) : null}
+      <Text style={[styles.menuChevron, { color: colors?.textMuted || '#95979D' }]}>›</Text>
+    </TouchableOpacity>
+  );
+};
 
 const CustomCheckbox = ({ value, onValueChange }: any) => (
-  <TouchableOpacity activeOpacity={0.7} onPress={() => onValueChange(!value)} style={[styles.customCheckbox, value && styles.customCheckboxChecked]}>
+  <TouchableOpacity
+    activeOpacity={0.7}
+    onPress={() => onValueChange(!value)}
+    style={[styles.customCheckbox, value && styles.customCheckboxChecked]}
+  >
     {value && <Text style={styles.customCheckmark}>✓</Text>}
   </TouchableOpacity>
 );
@@ -113,8 +206,11 @@ const InviteSellersLocal = ({ jobData, setActiveView, showCustomAlert }: any) =>
   };
 
   let budgetDisplay = '';
-  if (jobData?.budgetPrefs?.type === 'Fixed price') { budgetDisplay = `Up to MYR ${jobData?.budgetPrefs?.fixed || 360}`; }
-  else { budgetDisplay = `MYR ${jobData?.budgetPrefs?.hourlyFrom || 0} - ${jobData?.budgetPrefs?.hourlyTo || 0}/hr`; }
+  if (jobData?.budgetPrefs?.type === 'Fixed price') {
+    budgetDisplay = `Up to MYR ${jobData?.budgetPrefs?.fixed || 360}`;
+  } else {
+    budgetDisplay = `MYR ${jobData?.budgetPrefs?.hourlyFrom || 0} - ${jobData?.budgetPrefs?.hourlyTo || 0}/hr`;
+  }
 
   return (
     <View style={styles.flexScroll}>
@@ -127,38 +223,72 @@ const InviteSellersLocal = ({ jobData, setActiveView, showCustomAlert }: any) =>
             <View style={styles.sidebarTitleRow}>
               <Text style={styles.sidebarTitle}>{jobData?.title || 'Home Aircond Chemical Cleaning'}</Text>
             </View>
-            <View style={styles.statusTagLocal}><Text style={styles.statusTagTxtLocal}>OPEN FOR QUOTES</Text></View>
-            <View style={styles.sidebarMetaBlock}><Text style={styles.sidebarMetaVal}>{jobData?.jobType || 'One-time'} task</Text><Text style={styles.sidebarMetaLabel}>Work type</Text></View>
-            <View style={styles.sidebarMetaBlock}><Text style={styles.sidebarMetaVal}>{budgetDisplay}</Text><Text style={styles.sidebarMetaLabel}>Budget</Text></View>
-            <View style={styles.sidebarMetaBlock}><Text style={styles.sidebarMetaVal}>{jobData?.budgetPrefs?.date || 'Flexible'}</Text><Text style={styles.sidebarMetaLabel}>Delivery timeline</Text></View>
+            <View style={styles.statusTagLocal}>
+              <Text style={styles.statusTagTxtLocal}>OPEN FOR QUOTES</Text>
+            </View>
+            <View style={styles.sidebarMetaBlock}>
+              <Text style={styles.sidebarMetaVal}>{jobData?.jobType || 'One-time'} task</Text>
+              <Text style={styles.sidebarMetaLabel}>Work type</Text>
+            </View>
+            <View style={styles.sidebarMetaBlock}>
+              <Text style={styles.sidebarMetaVal}>{budgetDisplay}</Text>
+              <Text style={styles.sidebarMetaLabel}>Budget</Text>
+            </View>
+            <View style={styles.sidebarMetaBlock}>
+              <Text style={styles.sidebarMetaVal}>{jobData?.budgetPrefs?.date || 'Flexible'}</Text>
+              <Text style={styles.sidebarMetaLabel}>Delivery timeline</Text>
+            </View>
           </View>
 
           <View style={styles.mainArea}>
             <View style={styles.tabsHeader}>
-              <TouchableOpacity style={[styles.tabItem, activeTab === 'invite' && styles.tabItemActive]} onPress={() => setActiveTab('invite')}><Text style={[styles.tabTxt, activeTab === 'invite' && styles.tabTxtActive]}>Invite providers</Text></TouchableOpacity>
-              <TouchableOpacity style={[styles.tabItem, activeTab === 'offers' && styles.tabItemActive]} onPress={() => setActiveTab('offers')}><Text style={[styles.tabTxt, activeTab === 'offers' && styles.tabTxtActive]}>Offers</Text></TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabItem, activeTab === 'invite' && styles.tabItemActive]}
+                onPress={() => setActiveTab('invite')}
+              >
+                <Text style={[styles.tabTxt, activeTab === 'invite' && styles.tabTxtActive]}>Invite providers</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabItem, activeTab === 'offers' && styles.tabItemActive]}
+                onPress={() => setActiveTab('offers')}
+              >
+                <Text style={[styles.tabTxt, activeTab === 'offers' && styles.tabTxtActive]}>Offers</Text>
+              </TouchableOpacity>
             </View>
             {activeTab === 'invite' ? (
               <ScrollView style={{ flex: 1, backgroundColor: '#F8FAFC' }} contentContainerStyle={{ padding: 24, paddingBottom: 150 }}>
-                <Text style={{ fontSize: 14, color: '#475569', marginBottom: 20 }}>Found {MOCK_SELLERS.length} verified providers</Text>
-                {MOCK_SELLERS.map(sl => (
+                <Text style={{ fontSize: 14, color: '#475569', marginBottom: 20 }}>
+                  Found {MOCK_SELLERS.length} verified providers
+                </Text>
+                {MOCK_SELLERS.map((sl) => (
                   <View key={sl.id} style={styles.flCard}>
                     <View style={styles.flHeader}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                         <Image source={{ uri: sl.logo }} style={styles.flLogo} />
                         <View style={{ marginLeft: 15 }}>
-                          <Text style={{ fontSize: 16, fontWeight: '900', color: '#1E293B' }}>{sl.name}</Text>
-                          <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>⭐ {sl.rating} ({sl.reviews}) · {sl.location}</Text>
+                          <Text style={{ fontSize: 16, fontWeight: '800', color: '#222325' }}>{sl.name}</Text>
+                          <Text style={{ fontSize: 12, color: '#62646A', marginTop: 2 }}>
+                            ⭐ {sl.rating} ({sl.reviews}) · {sl.location}
+                          </Text>
                         </View>
                       </View>
-                      <TouchableOpacity style={[styles.flSendBtn, invitedSellers.includes(sl.id) && { backgroundColor: '#E2E8F0' }]} onPress={() => (invitedSellers.includes(sl.id) ? null : handleSendInviteLocal(sl))}>
-                        <Text style={[styles.flSendBtnTxt, invitedSellers.includes(sl.id) && { color: '#64748B' }]}>{invitedSellers.includes(sl.id) ? 'Invitation sent' : 'Send invitation'}</Text>
+                      <TouchableOpacity
+                        style={[styles.flSendBtn, invitedSellers.includes(sl.id) && { backgroundColor: '#E2E8F0' }]}
+                        onPress={() => (invitedSellers.includes(sl.id) ? null : handleSendInviteLocal(sl))}
+                      >
+                        <Text style={[styles.flSendBtnTxt, invitedSellers.includes(sl.id) && { color: '#64748B' }]}>
+                          {invitedSellers.includes(sl.id) ? 'Invitation sent' : 'Send invitation'}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   </View>
                 ))}
               </ScrollView>
-            ) : (<View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: '#64748B' }}>Providers are reviewing your job request</Text></View>)}
+            ) : (
+              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <Text style={{ color: '#62646A' }}>Providers are reviewing your job request</Text>
+              </View>
+            )}
           </View>
         </View>
       </ScrollView>
@@ -170,18 +300,28 @@ const AllJobsLocal = ({ setActiveView, onNavigateToInvite }: any) => {
   const [jobs] = useState<any[]>(MOCK_ALL_JOBS_TESTING);
   return (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}><Text style={styles.innerBackTxt}>← Back to Menu</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}>
+        <Text style={styles.innerBackTxt}>← Back to Menu</Text>
+      </TouchableOpacity>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <Text style={styles.acctMainTitle}>All Jobs</Text>
-        <TouchableOpacity style={styles.createNewBtnLocal} onPress={() => router.push('/post-brief')}><Text style={styles.createNewBtnTxtLocal}>+ Post a Job</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.createNewBtnLocal} onPress={() => router.push('/post-brief')}>
+          <Text style={styles.createNewBtnTxtLocal}>+ Post a Job</Text>
+        </TouchableOpacity>
       </View>
       <View style={styles.jobsTableWrapper}>
         <ScrollView horizontal showsHorizontalScrollIndicator={true}>
           <View style={{ minWidth: 680, paddingBottom: 40 }}>
             {jobs.map((job: any) => (
               <View key={job.id} style={styles.jobsTableRow}>
-                <View style={{ flex: 2 }}><Text style={styles.jobRowTitle}>{job.title}</Text></View>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}><TouchableOpacity style={styles.actionBtnOutline} onPress={() => onNavigateToInvite(job)}><Text style={styles.actionBtnOutlineTxt}>Invite providers</Text></TouchableOpacity></View>
+                <View style={{ flex: 2 }}>
+                  <Text style={styles.jobRowTitle}>{job.title}</Text>
+                </View>
+                <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                  <TouchableOpacity style={styles.actionBtnOutline} onPress={() => onNavigateToInvite(job)}>
+                    <Text style={styles.actionBtnOutlineTxt}>Invite providers</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             ))}
           </View>
@@ -192,33 +332,69 @@ const AllJobsLocal = ({ setActiveView, onNavigateToInvite }: any) => {
 };
 
 const BuyerProfileLocal = (props: any) => {
-  const { buyerName, setBuyerName, buyerLangs, setShowBuyerLangDropdown, buyerCountry, setShowBuyerCountryDropdown, isSavingBuyerProfile, handleSaveBuyerProfile, setActiveView } = props;
+  const {
+    buyerName,
+    setBuyerName,
+    buyerLangs,
+    setShowBuyerLangDropdown,
+    buyerCountry,
+    setShowBuyerCountryDropdown,
+    isSavingBuyerProfile,
+    handleSaveBuyerProfile,
+    setActiveView,
+  } = props;
   return (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}><Text style={styles.innerBackTxt}>← Back to Menu</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}>
+        <Text style={styles.innerBackTxt}>← Back to Menu</Text>
+      </TouchableOpacity>
       <Text style={styles.acctMainTitle}>Profile</Text>
       <View style={{ maxWidth: 600, marginTop: 10 }}>
         <View style={styles.formRow}>
           <Text style={styles.formLabel}>Display Name</Text>
-          <TextInput style={styles.formInput} value={buyerName} onChangeText={setBuyerName} placeholder="What should we call you?" placeholderTextColor="#94A3B8" />
+          <TextInput
+            style={styles.formInput}
+            value={buyerName}
+            onChangeText={setBuyerName}
+            placeholder="What should we call you?"
+            placeholderTextColor="#95979D"
+          />
         </View>
         <View style={styles.formRow}>
           <Text style={styles.formLabel}>Spoken Languages</Text>
-          <TouchableOpacity style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]} onPress={() => setShowBuyerLangDropdown(true)}>
-            <Text style={{ color: buyerLangs ? '#1E293B' : '#94A3B8', fontSize: 14 }}>{buyerLangs || 'Select a language'}</Text>
-            <Text style={{ color: '#94A3B8', fontSize: 12 }}>▼</Text>
+          <TouchableOpacity
+            style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+            onPress={() => setShowBuyerLangDropdown(true)}
+          >
+            <Text style={{ color: buyerLangs ? '#222325' : '#95979D', fontSize: 14 }}>
+              {buyerLangs || 'Select a language'}
+            </Text>
+            <Text style={{ color: '#95979D', fontSize: 12 }}>▼</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.formRow}>
           <Text style={styles.formLabel}>Country</Text>
-          <TouchableOpacity style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]} onPress={() => setShowBuyerCountryDropdown(true)}>
-            <Text style={{ color: buyerCountry ? '#1E293B' : '#94A3B8', fontSize: 14 }}>{buyerCountry || 'Select a country'}</Text>
-            <Text style={{ color: '#94A3B8', fontSize: 12 }}>▼</Text>
+          <TouchableOpacity
+            style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+            onPress={() => setShowBuyerCountryDropdown(true)}
+          >
+            <Text style={{ color: buyerCountry ? '#222325' : '#95979D', fontSize: 14 }}>
+              {buyerCountry || 'Select a country'}
+            </Text>
+            <Text style={{ color: '#95979D', fontSize: 12 }}>▼</Text>
           </TouchableOpacity>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15, marginTop: 10 }}>
-          <TouchableOpacity style={[styles.yellowBtnCentered, { marginTop: 0 }]} onPress={handleSaveBuyerProfile} disabled={isSavingBuyerProfile}>
-            {isSavingBuyerProfile ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.yellowBtnTxt}>Save Profile</Text>}
+          <TouchableOpacity
+            style={[styles.yellowBtnCentered, { marginTop: 0 }]}
+            onPress={handleSaveBuyerProfile}
+            disabled={isSavingBuyerProfile}
+          >
+            {isSavingBuyerProfile ? (
+              <ActivityIndicator color="#18181B" />
+            ) : (
+              <Text style={styles.yellowBtnTxt}>Save Profile</Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -227,8 +403,20 @@ const BuyerProfileLocal = (props: any) => {
 };
 
 const SellerServicesLocal = (props: any) => {
-  const { myServices, serviceStatusTab, setServiceStatusTab, acceptingOrders, togglingCustomOrder, handleToggleCustomOrders, setServiceToDelete, setDeleteModalVisible, setActiveView } = props;
-  const filteredServices = myServices.filter((item: any) => (item.status ? item.status.replace(/_/g, ' ') : 'ACTIVE').toUpperCase() === serviceStatusTab);
+  const {
+    myServices,
+    serviceStatusTab,
+    setServiceStatusTab,
+    acceptingOrders,
+    togglingCustomOrder,
+    handleToggleCustomOrders,
+    setServiceToDelete,
+    setDeleteModalVisible,
+    setActiveView,
+  } = props;
+  const filteredServices = myServices.filter(
+    (item: any) => (item.status ? item.status.replace(/_/g, ' ') : 'ACTIVE').toUpperCase() === serviceStatusTab
+  );
 
   const renderHeader = () => (
     <View style={styles.gigsHeaderBox}>
@@ -236,17 +424,34 @@ const SellerServicesLocal = (props: any) => {
         <Text style={styles.eMainTitle}>My Services</Text>
         <View style={{ alignItems: 'flex-end' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={{ fontSize: 12, marginRight: 6, fontWeight: '800', color: '#1E293B' }}>Accept Custom Orders</Text>
-            <Switch disabled={togglingCustomOrder} value={acceptingOrders} onValueChange={handleToggleCustomOrders} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }} />
+            <Text style={{ fontSize: 12, marginRight: 6, fontWeight: '700', color: '#222325' }}>
+              Accept Custom Orders
+            </Text>
+            <Switch
+              disabled={togglingCustomOrder}
+              value={acceptingOrders}
+              onValueChange={handleToggleCustomOrders}
+              trackColor={{ false: '#E4E5E7', true: '#FDCB02' }}
+              thumbColor={'#18181B'}
+              style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
+            />
           </View>
           <TouchableOpacity style={styles.createGigBtnCompact} onPress={() => router.push('/(tabs)/explore')}>
             <Text style={styles.createGigBtnTxtCompact}>+ CREATE NEW SERVICE</Text>
           </TouchableOpacity>
         </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-        {SERVICE_STATUS_TABS.map(tab => (
-          <TouchableOpacity key={tab} style={[styles.gigTab, serviceStatusTab === tab && styles.gigTabActive]} onPress={() => setServiceStatusTab(tab)}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginBottom: 10, borderBottomWidth: 1, borderColor: '#EFEFEF' }}
+      >
+        {SERVICE_STATUS_TABS.map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.gigTab, serviceStatusTab === tab && styles.gigTabActive]}
+            onPress={() => setServiceStatusTab(tab)}
+          >
             <Text style={[styles.gigTabTxt, serviceStatusTab === tab && styles.gigTabTxtActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
@@ -255,28 +460,62 @@ const SellerServicesLocal = (props: any) => {
   );
 
   const renderItem = ({ item }: { item: any }) => {
-    const imgs = parseJsonArray(item.image_urls); const isActive = serviceStatusTab === 'ACTIVE';
+    const imgs = parseJsonArray(item.image_urls);
+    const isActive = serviceStatusTab === 'ACTIVE';
     return (
       <View style={styles.gigCard}>
         <View style={styles.gigCardTop}>
-          {imgs.length > 0 ? <Image source={{ uri: imgs[0] }} style={styles.gigThumb} /> : <View style={styles.gigThumbPlaceholder} />}
+          {imgs.length > 0 ? (
+            <Image source={{ uri: imgs[0] }} style={styles.gigThumb} />
+          ) : (
+            <View style={styles.gigThumbPlaceholder} />
+          )}
           <View style={styles.gigTitleBox}>
-            <Text style={styles.gigTitle} numberOfLines={2}>{item.title}</Text>
+            <Text style={styles.gigTitle} numberOfLines={2}>
+              {item.title}
+            </Text>
             <Text style={styles.gigPrice}>Starting at MYR {item.price_lite}</Text>
           </View>
         </View>
         <View style={styles.gigFooterRow}>
           {isActive ? (
             <View style={styles.gigStatsCompact}>
-              <View style={[styles.gigStatItemCompact, { paddingLeft: 0 }]}><Text style={styles.gigStatValCompact}>{item.impressions || 0}</Text><Text style={styles.gigStatLabelCompact}>IMPRESSIONS</Text></View>
-              <View style={styles.gigStatItemCompact}><Text style={styles.gigStatValCompact}>{item.clicks || 0}</Text><Text style={styles.gigStatLabelCompact}>CLICKS</Text></View>
-              <View style={styles.gigStatItemCompact}><Text style={styles.gigStatValCompact}>{item.orders_count || 0}</Text><Text style={styles.gigStatLabelCompact}>ORDERS</Text></View>
-              <View style={[styles.gigStatItemCompact, { borderRightWidth: 0, paddingRight: 0 }]}><Text style={styles.gigStatValCompact}>{item.cancellations || 0}</Text><Text style={styles.gigStatLabelCompact}>CANCELLATIONS</Text></View>
+              <View style={[styles.gigStatItemCompact, { paddingLeft: 0 }]}>
+                <Text style={styles.gigStatValCompact}>{item.impressions || 0}</Text>
+                <Text style={styles.gigStatLabelCompact}>IMPRESSIONS</Text>
+              </View>
+              <View style={styles.gigStatItemCompact}>
+                <Text style={styles.gigStatValCompact}>{item.clicks || 0}</Text>
+                <Text style={styles.gigStatLabelCompact}>CLICKS</Text>
+              </View>
+              <View style={styles.gigStatItemCompact}>
+                <Text style={styles.gigStatValCompact}>{item.orders_count || 0}</Text>
+                <Text style={styles.gigStatLabelCompact}>ORDERS</Text>
+              </View>
+              <View style={[styles.gigStatItemCompact, { borderRightWidth: 0, paddingRight: 0 }]}>
+                <Text style={styles.gigStatValCompact}>{item.cancellations || 0}</Text>
+                <Text style={styles.gigStatLabelCompact}>CANCELLATIONS</Text>
+              </View>
             </View>
-          ) : (<View style={{ flex: 1 }} />)}
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
           <View style={styles.gigActionCompact}>
-            <TouchableOpacity style={styles.gigDeleteBtnCompact} onPress={() => { setServiceToDelete(item.id); setDeleteModalVisible(true); }}><Text style={styles.gigDeleteBtnTextCompact}>🗑 Delete</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.gigEditBtnCompact} onPress={() => router.push({ pathname: '/edit-service', params: { id: item.id } })}><Text style={styles.gigEditBtnTextCompact}>✏️ Edit</Text></TouchableOpacity>
+            <TouchableOpacity
+              style={styles.gigDeleteBtnCompact}
+              onPress={() => {
+                setServiceToDelete(item.id);
+                setDeleteModalVisible(true);
+              }}
+            >
+              <Text style={styles.gigDeleteBtnTextCompact}>🗑 Delete</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.gigEditBtnCompact}
+              onPress={() => router.push({ pathname: '/edit-service', params: { id: item.id } })}
+            >
+              <Text style={styles.gigEditBtnTextCompact}>✏️ Edit</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -342,14 +581,21 @@ const SellerEarningsLocal = (props: any) => {
       <Text style={styles.sectionTitle}>Completed Transactions</Text>
     </View>
   );
+
   const renderItem = ({ item }: { item: any }) => {
     const isCompleted = item.status === 'completed';
     if (!isCompleted) return null;
     const netAmt = Number(item.seller_net_payout) || Number(item.price_paid) || Number(item.service?.price_lite) || 0;
     return (
-      <TouchableOpacity activeOpacity={0.7} style={styles.transactionRow} onPress={() => router.push({ pathname: '/order-detail', params: { id: item.id } })}>
+      <TouchableOpacity
+        activeOpacity={0.7}
+        style={styles.transactionRow}
+        onPress={() => router.push({ pathname: '/order-detail', params: { id: item.id } })}
+      >
         <View style={{ flex: 1 }}>
-          <Text style={styles.trxTitle} numberOfLines={1}>Order: {item.service?.title || 'Custom Service'}</Text>
+          <Text style={styles.trxTitle} numberOfLines={1}>
+            Order: {item.service?.title || 'Custom Service'}
+          </Text>
           <Text style={styles.trxMeta}>{formatDate(item.updated_at || item.created_at)}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
@@ -358,6 +604,7 @@ const SellerEarningsLocal = (props: any) => {
       </TouchableOpacity>
     );
   };
+
   return (
     <View style={styles.flexScroll}>
       <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}>
@@ -371,7 +618,11 @@ const SellerEarningsLocal = (props: any) => {
         renderItem={renderItem}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 150 }}
-        ListEmptyComponent={() => (<View style={styles.emptyState}><Text style={styles.emptyTitle}>No completed transactions yet.</Text></View>)}
+        ListEmptyComponent={() => (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No completed transactions yet.</Text>
+          </View>
+        )}
       />
     </View>
   );
@@ -379,19 +630,31 @@ const SellerEarningsLocal = (props: any) => {
 
 export default function ProfileScreen() {
   const { colors, isDark, setThemeMode } = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
+
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const [role, _setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
-  const setRole = (val: 'buyer' | 'seller') => { g.CatDoesStore.setRole(val); _setRole(val); };
+  const setRole = (val: 'buyer' | 'seller') => {
+    g.CatDoesStore.setRole(val);
+    _setRole(val);
+  };
 
   const [activeView, _setActiveView] = useState(g.CatDoesStore.activeView || 'menu');
-  const setActiveView = (val: string) => { g.CatDoesStore.activeView = val; _setActiveView(val); };
+  const setActiveView = (val: string) => {
+    g.CatDoesStore.activeView = val;
+    _setActiveView(val);
+  };
 
   const [serviceStatusTab, _setServiceStatusTab] = useState(g.CatDoesStore.serviceStatusTab || 'ACTIVE');
-  const setServiceStatusTab = (val: string) => { g.CatDoesStore.serviceStatusTab = val; _setServiceStatusTab(val); };
+  const setServiceStatusTab = (val: string) => {
+    g.CatDoesStore.serviceStatusTab = val;
+    _setServiceStatusTab(val);
+  };
 
   const navigation = useNavigation();
 
@@ -402,11 +665,13 @@ export default function ProfileScreen() {
   const [authFeedback, setAuthFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [isAdminStaff, setIsAdminStaff] = useState(false);
 
-  useFocusEffect(useCallback(() => {
-    if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
-    if (g.CatDoesStore.activeView) _setActiveView(g.CatDoesStore.activeView);
-    if (g.CatDoesStore.serviceStatusTab) _setServiceStatusTab(g.CatDoesStore.serviceStatusTab);
-  }, []));
+  useFocusEffect(
+    useCallback(() => {
+      if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
+      if (g.CatDoesStore.activeView) _setActiveView(g.CatDoesStore.activeView);
+      if (g.CatDoesStore.serviceStatusTab) _setServiceStatusTab(g.CatDoesStore.serviceStatusTab);
+    }, [])
+  );
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
@@ -446,14 +711,33 @@ export default function ProfileScreen() {
   const [statusModalVisible, setStatusModalVisible] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [isSavingNotifs, setIsSavingNotifs] = useState(false);
-  const [notifPrefs, setNotifPrefs] = useState({ inbox_email: true, inbox_push: true, order_msg_email: true, order_msg_push: true, order_upd_email: true, order_upd_push: true, rating_email: true, rating_push: true, buyer_email: true, buyer_push: true, account_push: true, gig_push: true, other_email: true, realtime: true, sound: true });
+  const [notifPrefs, setNotifPrefs] = useState({
+    inbox_email: true,
+    inbox_push: true,
+    order_msg_email: true,
+    order_msg_push: true,
+    order_upd_email: true,
+    order_upd_push: true,
+    rating_email: true,
+    rating_push: true,
+    buyer_email: true,
+    buyer_push: true,
+    account_push: true,
+    gig_push: true,
+    other_email: true,
+    realtime: true,
+    sound: true,
+  });
   const [billingTab, setBillingTab] = useState(BILLING_TABS[0]);
   const [billingSearch, setBillingSearch] = useState('');
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
   const [billingFilterDate, setBillingFilterDate] = useState('Date range');
   const [billingFilterDoc, setBillingFilterDoc] = useState('Document');
   const [billingFilterCurrency, setBillingFilterCurrency] = useState('Currency');
-  const [filterModal, setFilterModal] = useState<{ visible: boolean, type: 'Date range' | 'Document' | 'Currency' }>({ visible: false, type: 'Date range' });
+  const [filterModal, setFilterModal] = useState<{ visible: boolean; type: 'Date range' | 'Document' | 'Currency' }>({
+    visible: false,
+    type: 'Date range',
+  });
   const [dateRangeFrom, setDateRangeFrom] = useState('');
   const [dateRangeTo, setDateRangeTo] = useState('');
   const [showMonthDropdown, setShowMonthDropdown] = useState(false);
@@ -473,14 +757,30 @@ export default function ProfileScreen() {
   const [addPaymentModalVisible, setAddPaymentModalVisible] = useState(false);
   const [selectedPaymentType, setSelectedPaymentType] = useState<string | null>(null);
   const [savedPaymentMethods, setSavedPaymentMethods] = useState<any[]>([]);
-  const [globalAlert, setGlobalAlert] = useState<{ visible: boolean, title: string, message: string, isSuccess: boolean }>({ visible: false, title: '', message: '', isSuccess: false });
-  const showCustomAlert = (title: string, message: string, isSuccess = false) => { setGlobalAlert({ visible: true, title, message, isSuccess }); };
+  const [globalAlert, setGlobalAlert] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    isSuccess: boolean;
+  }>({ visible: false, title: '', message: '', isSuccess: false });
+
+  const showCustomAlert = (title: string, message: string, isSuccess = false) => {
+    setGlobalAlert({ visible: true, title, message, isSuccess });
+  };
 
   const fetchCoreData = async () => {
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { setUser(null); setProfile(null); setIsAdminStaff(false); setLoading(false); return; }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        setUser(null);
+        setProfile(null);
+        setIsAdminStaff(false);
+        setLoading(false);
+        return;
+      }
       setUser(session.user);
       const currentUserId = session.user.id;
 
@@ -494,9 +794,11 @@ export default function ProfileScreen() {
 
       const { data: pData } = await supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle();
       if (pData) {
-        setProfile(pData); setAcceptingOrders(pData.accepts_custom_orders !== false);
+        setProfile(pData);
+        setAcceptingOrders(pData.accepts_custom_orders !== false);
         const dName = pData.display_name || pData.full_name || '';
-        setBillName(dName); setBuyerName(dName);
+        setBillName(dName);
+        setBuyerName(dName);
         if (pData.speak_language) setBuyerLanguages(pData.speak_language);
         if (pData.country) {
           const baseCountry = pData.country.split('·')[0].trim();
@@ -525,7 +827,9 @@ export default function ProfileScreen() {
 
         const profileMap: Record<string, any> = {};
         if (profilesData) {
-          profilesData.forEach((p: any) => { profileMap[p.id] = p; });
+          profilesData.forEach((p: any) => {
+            profileMap[p.id] = p;
+          });
         }
 
         const enrichedOrders = rawOrders.map((o: any) => ({
@@ -539,11 +843,16 @@ export default function ProfileScreen() {
         setBoughtOrders(bOrders);
         setReceivedOrders(rOrders);
 
-        let activeAmt = 0, clearingAmt = 0, availableAmt = 0, totalEarnedAmt = 0, expensesAmt = 0;
+        let activeAmt = 0,
+          clearingAmt = 0,
+          availableAmt = 0,
+          totalEarnedAmt = 0,
+          expensesAmt = 0;
         const now = new Date().getTime();
 
         rOrders.forEach((o: any) => {
-          const netPrice = Number(o.seller_net_payout) || Number(o.base_amount) || Number(o.price_paid) || Number(o.service?.price_lite) || 0;
+          const netPrice =
+            Number(o.seller_net_payout) || Number(o.base_amount) || Number(o.price_paid) || Number(o.service?.price_lite) || 0;
           const orderStatus = (o.status || '').toLowerCase();
 
           if (orderStatus === 'in_progress' || orderStatus === 'pending' || orderStatus === 'delivered') {
@@ -571,19 +880,25 @@ export default function ProfileScreen() {
         setMetrics({ available: availableAmt, clearing: clearingAmt, active: activeAmt, toDate: totalEarnedAmt, expenses: expensesAmt });
       }
 
-      const { data: svcs } = await supabase.from('services').select('*').eq('seller_id', currentUserId).order('created_at', { ascending: false });
+      const { data: svcs } = await supabase
+        .from('services')
+        .select('*')
+        .eq('seller_id', currentUserId)
+        .order('created_at', { ascending: false });
       setMyServices(svcs || []);
-
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false); setRefreshing(false);
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
     fetchCoreData();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) fetchCoreData();
       else {
         setUser(null);
@@ -593,7 +908,10 @@ export default function ProfileScreen() {
     return () => subscription.unsubscribe();
   }, []);
 
-  const onRefresh = useCallback(() => { setRefreshing(true); fetchCoreData(); }, []);
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchCoreData();
+  }, []);
 
   const handleSaveBuyerProfile = async () => {
     Keyboard.dismiss();
@@ -604,7 +922,7 @@ export default function ProfileScreen() {
         display_name: buyerName,
         full_name: buyerName,
         speak_language: buyerLangs,
-        country: buyerCountry
+        country: buyerCountry,
       });
       if (error) throw error;
       setProfile({ ...profile, display_name: buyerName, full_name: buyerName, speak_language: buyerLangs, country: buyerCountry });
@@ -616,13 +934,55 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleToggleRole = () => { if (role === 'buyer') { setRole('seller'); } else { setRole('buyer'); } setActiveView('menu'); };
-  let filledCount = 0; ['display_name', 'speak_language', 'title', 'country', 'about', 'skills_and_expertise', 'work_experience', 'education', 'certifications', 'intro_video', 'portfolio_website'].forEach(f => { if (checkIsFilled(profile?.[f])) filledCount++; });
+  const handleToggleRole = () => {
+    if (role === 'buyer') {
+      setRole('seller');
+    } else {
+      setRole('buyer');
+    }
+    setActiveView('menu');
+  };
+
+  let filledCount = 0;
+  [
+    'display_name',
+    'speak_language',
+    'title',
+    'country',
+    'about',
+    'skills_and_expertise',
+    'work_experience',
+    'education',
+    'certifications',
+    'intro_video',
+    'portfolio_website',
+  ].forEach((f) => {
+    if (checkIsFilled(profile?.[f])) filledCount++;
+  });
   const currentStrength = Math.round((filledCount / 11) * 100);
-  const openEditModal = (f: 'name' | 'email' | 'visibility', val: string) => { setEditField(f); setEditValue(val); setEditModalVisible(true); };
+
+  const openEditModal = (f: 'name' | 'email' | 'visibility', val: string) => {
+    setEditField(f);
+    setEditValue(val);
+    setEditModalVisible(true);
+  };
+
   const isDeactivated = profile?.account_status === 'deactivated';
 
-  const confirmStatusChange = async () => { setIsUpdatingStatus(true); const nextStatus = isDeactivated ? 'active' : 'deactivated'; try { await supabase.from('profiles').upsert({ id: user.id, account_status: nextStatus }); setProfile({ ...profile, account_status: nextStatus }); setStatusModalVisible(false); showCustomAlert('Success', `Account ${nextStatus}.`, true); } catch (e: any) { showCustomAlert('Error', e.message); } finally { setIsUpdatingStatus(false); } };
+  const confirmStatusChange = async () => {
+    setIsUpdatingStatus(true);
+    const nextStatus = isDeactivated ? 'active' : 'deactivated';
+    try {
+      await supabase.from('profiles').upsert({ id: user.id, account_status: nextStatus });
+      setProfile({ ...profile, account_status: nextStatus });
+      setStatusModalVisible(false);
+      showCustomAlert('Success', `Account ${nextStatus}.`, true);
+    } catch (e: any) {
+      showCustomAlert('Error', e.message);
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
 
   const savePersonalInfo = async () => {
     if (!editField || (!editValue.trim() && editField !== 'visibility')) return;
@@ -646,20 +1006,100 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleChangePassword = async () => { Keyboard.dismiss(); if (!currentPassword || !newPassword || !confirmPassword) return showCustomAlert('Error', 'Please fill in all password fields.'); if (newPassword !== confirmPassword) return showCustomAlert('Error', 'New passwords do not match.'); if (!validatePassword(newPassword)) return showCustomAlert('Weak Password', '8+ chars, upper, lower, numbers required.'); setIsUpdatingPassword(true); try { await supabase.auth.updateUser({ password: newPassword }); showCustomAlert('Success', 'Password updated.', true); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); } catch (e: any) { showCustomAlert('Update Failed', e.message); } finally { setIsUpdatingPassword(false); } };
-  const handleToggleCustomOrders = async (v: boolean) => { setAcceptingOrders(v); setTogglingCustomOrder(true); try { const { data: { session } } = await supabase.auth.getSession(); if (session) await supabase.from('profiles').upsert({ id: session.user.id, accepts_custom_orders: v }); } catch (err) { setAcceptingOrders(!v); } finally { setTogglingCustomOrder(false); } };
-  const confirmDelete = async () => { if (!serviceToDelete) return; setLoading(true); setDeleteModalVisible(false); try { await supabase.from('services').delete().eq('id', serviceToDelete); fetchCoreData(); } catch (err: any) { showCustomAlert('Delete Error', err.message); setLoading(false); } finally { setServiceToDelete(null); } };
-  const changeMonthClick = (offset: number) => { setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() + offset, 1)); };
+  const handleChangePassword = async () => {
+    Keyboard.dismiss();
+    if (!currentPassword || !newPassword || !confirmPassword) return showCustomAlert('Error', 'Please fill in all password fields.');
+    if (newPassword !== confirmPassword) return showCustomAlert('Error', 'New passwords do not match.');
+    if (!validatePassword(newPassword)) return showCustomAlert('Weak Password', '8+ chars, upper, lower, numbers required.');
+    setIsUpdatingPassword(true);
+    try {
+      await supabase.auth.updateUser({ password: newPassword });
+      showCustomAlert('Success', 'Password updated.', true);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (e: any) {
+      showCustomAlert('Update Failed', e.message);
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
+  const handleToggleCustomOrders = async (v: boolean) => {
+    setAcceptingOrders(v);
+    setTogglingCustomOrder(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session) await supabase.from('profiles').upsert({ id: session.user.id, accepts_custom_orders: v });
+    } catch (err) {
+      setAcceptingOrders(!v);
+    } finally {
+      setTogglingCustomOrder(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!serviceToDelete) return;
+    setLoading(true);
+    setDeleteModalVisible(false);
+    try {
+      await supabase.from('services').delete().eq('id', serviceToDelete);
+      fetchCoreData();
+    } catch (err: any) {
+      showCustomAlert('Delete Error', err.message);
+      setLoading(false);
+    } finally {
+      setServiceToDelete(null);
+    }
+  };
+
+  const changeMonthClick = (offset: number) => {
+    setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() + offset, 1));
+  };
+
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const primaryText = isDark ? colors.text : '#222325';
+  const secondaryText = isDark ? colors.textSecondary : '#62646A';
 
   const renderBillingPayments = () => {
-    const handleDownloadSelectedPDF = () => { if (selectedInvoices.length === 0) return; const firstInvoice = MOCK_INVOICES.find(i => i.id === selectedInvoices[0]); if (firstInvoice) { triggerPDFDownload(`Invoice_${firstInvoice.id}.pdf`, firstInvoice, profile?.display_name || profile?.full_name || 'Customer'); showCustomAlert('PDF Downloaded', `Successfully generated PDF.`, true); setSelectedInvoices([]); } };
-    const handleDownloadSinglePDF = (id: string) => { const inv = MOCK_INVOICES.find(i => i.id === id); if (inv) { triggerPDFDownload(`Invoice_${id}.pdf`, inv, profile?.display_name || profile?.full_name || 'Customer'); showCustomAlert('PDF Downloaded', `Invoice ${id} generated.`, true); } };
-    const handleDownloadReport = () => { showCustomAlert('Export', 'CSV Export triggered.', true); };
-    const handleSelectAllInvoices = () => { if (selectedInvoices.length === MOCK_INVOICES.length) setSelectedInvoices([]); else setSelectedInvoices(MOCK_INVOICES.map(inv => inv.id)); };
-    const handleSelectInvoice = (id: string) => { if (selectedInvoices.includes(id)) setSelectedInvoices(selectedInvoices.filter(i => i !== id)); else setSelectedInvoices([...selectedInvoices, id]); };
+    const handleDownloadSelectedPDF = () => {
+      if (selectedInvoices.length === 0) return;
+      const firstInvoice = MOCK_INVOICES.find((i) => i.id === selectedInvoices[0]);
+      if (firstInvoice) {
+        triggerPDFDownload(
+          `Invoice_${firstInvoice.id}.pdf`,
+          firstInvoice,
+          profile?.display_name || profile?.full_name || 'Customer'
+        );
+        showCustomAlert('PDF Downloaded', 'Successfully generated PDF.', true);
+        setSelectedInvoices([]);
+      }
+    };
+    const handleDownloadSinglePDF = (id: string) => {
+      const inv = MOCK_INVOICES.find((i) => i.id === id);
+      if (inv) {
+        triggerPDFDownload(`Invoice_${id}.pdf`, inv, profile?.display_name || profile?.full_name || 'Customer');
+        showCustomAlert('PDF Downloaded', `Invoice ${id} generated.`, true);
+      }
+    };
+    const handleDownloadReport = () => {
+      showCustomAlert('Export', 'CSV Export triggered.', true);
+    };
+    const handleSelectAllInvoices = () => {
+      if (selectedInvoices.length === MOCK_INVOICES.length) setSelectedInvoices([]);
+      else setSelectedInvoices(MOCK_INVOICES.map((inv) => inv.id));
+    };
+    const handleSelectInvoice = (id: string) => {
+      if (selectedInvoices.includes(id)) setSelectedInvoices(selectedInvoices.filter((i) => i !== id));
+      else setSelectedInvoices([...selectedInvoices, id]);
+    };
 
-    const filteredInvoices = MOCK_INVOICES.filter(inv => {
-      const matchSearch = inv.id.toLowerCase().includes(billingSearch.toLowerCase()) || inv.order.toLowerCase().includes(billingSearch.toLowerCase());
+    const filteredInvoices = MOCK_INVOICES.filter((inv) => {
+      const matchSearch =
+        inv.id.toLowerCase().includes(billingSearch.toLowerCase()) ||
+        inv.order.toLowerCase().includes(billingSearch.toLowerCase());
       const matchDoc = billingFilterDoc === 'Document' || inv.type === billingFilterDoc;
       const matchCurrency = billingFilterCurrency === 'Currency' || inv.currency === billingFilterCurrency;
       let matchDate = true;
@@ -671,16 +1111,20 @@ export default function ProfileScreen() {
 
     return (
       <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-        <TouchableOpacity style={styles.billingBackBtn} onPress={() => setActiveView('menu')}>
-          <Text style={[styles.billingBackTxt, { color: colors.text }]}>← Back to Menu</Text>
+        <TouchableOpacity style={[styles.billingBackBtn, { borderBottomColor: hairline }]} onPress={() => setActiveView('menu')}>
+          <Text style={[styles.billingBackTxt, { color: primaryText }]}>← Back to Menu</Text>
         </TouchableOpacity>
-        <Text style={[styles.billingMainTitle, { color: colors.text }]}>Billing and payments</Text>
+        <Text style={[styles.billingMainTitle, { color: primaryText }]}>Billing and payments</Text>
 
-        <View style={[styles.billingTabsWrapper, { borderBottomColor: colors.border }]}>
+        <View style={[styles.billingTabsWrapper, { borderBottomColor: hairline }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.billingTabsContainer}>
             {BILLING_TABS.map((tab: string) => (
-              <TouchableOpacity key={tab} style={[styles.billingTab, billingTab === tab && styles.billingTabActive]} onPress={() => setBillingTab(tab)}>
-                <Text style={[styles.billingTabTxt, billingTab === tab && { color: colors.text }]}>{tab}</Text>
+              <TouchableOpacity
+                key={tab}
+                style={[styles.billingTab, billingTab === tab && styles.billingTabActive]}
+                onPress={() => setBillingTab(tab)}
+              >
+                <Text style={[styles.billingTabTxt, billingTab === tab && { color: primaryText }]}>{tab}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -690,26 +1134,33 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={styles.billingFiltersRow}>
               <View style={styles.billingDropdownGrp}>
-                <TouchableOpacity style={[styles.billingFilterBtn, billingFilterDate !== 'Date range' && { borderColor: '#1E293B' }]} onPress={() => setFilterModal({ visible: true, type: 'Date range' })}>
+                <TouchableOpacity
+                  style={[styles.billingFilterBtn, billingFilterDate !== 'Date range' && { borderColor: '#222325' }]}
+                  onPress={() => setFilterModal({ visible: true, type: 'Date range' })}
+                >
                   <Text style={styles.billingFilterBtnTxt}>{billingFilterDate} ⌄</Text>
                 </TouchableOpacity>
               </View>
             </View>
             <View style={styles.billingResultsRow}>
-              <Text style={styles.billingResultsTxt}>Showing results 1-{filteredInvoices.length} of {filteredInvoices.length}</Text>
+              <Text style={[styles.billingResultsTxt, { color: secondaryText }]}>
+                Showing results 1-{filteredInvoices.length} of {filteredInvoices.length}
+              </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
                 {selectedInvoices.length > 0 && (
                   <>
-                    <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '600' }}>Selected ({selectedInvoices.length})</Text>
+                    <Text style={{ fontSize: 13, color: secondaryText, fontWeight: '600' }}>
+                      Selected ({selectedInvoices.length})
+                    </Text>
                     <TouchableOpacity style={styles.billingDownloadBtn} onPress={handleDownloadSelectedPDF}>
                       <Text style={{ color: '#E11D48', marginRight: 6, fontWeight: '800' }}>📄</Text>
-                      <Text style={[styles.billingDownloadTxt, { color: colors.text }]}>Download selected</Text>
+                      <Text style={[styles.billingDownloadTxt, { color: primaryText }]}>Download selected</Text>
                     </TouchableOpacity>
                   </>
                 )}
                 <TouchableOpacity style={styles.billingDownloadBtn} onPress={handleDownloadReport}>
-                  <Text style={{ color: colors.text, marginRight: 6, fontWeight: '800' }}>📄</Text>
-                  <Text style={[styles.billingDownloadTxt, { color: colors.text }]}>Download report</Text>
+                  <Text style={{ color: primaryText, marginRight: 6, fontWeight: '800' }}>📄</Text>
+                  <Text style={[styles.billingDownloadTxt, { color: primaryText }]}>Download report</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -718,7 +1169,12 @@ export default function ProfileScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.tableScroll}>
                 <View style={styles.tableContainer}>
                   <View style={styles.tableHeader}>
-                    <View style={[styles.tableColCheck, { alignItems: 'center' }]}><CustomCheckbox value={selectedInvoices.length === filteredInvoices.length && filteredInvoices.length > 0} onValueChange={handleSelectAllInvoices} /></View>
+                    <View style={[styles.tableColCheck, { alignItems: 'center' }]}>
+                      <CustomCheckbox
+                        value={selectedInvoices.length === filteredInvoices.length && filteredInvoices.length > 0}
+                        onValueChange={handleSelectAllInvoices}
+                      />
+                    </View>
                     <Text style={[styles.tableColHeader, { width: 100 }]}>Date</Text>
                     <Text style={[styles.tableColHeader, { width: 180 }]}>Document</Text>
                     <Text style={[styles.tableColHeader, { width: 250 }]}>Service</Text>
@@ -731,13 +1187,28 @@ export default function ProfileScreen() {
                     const isSelected = selectedInvoices.includes(inv.id);
                     return (
                       <View key={inv.id} style={[styles.tableRow, isSelected && styles.tableRowSelected]}>
-                        <View style={[styles.tableColCheck, { alignItems: 'center' }]}><CustomCheckbox value={isSelected} onValueChange={() => handleSelectInvoice(inv.id)} /></View>
+                        <View style={[styles.tableColCheck, { alignItems: 'center' }]}>
+                          <CustomCheckbox value={isSelected} onValueChange={() => handleSelectInvoice(inv.id)} />
+                        </View>
                         <Text style={[styles.tableColTxt, { width: 100 }]}>{inv.date}</Text>
-                        <View style={{ width: 180 }}><Text style={styles.tableColTxt}>{inv.type}</Text><Text style={styles.tableColTxtSub}>{inv.id}</Text></View>
+                        <View style={{ width: 180 }}>
+                          <Text style={styles.tableColTxt}>{inv.type}</Text>
+                          <Text style={styles.tableColTxtSub}>{inv.id}</Text>
+                        </View>
                         <Text style={[styles.tableColTxt, { width: 250 }]}>{inv.service}</Text>
-                        <TouchableOpacity style={{ width: 150 }} onPress={() => showCustomAlert('Order Link', `Viewing details for ${inv.order}`)}><Text style={styles.tableLinkTxt}>{inv.order}</Text></TouchableOpacity>
-                        <Text style={[styles.tableColTxtBold, { width: 80 }]}>{inv.currency}</Text><Text style={[styles.tableColTxtBold, { width: 80 }]}>{(parseFloat(inv.total) + 15.00).toFixed(2)}</Text>
-                        <TouchableOpacity style={{ width: 60, alignItems: 'center' }} onPress={() => handleDownloadSinglePDF(inv.id)}><Text style={{ fontSize: 16, color: '#64748B' }}>↓</Text></TouchableOpacity>
+                        <TouchableOpacity
+                          style={{ width: 150 }}
+                          onPress={() => showCustomAlert('Order Link', `Viewing details for ${inv.order}`)}
+                        >
+                          <Text style={styles.tableLinkTxt}>{inv.order}</Text>
+                        </TouchableOpacity>
+                        <Text style={[styles.tableColTxtBold, { width: 80 }]}>{inv.currency}</Text>
+                        <Text style={[styles.tableColTxtBold, { width: 80 }]}>
+                          {(parseFloat(inv.total) + 15.0).toFixed(2)}
+                        </Text>
+                        <TouchableOpacity style={{ width: 60, alignItems: 'center' }} onPress={() => handleDownloadSinglePDF(inv.id)}>
+                          <Text style={{ fontSize: 16, color: '#64748B' }}>↓</Text>
+                        </TouchableOpacity>
                       </View>
                     );
                   })}
@@ -751,46 +1222,104 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={{ maxWidth: 600 }}>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>Full name</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billName} onChangeText={setBillName} placeholder="Enter your full name" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>Full name</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billName}
+                  onChangeText={setBillName}
+                  placeholder="Enter your full name"
+                  placeholderTextColor="#95979D"
+                />
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>Company name</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billCompany} onChangeText={setBillCompany} placeholder="Optional" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>Company name</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billCompany}
+                  onChangeText={setBillCompany}
+                  placeholder="Optional"
+                  placeholderTextColor="#95979D"
+                />
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>Country</Text>
-                <TouchableOpacity style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]} onPress={() => setShowCountryDropdown(true)}>
-                  <Text style={{ color: billCountry ? colors.text : '#94A3B8', fontSize: 14 }}>{billCountry || 'Select a country'}</Text>
-                  <Text style={{ color: '#94A3B8', fontSize: 12 }}>▼</Text>
+                <Text style={[styles.formLabel, { color: primaryText }]}>Country</Text>
+                <TouchableOpacity
+                  style={[
+                    styles.formInput,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.borderStrong,
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    },
+                  ]}
+                  onPress={() => setShowCountryDropdown(true)}
+                >
+                  <Text style={{ color: billCountry ? primaryText : '#95979D', fontSize: 14 }}>
+                    {billCountry || 'Select a country'}
+                  </Text>
+                  <Text style={{ color: '#95979D', fontSize: 12 }}>▼</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>State/Region</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billState} onChangeText={setBillState} placeholder="e.g. Johor / Selangor" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>State/Region</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billState}
+                  onChangeText={setBillState}
+                  placeholder="e.g. Johor / Selangor"
+                  placeholderTextColor="#95979D"
+                />
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>Address</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billAddress} onChangeText={setBillAddress} placeholder="Street or POB" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>Address</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billAddress}
+                  onChangeText={setBillAddress}
+                  placeholder="Street or POB"
+                  placeholderTextColor="#95979D"
+                />
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>City</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billCity} onChangeText={setBillCity} placeholder="e.g. Johor Bahru" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>City</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billCity}
+                  onChangeText={setBillCity}
+                  placeholder="e.g. Johor Bahru"
+                  placeholderTextColor="#95979D"
+                />
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>Postal code</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billZip} onChangeText={setBillZip} placeholder="Enter postal code" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>Postal code</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billZip}
+                  onChangeText={setBillZip}
+                  placeholder="Enter postal code"
+                  placeholderTextColor="#95979D"
+                />
               </View>
               <View style={styles.formRow}>
-                <Text style={[styles.formLabel, { color: colors.text }]}>Tax ID / SSM / ACRA No.</Text>
-                <TextInput style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]} value={billTax} onChangeText={setBillTax} placeholder="Optional" placeholderTextColor="#94A3B8" />
+                <Text style={[styles.formLabel, { color: primaryText }]}>Tax ID / SSM / ACRA No.</Text>
+                <TextInput
+                  style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  value={billTax}
+                  onChangeText={setBillTax}
+                  placeholder="Optional"
+                  placeholderTextColor="#95979D"
+                />
               </View>
 
               <View style={{ marginTop: 20 }}>
-                <Text style={[styles.formLabel, { fontSize: 15, color: colors.text }]}>Invoices</Text>
+                <Text style={[styles.formLabel, { fontSize: 15, color: primaryText }]}>Invoices</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 30 }}>
                   <CustomCheckbox value={billEmailInvoices} onValueChange={setBillEmailInvoices} />
-                  <Text style={{ fontSize: 13, color: colors.textSecondary, marginLeft: 10 }}>I want to get invoices via email as well.</Text>
+                  <Text style={{ fontSize: 13, color: secondaryText, marginLeft: 10 }}>
+                    I want to get invoices via email as well.
+                  </Text>
                 </View>
               </View>
 
@@ -805,7 +1334,11 @@ export default function ProfileScreen() {
                 }}
                 disabled={isSavingBillInfo}
               >
-                {isSavingBillInfo ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.yellowBtnTxt}>Save Changes</Text>}
+                {isSavingBillInfo ? (
+                  <ActivityIndicator color="#18181B" />
+                ) : (
+                  <Text style={styles.yellowBtnTxt}>Save Changes</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -815,30 +1348,45 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 25 }}>
               <View style={{ flex: 1, minWidth: 320 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 15 }}>5minute Balance</Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: primaryText, marginBottom: 15 }}>
+                  5minute Balance
+                </Text>
                 <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                     <Text style={styles.balanceLabel}>Earnings ⓘ</Text>
-                    <TouchableOpacity onPress={() => setActiveView('seller_earnings')}><Text style={styles.balanceLink}>Your Earnings Page</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => setActiveView('seller_earnings')}>
+                      <Text style={styles.balanceLink}>Your Earnings Page</Text>
+                    </TouchableOpacity>
                   </View>
-                  <Text style={[styles.balanceAmt, { color: colors.text }]}>MYR {metrics?.available?.toFixed(2) || '0.00'}</Text>
+                  <Text style={[styles.balanceAmt, { color: primaryText }]}>
+                    MYR {metrics?.available?.toFixed(2) || '0.00'}
+                  </Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 30 }]}>Available for withdrawal or purchases.</Text>
-                  <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: colors.border }]} />
+                  <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: hairline }]} />
                   <Text style={[styles.balanceLabel, { marginBottom: 12 }]}>From canceled orders ⓘ</Text>
-                  <Text style={[styles.balanceAmt, { fontSize: 24, marginBottom: 10, color: colors.text }]}>MYR 0.00</Text>
+                  <Text style={[styles.balanceAmt, { fontSize: 24, marginBottom: 10, color: primaryText }]}>MYR 0.00</Text>
                 </View>
               </View>
 
               <View style={{ flex: 1, minWidth: 320 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 15 }}>5minute Credits</Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: primaryText, marginBottom: 15 }}>
+                  5minute Credits
+                </Text>
                 <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <Text style={[styles.balanceLabel, { marginBottom: 20 }]}>Credits ⓘ</Text>
-                  <Text style={[styles.balanceAmt, { color: colors.text }]}>MYR 0.00</Text>
+                  <Text style={[styles.balanceAmt, { color: primaryText }]}>MYR 0.00</Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 30 }]}>Use for purchases.</Text>
-                  <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: colors.border }]} />
-                  <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 12 }}>Like to earn some credits?</Text>
-                  <Text style={[styles.balanceDesc, { marginBottom: 20 }]}>Refer people you know and everyone benefits!</Text>
-                  <TouchableOpacity style={styles.yellowBtnCentered} onPress={() => showCustomAlert('Referral', 'Share your 5minute link via WhatsApp to earn credits!')}>
+                  <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: hairline }]} />
+                  <Text style={{ fontSize: 18, fontWeight: '800', color: primaryText, marginBottom: 12 }}>
+                    Like to earn some credits?
+                  </Text>
+                  <Text style={[styles.balanceDesc, { marginBottom: 20 }]}>
+                    Refer people you know and everyone benefits!
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.yellowBtnCentered}
+                    onPress={() => showCustomAlert('Referral', 'Share your 5minute link via WhatsApp to earn credits!')}
+                  >
                     <Text style={styles.yellowBtnTxt}>Earn 5minute Credits</Text>
                   </TouchableOpacity>
                 </View>
@@ -852,13 +1400,18 @@ export default function ProfileScreen() {
             {savedPaymentMethods.map((pm: any, idx: number) => (
               <View key={idx} style={[styles.savedPaymentRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <Text style={styles.savedPaymentIcon}>{pm.type === 'card' ? '💳' : '🅿️'}</Text>
-                <Text style={[styles.savedPaymentTitle, { color: colors.text }]}>{pm.type === 'card' ? 'Credit or debit card' : 'PayPal'}</Text>
+                <Text style={[styles.savedPaymentTitle, { color: primaryText }]}>
+                  {pm.type === 'card' ? 'Credit or debit card' : 'PayPal'}
+                </Text>
                 <Text style={styles.savedPaymentStatus}>● Connected</Text>
               </View>
             ))}
-            <TouchableOpacity style={[styles.addPaymentCard, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={() => setAddPaymentModalVisible(true)}>
-              <Text style={[styles.addPaymentPlus, { color: colors.text }]}>+</Text>
-              <Text style={[styles.addPaymentTxt, { color: colors.text }]}>Add a payment method</Text>
+            <TouchableOpacity
+              style={[styles.addPaymentCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              onPress={() => setAddPaymentModalVisible(true)}
+            >
+              <Text style={[styles.addPaymentPlus, { color: primaryText }]}>+</Text>
+              <Text style={[styles.addPaymentTxt, { color: primaryText }]}>Add a payment method</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -877,7 +1430,9 @@ export default function ProfileScreen() {
                     <Text style={[styles.tableColHeader, { flex: 1.5 }]}>Payment method</Text>
                   </View>
                   <View style={styles.ongoingEmptyState}>
-                    <Text style={[styles.ongoingEmptyTitle, { color: colors.text }]}>You don't have any ongoing payments</Text>
+                    <Text style={[styles.ongoingEmptyTitle, { color: primaryText }]}>
+                      You don't have any ongoing payments
+                    </Text>
                     <Text style={styles.ongoingEmptyIllustration}>⚡️</Text>
                   </View>
                 </View>
@@ -891,12 +1446,12 @@ export default function ProfileScreen() {
 
   const renderAccountSettingsMenu = () => (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('menu')}>
-        <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Menu</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: hairline }]} onPress={() => setActiveView('menu')}>
+        <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to Menu</Text>
       </TouchableOpacity>
       <View style={styles.acctHeaderBlock}>
-        <Text style={[styles.acctMainTitle, { color: colors.text }]}>Account Settings</Text>
-        <Text style={[styles.acctSubtext, { color: colors.textSecondary }]}>
+        <Text style={[styles.acctMainTitle, { color: primaryText }]}>Account Settings</Text>
+        <Text style={[styles.acctSubtext, { color: secondaryText }]}>
           Manage your appearance, personal information, security, and notifications.
         </Text>
       </View>
@@ -914,13 +1469,13 @@ export default function ProfileScreen() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 22 }}>{isDark ? '🌙' : '☀️'}</Text>
-            <Text style={[styles.acctCardTitle, { color: colors.text, marginBottom: 0 }]}>
+            <Text style={[styles.acctCardTitle, { color: primaryText, marginBottom: 0 }]}>
               Appearance (Light / Dark Mode)
             </Text>
           </View>
           <ThemeToggleButton compact />
         </View>
-        <Text style={[styles.acctCardDesc, { color: colors.textSecondary, marginBottom: 14 }]}>
+        <Text style={[styles.acctCardDesc, { color: secondaryText, marginBottom: 14 }]}>
           Choose how 5minute looks across all screens. Changes apply immediately everywhere.
         </Text>
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -930,12 +1485,12 @@ export default function ProfileScreen() {
               styles.themeChoiceBtn,
               {
                 backgroundColor: !isDark ? colors.brand : colors.surfaceMuted,
-                borderColor: !isDark ? '#1E1E1E' : colors.borderStrong,
+                borderColor: !isDark ? '#18181B' : colors.borderStrong,
               },
             ]}
             onPress={() => setThemeMode('light')}
           >
-            <Text style={[styles.themeChoiceTxt, { color: !isDark ? '#1E1E1E' : colors.text }]}>
+            <Text style={[styles.themeChoiceTxt, { color: !isDark ? '#18181B' : primaryText }]}>
               ☀️ Light Mode
             </Text>
           </TouchableOpacity>
@@ -951,7 +1506,7 @@ export default function ProfileScreen() {
             ]}
             onPress={() => setThemeMode('dark')}
           >
-            <Text style={[styles.themeChoiceTxt, { color: isDark ? '#1E1E1E' : colors.text }]}>
+            <Text style={[styles.themeChoiceTxt, { color: isDark ? '#18181B' : primaryText }]}>
               🌙 Dark Mode
             </Text>
           </TouchableOpacity>
@@ -964,8 +1519,8 @@ export default function ProfileScreen() {
           onPress={() => setActiveView('personal_info')}
         >
           <Text style={styles.acctCardIcon}>👤</Text>
-          <Text style={[styles.acctCardTitle, { color: colors.text }]}>Personal info</Text>
-          <Text style={[styles.acctCardDesc, { color: colors.textSecondary }]}>
+          <Text style={[styles.acctCardTitle, { color: primaryText }]}>Personal info</Text>
+          <Text style={[styles.acctCardDesc, { color: secondaryText }]}>
             Provide personal details and how we can reach you.
           </Text>
         </TouchableOpacity>
@@ -975,8 +1530,8 @@ export default function ProfileScreen() {
           onPress={() => setActiveView('account_security')}
         >
           <Text style={styles.acctCardIcon}>🔒</Text>
-          <Text style={[styles.acctCardTitle, { color: colors.text }]}>Account security</Text>
-          <Text style={[styles.acctCardDesc, { color: colors.textSecondary }]}>
+          <Text style={[styles.acctCardTitle, { color: primaryText }]}>Account security</Text>
+          <Text style={[styles.acctCardDesc, { color: secondaryText }]}>
             Manage your password, login methods, and account status.
           </Text>
         </TouchableOpacity>
@@ -986,8 +1541,8 @@ export default function ProfileScreen() {
           onPress={() => setActiveView('notifications')}
         >
           <Text style={styles.acctCardIcon}>🔔</Text>
-          <Text style={[styles.acctCardTitle, { color: colors.text }]}>Notifications</Text>
-          <Text style={[styles.acctCardDesc, { color: colors.textSecondary }]}>
+          <Text style={[styles.acctCardTitle, { color: primaryText }]}>Notifications</Text>
+          <Text style={[styles.acctCardDesc, { color: secondaryText }]}>
             Decide how you'd like to stay updated on your 5minute activity.
           </Text>
         </TouchableOpacity>
@@ -997,10 +1552,10 @@ export default function ProfileScreen() {
 
   const renderPersonalInfo = () => (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('account_settings')}>
-        <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Account Settings</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: hairline }]} onPress={() => setActiveView('account_settings')}>
+        <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to Account Settings</Text>
       </TouchableOpacity>
-      <Text style={[styles.acctMainTitle, { color: colors.text }]}>Personal info</Text>
+      <Text style={[styles.acctMainTitle, { color: primaryText }]}>Personal info</Text>
       <View style={styles.piContainer}>
         <View style={styles.piList}>
           {[
@@ -1008,14 +1563,14 @@ export default function ProfileScreen() {
             { label: 'Display name', value: profile?.display_name || '', field: 'name' as const },
             { label: 'Email address', value: user?.email || '', field: 'email' as const },
             { label: 'Visibility', value: profile?.visibility || 'Online', field: 'visibility' as const },
-          ].map(item => (
-            <View key={item.label} style={[styles.piRow, { borderBottomColor: colors.border }]}>
+          ].map((item) => (
+            <View key={item.label} style={[styles.piRow, { borderBottomColor: hairline }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.piLabel, { color: colors.text }]}>{item.label}</Text>
-                <Text style={[styles.piValue, { color: colors.textSecondary }]}>{item.value || 'Not set'}</Text>
+                <Text style={[styles.piLabel, { color: primaryText }]}>{item.label}</Text>
+                <Text style={[styles.piValue, { color: secondaryText }]}>{item.value || 'Not set'}</Text>
               </View>
               <TouchableOpacity onPress={() => openEditModal(item.field, item.value)}>
-                <Text style={[styles.piActionText, { color: isDark ? colors.brand : '#1E293B' }]}>
+                <Text style={[styles.piActionText, { color: isDark ? colors.brand : '#222325' }]}>
                   {item.field === 'visibility' ? 'Change' : 'Edit'}
                 </Text>
               </TouchableOpacity>
@@ -1023,9 +1578,11 @@ export default function ProfileScreen() {
           ))}
         </View>
         <View style={[styles.piInfoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.piInfoIconBox}><Text style={styles.piInfoIcon}>🛡️</Text></View>
-          <Text style={[styles.piInfoTitle, { color: colors.text }]}>Which details can be edited?</Text>
-          <Text style={[styles.piInfoDesc, { color: colors.textSecondary }]}>
+          <View style={styles.piInfoIconBox}>
+            <Text style={styles.piInfoIcon}>🛡️</Text>
+          </View>
+          <Text style={[styles.piInfoTitle, { color: primaryText }]}>Which details can be edited?</Text>
+          <Text style={[styles.piInfoDesc, { color: secondaryText }]}>
             Contact info and display names can be edited. Personal identities require verification.
           </Text>
         </View>
@@ -1035,59 +1592,112 @@ export default function ProfileScreen() {
 
   const renderAccountSecurity = () => (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('account_settings')}>
-        <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Account Settings</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: hairline }]} onPress={() => setActiveView('account_settings')}>
+        <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to Account Settings</Text>
       </TouchableOpacity>
-      <Text style={[styles.acctMainTitle, { color: colors.text }]}>Account security</Text>
+      <Text style={[styles.acctMainTitle, { color: primaryText }]}>Account security</Text>
       <View style={styles.secContainer}>
-        <View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: colors.border }]}>
+        <View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: hairline }]}>
           <Text style={styles.secSectionTitle}>PASSWORD</Text>
           <View style={[styles.formRow, { marginTop: 20, flexDirection: 'row', alignItems: 'center' }]}>
-            <Text style={[styles.secLabel, { color: colors.text }]}>Current password</Text>
+            <Text style={[styles.secLabel, { color: primaryText }]}>Current password</Text>
             <View style={[styles.secInputWrapper, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
-              <TextInput style={[styles.secInputInner, { color: colors.text }]} value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry={!showCurrentPassword} />
-              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowCurrentPassword(!showCurrentPassword)}><Text>{showCurrentPassword ? '🙈' : '👁️'}</Text></TouchableOpacity>
+              <TextInput
+                style={[styles.secInputInner, { color: primaryText }]}
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                secureTextEntry={!showCurrentPassword}
+              />
+              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowCurrentPassword(!showCurrentPassword)}>
+                <Text>{showCurrentPassword ? '🙈' : '👁️'}</Text>
+              </TouchableOpacity>
             </View>
           </View>
           <View style={[styles.formRow, { flexDirection: 'row', alignItems: 'center' }]}>
-            <Text style={[styles.secLabel, { color: colors.text }]}>New password</Text>
+            <Text style={[styles.secLabel, { color: primaryText }]}>New password</Text>
             <View style={[styles.secInputWrapper, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
-              <TextInput style={[styles.secInputInner, { color: colors.text }]} value={newPassword} onChangeText={setNewPassword} secureTextEntry={!showNewPassword} />
-              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowNewPassword(!showNewPassword)}><Text>{showNewPassword ? '🙈' : '👁️'}</Text></TouchableOpacity>
+              <TextInput
+                style={[styles.secInputInner, { color: primaryText }]}
+                value={newPassword}
+                onChangeText={setNewPassword}
+                secureTextEntry={!showNewPassword}
+              />
+              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowNewPassword(!showNewPassword)}>
+                <Text>{showNewPassword ? '🙈' : '👁️'}</Text>
+              </TouchableOpacity>
             </View>
           </View>
           <View style={[styles.formRow, { flexDirection: 'row', alignItems: 'center' }]}>
-            <Text style={[styles.secLabel, { color: colors.text }]}>Confirm password</Text>
+            <Text style={[styles.secLabel, { color: primaryText }]}>Confirm password</Text>
             <View style={[styles.secInputWrapper, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
-              <TextInput style={[styles.secInputInner, { color: colors.text }]} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showConfirmPassword} />
-              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowConfirmPassword(!showConfirmPassword)}><Text>{showConfirmPassword ? '🙈' : '👁️'}</Text></TouchableOpacity>
+              <TextInput
+                style={[styles.secInputInner, { color: primaryText }]}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry={!showConfirmPassword}
+              />
+              <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+                <Text>{showConfirmPassword ? '🙈' : '👁️'}</Text>
+              </TouchableOpacity>
             </View>
           </View>
           <Text style={styles.secHint}>At least 8 characters long, must contain uppercase, lowercase and a number.</Text>
-          <TouchableOpacity style={[styles.secYellowBtn, { alignSelf: 'flex-end', marginTop: 15 }]} onPress={handleChangePassword} disabled={isUpdatingPassword}>
-            {isUpdatingPassword ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.secYellowBtnTxt}>Change password</Text>}
+          <TouchableOpacity
+            style={[styles.secYellowBtn, { alignSelf: 'flex-end', marginTop: 15 }]}
+            onPress={handleChangePassword}
+            disabled={isUpdatingPassword}
+          >
+            {isUpdatingPassword ? (
+              <ActivityIndicator color="#18181B" />
+            ) : (
+              <Text style={styles.secYellowBtnTxt}>Change password</Text>
+            )}
           </TouchableOpacity>
         </View>
-        <View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: colors.border }]}>
+        <View style={[styles.secBlock, { borderBottomWidth: 1, borderColor: hairline }]}>
           <Text style={styles.secSectionTitle}>ACCOUNT ACCESS</Text>
           <View style={[styles.secRowTextBtn, { marginTop: 20 }]}>
-            <Text style={[styles.secLabel, { color: colors.text }]}>Two-factor authentication</Text>
-            <Text style={[styles.secDescText, { color: colors.textSecondary }]}>Adds an extra layer of security to your 5minute account.</Text>
-            <Switch value={tfaEnabled} onValueChange={setTfaEnabled} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} />
+            <Text style={[styles.secLabel, { color: primaryText }]}>Two-factor authentication</Text>
+            <Text style={[styles.secDescText, { color: secondaryText }]}>
+              Adds an extra layer of security to your 5minute account.
+            </Text>
+            <Switch
+              value={tfaEnabled}
+              onValueChange={setTfaEnabled}
+              trackColor={{ false: '#E4E5E7', true: '#FDCB02' }}
+              thumbColor={'#18181B'}
+            />
           </View>
         </View>
         <View style={[styles.secBlock, { borderBottomWidth: 0 }]}>
           <Text style={styles.secSectionTitle}>ACCOUNT STATUS</Text>
           <View style={[styles.secRowTextBtn, { marginTop: 20, alignItems: 'flex-start' }]}>
-            <Text style={[styles.secLabel, { color: colors.text }]}>Visibility & status</Text>
+            <Text style={[styles.secLabel, { color: primaryText }]}>Visibility & status</Text>
             <View style={{ flex: 1, marginRight: 20 }}>
-              <View style={[styles.statusTagLocalReadOnly, { alignSelf: 'flex-start', marginBottom: 6, paddingVertical: 4, backgroundColor: isDeactivated ? '#FFE4E6' : '#FEF9C3' }]}>
-                <Text style={[styles.statusTagTxtLocalReadOnly, { fontSize: 10, color: isDeactivated ? '#E11D48' : '#854D0E' }]}>
+              <View
+                style={[
+                  styles.statusTagLocalReadOnly,
+                  {
+                    alignSelf: 'flex-start',
+                    marginBottom: 6,
+                    paddingVertical: 4,
+                    backgroundColor: isDeactivated ? '#FFE4E6' : '#FEF9C3',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusTagTxtLocalReadOnly,
+                    { fontSize: 10, color: isDeactivated ? '#E11D48' : '#854D0E' },
+                  ]}
+                >
                   {isDeactivated ? 'ACCOUNT DEACTIVATED' : 'ACCOUNT ACTIVE'}
                 </Text>
               </View>
-              <Text style={[styles.secDescText, { color: colors.textSecondary }]}>
-                {isDeactivated ? 'Your services are hidden and you cannot accept new orders.' : 'Your profile and services are public. Toggle below to change.'}
+              <Text style={[styles.secDescText, { color: secondaryText }]}>
+                {isDeactivated
+                  ? 'Your services are hidden and you cannot accept new orders.'
+                  : 'Your profile and services are public. Toggle below to change.'}
               </Text>
             </View>
             <TouchableOpacity onPress={() => setStatusModalVisible(true)}>
@@ -1102,36 +1712,77 @@ export default function ProfileScreen() {
   );
 
   const renderNotifications = () => {
-    const handleSaveNotifs = () => { Keyboard.dismiss(); setIsSavingNotifs(true); setTimeout(() => { setIsSavingNotifs(false); showCustomAlert('Success', 'Preferences updated.', true); }, 600); };
-    const Check = ({ field }: { field: keyof typeof notifPrefs }) => (<TouchableOpacity activeOpacity={0.7} style={[styles.customCheckbox, notifPrefs[field] && styles.customCheckboxChecked]} onPress={() => setNotifPrefs({ ...notifPrefs, [field]: !notifPrefs[field] })}>{notifPrefs[field] && <Text style={styles.customCheckmark}>✓</Text>}</TouchableOpacity>);
+    const handleSaveNotifs = () => {
+      Keyboard.dismiss();
+      setIsSavingNotifs(true);
+      setTimeout(() => {
+        setIsSavingNotifs(false);
+        showCustomAlert('Success', 'Preferences updated.', true);
+      }, 600);
+    };
+    const Check = ({ field }: { field: keyof typeof notifPrefs }) => (
+      <TouchableOpacity
+        activeOpacity={0.7}
+        style={[styles.customCheckbox, notifPrefs[field] && styles.customCheckboxChecked]}
+        onPress={() => setNotifPrefs({ ...notifPrefs, [field]: !notifPrefs[field] })}
+      >
+        {notifPrefs[field] && <Text style={styles.customCheckmark}>✓</Text>}
+      </TouchableOpacity>
+    );
     return (
       <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-        <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: colors.border }]} onPress={() => setActiveView('account_settings')}>
-          <Text style={[styles.innerBackTxt, { color: colors.text }]}>← Back to Account Settings</Text>
+        <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: hairline }]} onPress={() => setActiveView('account_settings')}>
+          <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to Account Settings</Text>
         </TouchableOpacity>
-        <Text style={[styles.acctMainTitle, { color: colors.text }]}>Notifications</Text>
-        <Text style={[styles.notifSubDesc, { color: colors.textSecondary }]}>Choose how you receive updates. Preferences are synced across your devices.</Text>
+        <Text style={[styles.acctMainTitle, { color: primaryText }]}>Notifications</Text>
+        <Text style={[styles.notifSubDesc, { color: secondaryText }]}>
+          Choose how you receive updates. Preferences are synced across your devices.
+        </Text>
         <View style={[styles.notifHeaderRow, { borderColor: colors.borderStrong }]}>
-          <Text style={[styles.notifHeaderTxt, styles.notifLabelCol, { color: colors.text }]}>TYPE</Text>
-          <Text style={[styles.notifHeaderTxt, styles.notifCheckCol, { color: colors.text }]}>EMAIL</Text>
-          <Text style={[styles.notifHeaderTxt, styles.notifCheckCol, { color: colors.text }]}>PUSH</Text>
+          <Text style={[styles.notifHeaderTxt, styles.notifLabelCol, { color: primaryText }]}>TYPE</Text>
+          <Text style={[styles.notifHeaderTxt, styles.notifCheckCol, { color: primaryText }]}>EMAIL</Text>
+          <Text style={[styles.notifHeaderTxt, styles.notifCheckCol, { color: primaryText }]}>PUSH</Text>
         </View>
-        {[{ key: 'inbox', label: 'New inbox messages' }, { key: 'order_msg', label: 'Order messages' }, { key: 'order_upd', label: 'Order updates' }, { key: 'rating', label: 'Order ratings' }, { key: 'buyer', label: 'Job leads (if provider)' }, { key: 'gig', label: 'Service performance (if provider)' }].map(item => (
-          <View key={item.key} style={[styles.notifRow, { borderColor: colors.border }]}>
-            <View style={styles.notifLabelCol}><Text style={[styles.notifLabelTxt, { color: colors.text }]}>{item.label}</Text></View>
-            <View style={styles.notifCheckCol}><Check field={`${item.key}_email` as any} /></View>
-            <View style={styles.notifCheckCol}><Check field={`${item.key}_push` as any} /></View>
+        {[
+          { key: 'inbox', label: 'New inbox messages' },
+          { key: 'order_msg', label: 'Order messages' },
+          { key: 'order_upd', label: 'Order updates' },
+          { key: 'rating', label: 'Order ratings' },
+          { key: 'buyer', label: 'Job leads (if provider)' },
+          { key: 'gig', label: 'Service performance (if provider)' },
+        ].map((item) => (
+          <View key={item.key} style={[styles.notifRow, { borderColor: hairline }]}>
+            <View style={styles.notifLabelCol}>
+              <Text style={[styles.notifLabelTxt, { color: primaryText }]}>{item.label}</Text>
+            </View>
+            <View style={styles.notifCheckCol}>
+              <Check field={`${item.key}_email` as any} />
+            </View>
+            <View style={styles.notifCheckCol}>
+              <Check field={`${item.key}_push` as any} />
+            </View>
           </View>
         ))}
-        <View style={[styles.notifRealtimeRow, { borderColor: colors.border }]}>
+        <View style={[styles.notifRealtimeRow, { borderColor: hairline }]}>
           <View style={{ flex: 1, marginRight: 20 }}>
-            <Text style={[styles.notifLabelTxt, { color: colors.text }]}>Real-time updates</Text>
-            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>Enable sound and dynamic visual alerts in app.</Text>
+            <Text style={[styles.notifLabelTxt, { color: primaryText }]}>Real-time updates</Text>
+            <Text style={{ fontSize: 12, color: secondaryText, marginTop: 4 }}>
+              Enable sound and dynamic visual alerts in app.
+            </Text>
           </View>
-          <Switch value={notifPrefs.realtime} onValueChange={(v) => setNotifPrefs({ ...notifPrefs, realtime: v, sound: v })} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} />
+          <Switch
+            value={notifPrefs.realtime}
+            onValueChange={(v) => setNotifPrefs({ ...notifPrefs, realtime: v, sound: v })}
+            trackColor={{ false: '#E4E5E7', true: '#FDCB02' }}
+            thumbColor={'#18181B'}
+          />
         </View>
         <TouchableOpacity style={styles.notifUpdateBtn} onPress={handleSaveNotifs} disabled={isSavingNotifs}>
-          {isSavingNotifs ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.notifUpdateBtnTxt}>Save preferences</Text>}
+          {isSavingNotifs ? (
+            <ActivityIndicator color="#18181B" />
+          ) : (
+            <Text style={styles.notifUpdateBtnTxt}>Save preferences</Text>
+          )}
         </TouchableOpacity>
       </ScrollView>
     );
@@ -1185,17 +1836,30 @@ export default function ProfileScreen() {
     }
   };
 
-  if (loading && !refreshing) return <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}><ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 50 }} /></SafeAreaView>;
+  if (loading && !refreshing) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
+        <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 50 }} />
+      </SafeAreaView>
+    );
+  }
 
   if (!user) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex1}>
-          <ScrollView contentContainerStyle={[styles.loginContainer, { backgroundColor: colors.bg }]} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={[styles.loginContainer, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}
+            keyboardShouldPersistTaps="handled"
+          >
             <View style={styles.brandBox}>
-              <View style={styles.brandBadge}><Text style={styles.brandEmoji}>⚡️</Text></View>
-              <Text style={[styles.brandTitle, { color: colors.text }]}>5minute.</Text>
-              <Text style={[styles.brandSub, { color: colors.textSecondary }]}>{isLoginMode ? 'Sign in to your account' : 'Create a new account'}</Text>
+              <View style={styles.brandBadge}>
+                <Text style={styles.brandEmoji}>⚡️</Text>
+              </View>
+              <Text style={[styles.brandTitle, { color: primaryText }]}>5minute.</Text>
+              <Text style={[styles.brandSub, { color: secondaryText }]}>
+                {isLoginMode ? 'Sign in to your account' : 'Create a new account'}
+              </Text>
             </View>
 
             {authFeedback && (
@@ -1223,11 +1887,11 @@ export default function ProfileScreen() {
             )}
 
             <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Email Address</Text>
+              <Text style={[styles.inputLabel, { color: secondaryText }]}>Email Address</Text>
               <TextInput
-                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]}
+                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
                 placeholder="you@example.com"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#95979D"
                 value={authEmail}
                 onChangeText={(t) => {
                   setAuthEmail(t);
@@ -1238,11 +1902,11 @@ export default function ProfileScreen() {
               />
             </View>
             <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Password</Text>
+              <Text style={[styles.inputLabel, { color: secondaryText }]}>Password</Text>
               <TextInput
-                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text }]}
+                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
                 placeholder="••••••••"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#95979D"
                 value={authPassword}
                 onChangeText={(t) => {
                   setAuthPassword(t);
@@ -1252,7 +1916,11 @@ export default function ProfileScreen() {
               />
             </View>
             <TouchableOpacity style={styles.primaryBtn} onPress={handleAuth} disabled={authLoading}>
-              {authLoading ? <ActivityIndicator color="#1E1E1E" /> : <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>}
+              {authLoading ? (
+                <ActivityIndicator color="#18181B" />
+              ) : (
+                <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>
+              )}
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.secondaryBtn, { backgroundColor: colors.surfaceMuted }]}
@@ -1262,7 +1930,9 @@ export default function ProfileScreen() {
               }}
               disabled={authLoading}
             >
-              <Text style={[styles.secondaryBtnTxt, { color: colors.textSecondary }]}>{isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}</Text>
+              <Text style={[styles.secondaryBtnTxt, { color: secondaryText }]}>
+                {isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}
+              </Text>
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -1271,99 +1941,191 @@ export default function ProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
-      <View style={[styles.container, { backgroundColor: colors.bg }]}>
-        <View style={styles.profileHeader}>
-          <View style={[styles.avatarPlaceholder, { backgroundColor: colors.brandSoft, borderColor: colors.brand }]}>
-            {profile?.avatar_url ? (
-              <Image source={{ uri: profile.avatar_url }} style={{ width: 50, height: 50, borderRadius: 25 }} />
-            ) : (
-              <Text style={{ fontSize: 24 }}>⚡️</Text>
-            )}
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
+      <View style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
+        {/* Fiverr iOS Style Profile Header */}
+        <View
+          style={[
+            styles.profileHeader,
+            {
+              backgroundColor: isDark ? colors.surface : '#FFFFFF',
+              borderBottomColor: hairline,
+            },
+          ]}
+        >
+          <View style={styles.avatarWrap}>
+            <View style={[styles.avatarPlaceholder, { backgroundColor: colors.brandSoft, borderColor: colors.brand }]}>
+              {profile?.avatar_url ? (
+                <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
+              ) : (
+                <Text style={{ fontSize: 24 }}>⚡️</Text>
+              )}
+            </View>
+            <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
           </View>
+
           <View style={{ flex: 1 }}>
-            <Text style={[styles.userName, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.userName, { color: primaryText }]} numberOfLines={1}>
               {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
             </Text>
-            <Text style={[styles.userEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+            <Text style={[styles.userEmail, { color: secondaryText }]} numberOfLines={1}>
               {user?.email}
             </Text>
           </View>
+
           {profile?.is_subscribed && (
-            <View style={styles.proTagHeader}><Text style={styles.proTagHeaderTxt}>👑 PRO</Text></View>
+            <View style={styles.proTagHeader}>
+              <Text style={styles.proTagHeaderTxt}>👑 PRO</Text>
+            </View>
           )}
         </View>
 
         <View style={{ flex: 1, width: '100%' }}>
           {activeView === 'menu' && (
-            <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}>
-              <TouchableOpacity style={styles.switchRoleBtn} onPress={handleToggleRole}><Text style={styles.switchRoleBtnTxt}>{role === 'buyer' ? 'Switch to Service Provider' : 'Switch to Buyer'}</Text></TouchableOpacity>
-
-              {isAdminStaff && (
+            <ScrollView
+              style={styles.flexScroll}
+              contentContainerStyle={styles.scrollSettings}
+              showsVerticalScrollIndicator={false}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}
+            >
+              {/* Responsive Role Switch & Admin Control Bar */}
+              <View style={[styles.topActionsWrap, isWide && styles.topActionsRowWide]}>
                 <TouchableOpacity
-                  style={{
-                    backgroundColor: '#1E1E1E',
-                    borderRadius: 8,
-                    paddingVertical: 14,
-                    alignItems: 'center',
-                    marginBottom: 20,
-                    borderWidth: 1.5,
-                    borderColor: '#FDCB02',
-                  }}
-                  onPress={() => router.push('/admin')}
+                  activeOpacity={0.88}
+                  style={[styles.switchRoleBtn, isWide && { flex: 1, marginBottom: 0 }]}
+                  onPress={handleToggleRole}
                 >
-                  <Text style={{ fontSize: 14, fontWeight: '900', color: '#FDCB02' }}>
-                    🛡️ Admin Control Panel (Platform Manager)
+                  <Text style={styles.switchRoleBtnTxt}>
+                    {role === 'buyer' ? 'Switch to Service Provider' : 'Switch to Buyer'}
                   </Text>
                 </TouchableOpacity>
-              )}
+
+                {isAdminStaff && (
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    style={[styles.adminPanelBtn, isWide && { flex: 1, marginBottom: 0 }]}
+                    onPress={() => router.push('/admin')}
+                  >
+                    <Text style={styles.adminPanelBtnTxt}>🛡️ Admin Control Panel (Platform Manager)</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
 
               {role === 'seller' && (
-                <View style={[styles.strengthBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <View style={[styles.strengthBox, { backgroundColor: colors.surfaceMuted, borderColor: hairline }]}>
                   <View style={styles.strengthHeader}>
-                    <Text style={[styles.strengthTitle, { color: colors.text }]}>Profile Strength</Text>
-                    <Text style={[styles.strengthPct, { color: isDark ? colors.brand : '#1E1E1E' }]}>{currentStrength}%</Text>
+                    <Text style={[styles.strengthTitle, { color: primaryText }]}>Profile Strength</Text>
+                    <Text style={[styles.strengthPct, { color: isDark ? colors.brand : '#222325' }]}>
+                      {currentStrength}%
+                    </Text>
                   </View>
-                  <View style={[styles.progressBarBg, { backgroundColor: colors.surfaceMuted }]}>
+                  <View style={[styles.progressBarBg, { backgroundColor: isDark ? '#27272A' : '#E4E5E7' }]}>
                     <View style={[styles.progressBarFill, { width: `${currentStrength}%`, backgroundColor: '#FDCB02' }]} />
                   </View>
                 </View>
               )}
 
-              {role === 'buyer' && (
-                <View style={[styles.menuSectionWrapper, { borderBottomColor: colors.border }]}>
-                  <MenuItem colors={colors} title="Post a Job" onPress={() => router.push('/post-brief')} />
-                  <MenuItem colors={colors} title="All Jobs" onPress={() => setActiveView('all_jobs')} />
-                  <MenuItem colors={colors} title="My Orders" onPress={() => router.push('/orders')} />
-                  <MenuItem colors={colors} title="Profile" onPress={() => setActiveView('buyer_profile')} />
-                  <MenuItem colors={colors} title="Account settings" badgeText={isDark ? 'DARK' : 'LIGHT'} onPress={() => setActiveView('account_settings')} />
-                  <MenuItem colors={colors} title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
-                </View>
+              {/* Fiverr iOS Grouped Menu Sections */}
+              {role === 'buyer' ? (
+                <>
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>My 5minute</Text>
+                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                    <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
+                    <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
+                    <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
+                    <MenuItem
+                      colors={colors}
+                      icon="👤"
+                      title="Profile"
+                      onPress={() => setActiveView('buyer_profile')}
+                      isLast
+                    />
+                  </View>
+
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>Settings</Text>
+                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                    <MenuItem
+                      colors={colors}
+                      icon="⚙️"
+                      title="Account settings"
+                      badgeText={isDark ? 'DARK' : 'LIGHT'}
+                      onPress={() => setActiveView('account_settings')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="💳"
+                      title="Billing and payments"
+                      onPress={() => setActiveView('billing_payments')}
+                      isLast
+                    />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>Seller Workspace</Text>
+                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                    <MenuItem
+                      colors={colors}
+                      icon="👑"
+                      title="Pro Subscription & Ads Boost"
+                      badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
+                      onPress={() => router.push('/upgrade-pro')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="📢"
+                      title="My Ads Manager"
+                      badgeText="BANNERS"
+                      onPress={() => router.push('/my-ads')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="📌"
+                      title="Job Board (Leads)"
+                      onPress={() => setActiveView('seller_job_board')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="🪪"
+                      title="Provider Profile"
+                      onPress={() => router.push('/become-seller')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="⚡️"
+                      title="Manage Services"
+                      onPress={() => setActiveView('seller_services')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="💰"
+                      title="Earnings"
+                      onPress={() => setActiveView('seller_earnings')}
+                      isLast
+                    />
+                  </View>
+
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>Settings</Text>
+                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                    <MenuItem
+                      colors={colors}
+                      icon="⚙️"
+                      title="Account settings"
+                      badgeText={isDark ? 'DARK' : 'LIGHT'}
+                      onPress={() => setActiveView('account_settings')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="💳"
+                      title="Billing and payments"
+                      onPress={() => setActiveView('billing_payments')}
+                      isLast
+                    />
+                  </View>
+                </>
               )}
 
-              {role === 'seller' && (
-                <View style={[styles.menuSectionWrapper, { borderBottomColor: colors.border }]}>
-                  <MenuItem
-                    colors={colors}
-                    title="👑 Pro Subscription & Ads Boost"
-                    badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
-                    onPress={() => router.push('/upgrade-pro')}
-                  />
-                  <MenuItem
-                    colors={colors}
-                    title="📢 My Ads Manager"
-                    badgeText="BANNERS"
-                    onPress={() => router.push('/my-ads')}
-                  />
-                  <MenuItem colors={colors} title="Job Board (Leads)" onPress={() => setActiveView('seller_job_board')} />
-                  <MenuItem colors={colors} title="Provider Profile" onPress={() => router.push('/become-seller')} />
-                  <MenuItem colors={colors} title="Manage Services" onPress={() => setActiveView('seller_services')} />
-                  <MenuItem colors={colors} title="Earnings" onPress={() => setActiveView('seller_earnings')} />
-                  <MenuItem colors={colors} title="Account settings" badgeText={isDark ? 'DARK' : 'LIGHT'} onPress={() => setActiveView('account_settings')} />
-                  <MenuItem colors={colors} title="Billing and payments" onPress={() => setActiveView('billing_payments')} isLast />
-                </View>
-              )}
-              <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0 }]}>
+              <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0, marginTop: 6 }]}>
                 <MenuItem
                   colors={colors}
                   icon="🚪"
@@ -1381,12 +2143,56 @@ export default function ProfileScreen() {
             </ScrollView>
           )}
 
-          {activeView === 'seller_job_board' && <SellerJobBoard myServices={myServices} setActiveView={setActiveView} showCustomAlert={showCustomAlert} />}
-          {activeView === 'all_jobs' && <AllJobsLocal setActiveView={setActiveView} showCustomAlert={showCustomAlert} onNavigateToInvite={(job: any) => { setSelectedJobToInvite(job); setActiveView('invite_sellers'); }} />}
-          {activeView === 'invite_sellers' && <InviteSellersLocal jobData={selectedJobToInvite} setActiveView={setActiveView} showCustomAlert={showCustomAlert} />}
-          {activeView === 'buyer_profile' && <BuyerProfileLocal buyerName={buyerName} setBuyerName={setBuyerName} buyerLangs={buyerLangs} setShowBuyerLangDropdown={setShowBuyerLangDropdown} buyerCountry={buyerCountry} setShowBuyerCountryDropdown={setShowBuyerCountryDropdown} isSavingBuyerProfile={isSavingBuyerProfile} handleSaveBuyerProfile={handleSaveBuyerProfile} setActiveView={setActiveView} />}
-          {activeView === 'seller_services' && <SellerServicesLocal myServices={myServices} serviceStatusTab={serviceStatusTab} setServiceStatusTab={setServiceStatusTab} acceptingOrders={acceptingOrders} togglingCustomOrder={togglingCustomOrder} handleToggleCustomOrders={handleToggleCustomOrders} setServiceToDelete={setServiceToDelete} setDeleteModalVisible={setDeleteModalVisible} setActiveView={setActiveView} />}
-          {activeView === 'seller_earnings' && <SellerEarningsLocal metrics={metrics} receivedOrders={receivedOrders} setPayoutModalVisible={setPayoutModalVisible} setActiveView={setActiveView} />}
+          {activeView === 'seller_job_board' && (
+            <SellerJobBoard myServices={myServices} setActiveView={setActiveView} showCustomAlert={showCustomAlert} />
+          )}
+          {activeView === 'all_jobs' && (
+            <AllJobsLocal
+              setActiveView={setActiveView}
+              showCustomAlert={showCustomAlert}
+              onNavigateToInvite={(job: any) => {
+                setSelectedJobToInvite(job);
+                setActiveView('invite_sellers');
+              }}
+            />
+          )}
+          {activeView === 'invite_sellers' && (
+            <InviteSellersLocal jobData={selectedJobToInvite} setActiveView={setActiveView} showCustomAlert={showCustomAlert} />
+          )}
+          {activeView === 'buyer_profile' && (
+            <BuyerProfileLocal
+              buyerName={buyerName}
+              setBuyerName={setBuyerName}
+              buyerLangs={buyerLangs}
+              setShowBuyerLangDropdown={setShowBuyerLangDropdown}
+              buyerCountry={buyerCountry}
+              setShowBuyerCountryDropdown={setShowBuyerCountryDropdown}
+              isSavingBuyerProfile={isSavingBuyerProfile}
+              handleSaveBuyerProfile={handleSaveBuyerProfile}
+              setActiveView={setActiveView}
+            />
+          )}
+          {activeView === 'seller_services' && (
+            <SellerServicesLocal
+              myServices={myServices}
+              serviceStatusTab={serviceStatusTab}
+              setServiceStatusTab={setServiceStatusTab}
+              acceptingOrders={acceptingOrders}
+              togglingCustomOrder={togglingCustomOrder}
+              handleToggleCustomOrders={handleToggleCustomOrders}
+              setServiceToDelete={setServiceToDelete}
+              setDeleteModalVisible={setDeleteModalVisible}
+              setActiveView={setActiveView}
+            />
+          )}
+          {activeView === 'seller_earnings' && (
+            <SellerEarningsLocal
+              metrics={metrics}
+              receivedOrders={receivedOrders}
+              setPayoutModalVisible={setPayoutModalVisible}
+              setActiveView={setActiveView}
+            />
+          )}
 
           {activeView === 'billing_payments' && renderBillingPayments()}
           {activeView === 'account_settings' && renderAccountSettingsMenu()}
@@ -1399,10 +2205,20 @@ export default function ProfileScreen() {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { alignItems: 'center', maxWidth: 400 }]}>
               <Text style={{ fontSize: 40, marginBottom: 10 }}>{globalAlert.isSuccess ? '✅' : '⚠️'}</Text>
-              <Text style={[styles.modalTitle, { textAlign: 'center', color: globalAlert.isSuccess ? '#1E1E1E' : '#E11D48' }]}>{globalAlert.title}</Text>
+              <Text style={[styles.modalTitle, { textAlign: 'center', color: globalAlert.isSuccess ? '#18181B' : '#E11D48' }]}>
+                {globalAlert.title}
+              </Text>
               <Text style={[styles.modalDesc, { textAlign: 'center' }]}>{globalAlert.message}</Text>
-              <TouchableOpacity style={[styles.modalCancelBtn, { width: '100%', backgroundColor: globalAlert.isSuccess ? '#FDCB02' : '#F1F5F9', marginTop: 10 }]} onPress={() => setGlobalAlert({ ...globalAlert, visible: false })}>
-                <Text style={{ fontWeight: '900', color: globalAlert.isSuccess ? '#1E1E1E' : '#334155' }}>OK, Got it</Text>
+              <TouchableOpacity
+                style={[
+                  styles.modalCancelBtn,
+                  { width: '100%', backgroundColor: globalAlert.isSuccess ? '#FDCB02' : '#F1F5F9', marginTop: 10 },
+                ]}
+                onPress={() => setGlobalAlert({ ...globalAlert, visible: false })}
+              >
+                <Text style={{ fontWeight: '800', color: globalAlert.isSuccess ? '#18181B' : '#334155' }}>
+                  OK, Got it
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1415,13 +2231,23 @@ export default function ProfileScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center' }}>Select Country</Text>
               </View>
               <ScrollView style={{ maxHeight: 350 }}>
-                {STANDARD_COUNTRIES.map(opt => (
-                  <TouchableOpacity key={opt} style={styles.filterOptionBtn} onPress={() => { setBuyerCountry(opt); setShowBuyerCountryDropdown(false); }}>
+                {STANDARD_COUNTRIES.map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={styles.filterOptionBtn}
+                    onPress={() => {
+                      setBuyerCountry(opt);
+                      setShowBuyerCountryDropdown(false);
+                    }}
+                  >
                     <Text style={styles.filterOptionTxt}>{opt}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-              <TouchableOpacity style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setShowBuyerCountryDropdown(false)}>
+              <TouchableOpacity
+                style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]}
+                onPress={() => setShowBuyerCountryDropdown(false)}
+              >
                 <Text style={[styles.filterOptionTxt, { color: '#64748B', textAlign: 'center' }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -1435,13 +2261,23 @@ export default function ProfileScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center' }}>Select Language</Text>
               </View>
               <ScrollView style={{ maxHeight: 350 }}>
-                {STANDARD_LANGUAGES.map(opt => (
-                  <TouchableOpacity key={opt} style={styles.filterOptionBtn} onPress={() => { setBuyerLanguages(opt); setShowBuyerLangDropdown(false); }}>
+                {STANDARD_LANGUAGES.map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={styles.filterOptionBtn}
+                    onPress={() => {
+                      setBuyerLanguages(opt);
+                      setShowBuyerLangDropdown(false);
+                    }}
+                  >
                     <Text style={styles.filterOptionTxt}>{opt}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-              <TouchableOpacity style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setShowBuyerLangDropdown(false)}>
+              <TouchableOpacity
+                style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]}
+                onPress={() => setShowBuyerLangDropdown(false)}
+              >
                 <Text style={[styles.filterOptionTxt, { color: '#64748B', textAlign: 'center' }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -1455,13 +2291,23 @@ export default function ProfileScreen() {
                 <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center' }}>Select Country</Text>
               </View>
               <ScrollView style={{ maxHeight: 350 }}>
-                {STANDARD_COUNTRIES.map(opt => (
-                  <TouchableOpacity key={opt} style={styles.filterOptionBtn} onPress={() => { setBillCountry(opt); setShowCountryDropdown(false); }}>
+                {STANDARD_COUNTRIES.map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={styles.filterOptionBtn}
+                    onPress={() => {
+                      setBillCountry(opt);
+                      setShowCountryDropdown(false);
+                    }}
+                  >
                     <Text style={styles.filterOptionTxt}>{opt}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-              <TouchableOpacity style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setShowCountryDropdown(false)}>
+              <TouchableOpacity
+                style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]}
+                onPress={() => setShowCountryDropdown(false)}
+              >
                 <Text style={[styles.filterOptionTxt, { color: '#64748B', textAlign: 'center' }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -1471,9 +2317,11 @@ export default function ProfileScreen() {
         <Modal visible={filterModal.visible && filterModal.type === 'Date range'} transparent animationType="fade">
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 24, overflow: 'visible', width: 350 }]}>
-              <Text style={{ fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 20 }}>Date range</Text>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#222325', marginBottom: 20 }}>Date range</Text>
               <TouchableOpacity style={styles.dateMonthSelector} onPress={() => setShowMonthDropdown(!showMonthDropdown)}>
-                <Text style={{ color: '#1E293B', fontSize: 14 }}>{monthNames[calDate.getMonth()]} {calDate.getFullYear()}</Text>
+                <Text style={{ color: '#222325', fontSize: 14 }}>
+                  {monthNames[calDate.getMonth()]} {calDate.getFullYear()}
+                </Text>
                 <Text style={{ color: '#94A3B8' }}>{showMonthDropdown ? '▲' : '▼'}</Text>
               </TouchableOpacity>
 
@@ -1481,7 +2329,14 @@ export default function ProfileScreen() {
                 <View style={styles.dateMonthDropdownList}>
                   <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>
                     {['Jun 2026', 'Jul 2026', 'Aug 2026', 'Sep 2026', 'Oct 2026', 'Nov 2026', 'Dec 2026'].map((m, idx) => (
-                      <TouchableOpacity key={m} style={styles.dateMonthOptionBtn} onPress={() => { setCalDate(new Date(2026, 5 + idx, 1)); setShowMonthDropdown(false); }}>
+                      <TouchableOpacity
+                        key={m}
+                        style={styles.dateMonthOptionBtn}
+                        onPress={() => {
+                          setCalDate(new Date(2026, 5 + idx, 1));
+                          setShowMonthDropdown(false);
+                        }}
+                      >
                         <Text style={styles.dateMonthOptionTxt}>{m}</Text>
                       </TouchableOpacity>
                     ))}
@@ -1491,18 +2346,56 @@ export default function ProfileScreen() {
 
               <View style={styles.calWrapper}>
                 <View style={styles.calHeaderRow}>
-                  <TouchableOpacity onPress={() => changeMonthClick(-1)}><Text style={styles.calArrow}>〈</Text></TouchableOpacity>
-                  <Text style={styles.calMonthTxt}>{monthNames[calDate.getMonth()]} {calDate.getFullYear()}</Text>
-                  <TouchableOpacity onPress={() => changeMonthClick(1)}><Text style={styles.calArrow}>〉</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => changeMonthClick(-1)}>
+                    <Text style={styles.calArrow}>〈</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.calMonthTxt}>
+                    {monthNames[calDate.getMonth()]} {calDate.getFullYear()}
+                  </Text>
+                  <TouchableOpacity onPress={() => changeMonthClick(1)}>
+                    <Text style={styles.calArrow}>〉</Text>
+                  </TouchableOpacity>
                 </View>
                 <View style={styles.calDaysHeader}>
-                  {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map(d => <Text key={d} style={styles.calDayLabel}>{d}</Text>)}
+                  {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d) => (
+                    <Text key={d} style={styles.calDayLabel}>
+                      {d}
+                    </Text>
+                  ))}
                 </View>
                 <View style={styles.calGrid}>
                   {generateCalendarGrid(calDate).map((d: any, i: number) => (
-                    <TouchableOpacity key={i} style={styles.calCell} disabled={!d.current} onPress={() => { if (d.current) { if (activeDateInput === 'from') setDateRangeFrom(d.dateStr); else if (activeDateInput === 'to') setDateRangeTo(d.dateStr); setActiveDateInput(null); } }}>
-                      <View style={[styles.calDayCircle, (activeDateInput === 'from' && dateRangeFrom === d.dateStr) || (activeDateInput === 'to' && dateRangeTo === d.dateStr) ? styles.calDayCircleActive : null]}>
-                        <Text style={[styles.calDayTxt, !d.current && styles.calDayTxtDisabled, ((activeDateInput === 'from' && dateRangeFrom === d.dateStr) || (activeDateInput === 'to' && dateRangeTo === d.dateStr)) && { color: '#1E1E1E' }]}>{d.day}</Text>
+                    <TouchableOpacity
+                      key={i}
+                      style={styles.calCell}
+                      disabled={!d.current}
+                      onPress={() => {
+                        if (d.current) {
+                          if (activeDateInput === 'from') setDateRangeFrom(d.dateStr);
+                          else if (activeDateInput === 'to') setDateRangeTo(d.dateStr);
+                          setActiveDateInput(null);
+                        }
+                      }}
+                    >
+                      <View
+                        style={[
+                          styles.calDayCircle,
+                          (activeDateInput === 'from' && dateRangeFrom === d.dateStr) ||
+                          (activeDateInput === 'to' && dateRangeTo === d.dateStr)
+                            ? styles.calDayCircleActive
+                            : null,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.calDayTxt,
+                            !d.current && styles.calDayTxtDisabled,
+                            ((activeDateInput === 'from' && dateRangeFrom === d.dateStr) ||
+                              (activeDateInput === 'to' && dateRangeTo === d.dateStr)) && { color: '#18181B' },
+                          ]}
+                        >
+                          {d.day}
+                        </Text>
                       </View>
                     </TouchableOpacity>
                   ))}
@@ -1525,10 +2418,28 @@ export default function ProfileScreen() {
               </View>
 
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
-                <TouchableOpacity style={[styles.dateApplyBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => { setFilterModal({ ...filterModal, visible: false }); setShowMonthDropdown(false); setDateRangeFrom(''); setDateRangeTo(''); setBillingFilterDate('Date range'); }}>
+                <TouchableOpacity
+                  style={[styles.dateApplyBtn, { backgroundColor: '#F1F5F9' }]}
+                  onPress={() => {
+                    setFilterModal({ ...filterModal, visible: false });
+                    setShowMonthDropdown(false);
+                    setDateRangeFrom('');
+                    setDateRangeTo('');
+                    setBillingFilterDate('Date range');
+                  }}
+                >
                   <Text style={[styles.dateApplyBtnTxt, { color: '#64748B' }]}>Clear</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.dateApplyBtn, (!dateRangeFrom && !dateRangeTo) && { opacity: 0.5 }]} disabled={!dateRangeFrom && !dateRangeTo} onPress={() => { setBillingFilterDate(`${dateRangeFrom} - ${dateRangeTo}`); setFilterModal({ ...filterModal, visible: false }); setShowMonthDropdown(false); setActiveDateInput(null); }}>
+                <TouchableOpacity
+                  style={[styles.dateApplyBtn, !dateRangeFrom && !dateRangeTo && { opacity: 0.5 }]}
+                  disabled={!dateRangeFrom && !dateRangeTo}
+                  onPress={() => {
+                    setBillingFilterDate(`${dateRangeFrom} - ${dateRangeTo}`);
+                    setFilterModal({ ...filterModal, visible: false });
+                    setShowMonthDropdown(false);
+                    setActiveDateInput(null);
+                  }}
+                >
                   <Text style={styles.dateApplyBtnTxt}>Apply</Text>
                 </TouchableOpacity>
               </View>
@@ -1540,19 +2451,40 @@ export default function ProfileScreen() {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 0, overflow: 'hidden' }]}>
               <View style={{ backgroundColor: '#F8FAFC', padding: 15, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E293B', textAlign: 'center' }}>Select {filterModal.type}</Text>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#222325', textAlign: 'center' }}>
+                  Select {filterModal.type}
+                </Text>
               </View>
-              {filterModal.type === 'Document' && ['All Documents', 'Invoice', 'Receipt'].map(opt => (
-                <TouchableOpacity key={opt} style={styles.filterOptionBtn} onPress={() => { setBillingFilterDoc(opt); setFilterModal({ visible: false, type: 'Document' }); }}>
-                  <Text style={styles.filterOptionTxt}>{opt}</Text>
-                </TouchableOpacity>
-              ))}
-              {filterModal.type === 'Currency' && ['All Currencies', 'MYR', 'SGD'].map(opt => (
-                <TouchableOpacity key={opt} style={styles.filterOptionBtn} onPress={() => { setBillingFilterCurrency(opt); setFilterModal({ visible: false, type: 'Currency' }); }}>
-                  <Text style={styles.filterOptionTxt}>{opt}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setFilterModal({ visible: false, type: 'Date range' })}>
+              {filterModal.type === 'Document' &&
+                ['All Documents', 'Invoice', 'Receipt'].map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={styles.filterOptionBtn}
+                    onPress={() => {
+                      setBillingFilterDoc(opt);
+                      setFilterModal({ visible: false, type: 'Document' });
+                    }}
+                  >
+                    <Text style={styles.filterOptionTxt}>{opt}</Text>
+                  </TouchableOpacity>
+                ))}
+              {filterModal.type === 'Currency' &&
+                ['All Currencies', 'MYR', 'SGD'].map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={styles.filterOptionBtn}
+                    onPress={() => {
+                      setBillingFilterCurrency(opt);
+                      setFilterModal({ visible: false, type: 'Currency' });
+                    }}
+                  >
+                    <Text style={styles.filterOptionTxt}>{opt}</Text>
+                  </TouchableOpacity>
+                ))}
+              <TouchableOpacity
+                style={[styles.filterOptionBtn, { backgroundColor: '#F1F5F9' }]}
+                onPress={() => setFilterModal({ visible: false, type: 'Date range' })}
+              >
                 <Text style={[styles.filterOptionTxt, { color: '#64748B', textAlign: 'center' }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -1564,18 +2496,29 @@ export default function ProfileScreen() {
             <View style={styles.paymentMethodModalContent}>
               <View style={styles.paymentModalHeader}>
                 <Text style={styles.paymentModalTitle}>Add payment method</Text>
-                <TouchableOpacity onPress={() => { setAddPaymentModalVisible(false); setSelectedPaymentType(null); }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setAddPaymentModalVisible(false);
+                    setSelectedPaymentType(null);
+                  }}
+                >
                   <Text style={styles.paymentModalCloseBtn}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <TouchableOpacity style={[styles.paymentTypeRow, selectedPaymentType === 'card' && styles.paymentTypeRowSelected]} onPress={() => setSelectedPaymentType('card')}>
+              <TouchableOpacity
+                style={[styles.paymentTypeRow, selectedPaymentType === 'card' && styles.paymentTypeRowSelected]}
+                onPress={() => setSelectedPaymentType('card')}
+              >
                 <View style={[styles.radioCircle, selectedPaymentType === 'card' && styles.radioCircleChecked]}>
                   {selectedPaymentType === 'card' && <View style={styles.radioInnerCircle} />}
                 </View>
                 <Text style={styles.paymentTypeIcon}>💳</Text>
                 <Text style={styles.paymentTypeLabel}>Credit or debit card</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.paymentTypeRow, selectedPaymentType === 'paypal' && styles.paymentTypeRowSelected]} onPress={() => setSelectedPaymentType('paypal')}>
+              <TouchableOpacity
+                style={[styles.paymentTypeRow, selectedPaymentType === 'paypal' && styles.paymentTypeRowSelected]}
+                onPress={() => setSelectedPaymentType('paypal')}
+              >
                 <View style={[styles.radioCircle, selectedPaymentType === 'paypal' && styles.radioCircleChecked]}>
                   {selectedPaymentType === 'paypal' && <View style={styles.radioInnerCircle} />}
                 </View>
@@ -1583,8 +2526,21 @@ export default function ProfileScreen() {
                 <Text style={styles.paymentTypeLabel}>PayPal</Text>
               </TouchableOpacity>
               <View style={styles.paymentModalFooter}>
-                <TouchableOpacity style={[styles.paymentSaveBtn, !selectedPaymentType && styles.paymentSaveBtnDisabled]} disabled={!selectedPaymentType} onPress={() => { if (selectedPaymentType) { setSavedPaymentMethods([...savedPaymentMethods, { type: selectedPaymentType }]); setAddPaymentModalVisible(false); setSelectedPaymentType(null); showCustomAlert('Success', 'Payment method added successfully.', true); } }}>
-                  <Text style={[styles.paymentSaveBtnTxt, !selectedPaymentType && styles.paymentSaveBtnTxtDisabled]}>Save</Text>
+                <TouchableOpacity
+                  style={[styles.paymentSaveBtn, !selectedPaymentType && styles.paymentSaveBtnDisabled]}
+                  disabled={!selectedPaymentType}
+                  onPress={() => {
+                    if (selectedPaymentType) {
+                      setSavedPaymentMethods([...savedPaymentMethods, { type: selectedPaymentType }]);
+                      setAddPaymentModalVisible(false);
+                      setSelectedPaymentType(null);
+                      showCustomAlert('Success', 'Payment method added successfully.', true);
+                    }
+                  }}
+                >
+                  <Text style={[styles.paymentSaveBtnTxt, !selectedPaymentType && styles.paymentSaveBtnTxtDisabled]}>
+                    Save
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1594,21 +2550,43 @@ export default function ProfileScreen() {
         <Modal visible={editModalVisible} transparent animationType="fade">
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>{editField === 'name' ? 'Edit Full Name' : editField === 'email' ? 'Edit Email Address' : 'Edit Visibility'}</Text>
+              <Text style={styles.modalTitle}>
+                {editField === 'name' ? 'Edit Full Name' : editField === 'email' ? 'Edit Email Address' : 'Edit Visibility'}
+              </Text>
               {editField === 'visibility' ? (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 15 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '700', color: '#111' }}>{editValue === 'Online' ? '🟢 Online' : '⚪ Offline'}</Text>
-                  <Switch value={editValue === 'Online'} onValueChange={(val) => setEditValue(val ? 'Online' : 'Offline')} trackColor={{ false: '#E2E8F0', true: '#FDCB02' }} thumbColor={'#1E1E1E'} />
+                  <Text style={{ fontSize: 16, fontWeight: '700', color: '#111' }}>
+                    {editValue === 'Online' ? '🟢 Online' : '⚪ Offline'}
+                  </Text>
+                  <Switch
+                    value={editValue === 'Online'}
+                    onValueChange={(val) => setEditValue(val ? 'Online' : 'Offline')}
+                    trackColor={{ false: '#E4E5E7', true: '#FDCB02' }}
+                    thumbColor={'#18181B'}
+                  />
                 </View>
               ) : (
-                <TextInput style={[styles.input, { marginBottom: 20, marginTop: 10 }]} value={editValue} onChangeText={setEditValue} autoCapitalize={editField === 'email' ? 'none' : 'words'} keyboardType={editField === 'email' ? 'email-address' : 'default'} />
+                <TextInput
+                  style={[styles.input, { marginBottom: 20, marginTop: 10 }]}
+                  value={editValue}
+                  onChangeText={setEditValue}
+                  autoCapitalize={editField === 'email' ? 'none' : 'words'}
+                  keyboardType={editField === 'email' ? 'email-address' : 'default'}
+                />
               )}
               <View style={{ flexDirection: 'row', gap: 12 }}>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]} onPress={() => setEditModalVisible(false)}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]}
+                  onPress={() => setEditModalVisible(false)}
+                >
                   <Text style={{ fontWeight: '700', color: '#64748B' }}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#FDCB02' }]} onPress={savePersonalInfo} disabled={isSavingInfo}>
-                  <Text style={{ fontWeight: '900', color: '#1E1E1E' }}>Save</Text>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#FDCB02' }]}
+                  onPress={savePersonalInfo}
+                  disabled={isSavingInfo}
+                >
+                  <Text style={{ fontWeight: '800', color: '#18181B' }}>Save</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1618,14 +2596,29 @@ export default function ProfileScreen() {
         <Modal visible={statusModalVisible} transparent animationType="fade">
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
-              <Text style={[styles.modalTitle, !isDeactivated ? { color: '#E11D48' } : { color: '#1E1E1E' }]}>{isDeactivated ? '🔄 Reactivate Account' : '⚠️ Deactivate Account'}</Text>
-              <Text style={styles.modalDesc}>{isDeactivated ? 'Are you sure you want to reactivate your account and make your services public again?' : 'Are you sure you want to deactivate your account? Your profile and services will be hidden.'}</Text>
+              <Text style={[styles.modalTitle, !isDeactivated ? { color: '#E11D48' } : { color: '#18181B' }]}>
+                {isDeactivated ? '🔄 Reactivate Account' : '⚠️ Deactivate Account'}
+              </Text>
+              <Text style={styles.modalDesc}>
+                {isDeactivated
+                  ? 'Are you sure you want to reactivate your account and make your services public again?'
+                  : 'Are you sure you want to deactivate your account? Your profile and services will be hidden.'}
+              </Text>
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 10 }}>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]} onPress={() => setStatusModalVisible(false)}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]}
+                  onPress={() => setStatusModalVisible(false)}
+                >
                   <Text style={{ fontWeight: '700', color: '#64748B' }}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1, backgroundColor: isDeactivated ? '#FDCB02' : '#FFE4E6' }]} onPress={confirmStatusChange} disabled={isUpdatingStatus}>
-                  <Text style={{ fontWeight: '900', color: isDeactivated ? '#1E1E1E' : '#E11D48' }}>{isDeactivated ? 'Reactivate' : 'Deactivate'}</Text>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: isDeactivated ? '#FDCB02' : '#FFE4E6' }]}
+                  onPress={confirmStatusChange}
+                  disabled={isUpdatingStatus}
+                >
+                  <Text style={{ fontWeight: '800', color: isDeactivated ? '#18181B' : '#E11D48' }}>
+                    {isDeactivated ? 'Reactivate' : 'Deactivate'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1638,10 +2631,16 @@ export default function ProfileScreen() {
               <Text style={[styles.modalTitle, { color: '#E11D48' }]}>⚠️ Delete Service</Text>
               <Text style={styles.modalDesc}>Are you sure you want to permanently delete this service?</Text>
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 10 }}>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]} onPress={() => setDeleteModalVisible(false)}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]}
+                  onPress={() => setDeleteModalVisible(false)}
+                >
                   <Text style={{ fontWeight: '700' }}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#FFE4E6' }]} onPress={confirmDelete}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#FFE4E6' }]}
+                  onPress={confirmDelete}
+                >
                   <Text style={{ color: '#E11D48', fontWeight: '700' }}>Delete</Text>
                 </TouchableOpacity>
               </View>
@@ -1654,14 +2653,26 @@ export default function ProfileScreen() {
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>Setup Payout Method</Text>
               <Text style={styles.modalDesc}>Choose where you want to withdraw your earnings.</Text>
-              <TouchableOpacity style={styles.modalOptionBtn} onPress={() => { setPayoutModalVisible(false); showCustomAlert('Integration', 'Local Bank Transfer (DuitNow / GIRO) setup will be integrated here.'); }}>
+              <TouchableOpacity
+                style={styles.modalOptionBtn}
+                onPress={() => {
+                  setPayoutModalVisible(false);
+                  showCustomAlert('Integration', 'Local Bank Transfer (DuitNow / GIRO) setup will be integrated here.');
+                }}
+              >
                 <Text style={styles.modalOptionEmoji}>🏦</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalOptionTitle}>Bank Account</Text>
                   <Text style={styles.modalOptionSub}>Direct transfer (2-3 business days)</Text>
                 </View>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalOptionBtn} onPress={() => { setPayoutModalVisible(false); showCustomAlert('Integration', 'PayPal API integration will be added here.'); }}>
+              <TouchableOpacity
+                style={styles.modalOptionBtn}
+                onPress={() => {
+                  setPayoutModalVisible(false);
+                  showCustomAlert('Integration', 'PayPal API integration will be added here.');
+                }}
+              >
                 <Text style={styles.modalOptionEmoji}>🅿️</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalOptionTitle}>PayPal Account</Text>
@@ -1680,110 +2691,425 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex1: { flex: 1 }, flexScroll: { flex: 1, width: '100%' }, safeArea: { flex: 1, backgroundColor: '#fff' }, container: { flex: 1, backgroundColor: '#fff', paddingHorizontal: 20 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  acctMainTitle: { fontSize: 28, fontWeight: '900', color: '#1E293B', marginBottom: 4 }, acctHeaderBlock: { marginBottom: 20 }, acctSubtext: { fontSize: 13, color: '#64748B', lineHeight: 20 }, acctGrid: { marginTop: 10 }, acctCardDesc: { fontSize: 13, color: '#64748B', lineHeight: 19 },
+  flex1: { flex: 1 },
+  flexScroll: { flex: 1, width: '100%' },
+  safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: '#FFFFFF', paddingHorizontal: 20 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+
+  acctMainTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.3, color: '#222325', marginBottom: 4 },
+  acctHeaderBlock: { marginBottom: 20 },
+  acctSubtext: { fontSize: 13, color: '#62646A', lineHeight: 20 },
+  acctGrid: { marginTop: 10 },
+  acctCardDesc: { fontSize: 13, color: '#62646A', lineHeight: 19 },
   themeChoiceBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, alignItems: 'center' },
-  themeChoiceTxt: { fontSize: 13, fontWeight: '900' },
-  formRow: { marginBottom: 20 }, formLabel: { fontSize: 13, fontWeight: '700', color: '#1E293B', marginBottom: 8 }, formInput: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, padding: 12, fontSize: 14, color: '#1E293B', backgroundColor: '#FFF' },
-  yellowBtnCentered: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 8, marginTop: 10, alignSelf: 'flex-start' }, yellowBtnTxt: { color: '#1E1E1E', fontSize: 14, fontWeight: '900' },
-  innerBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1, borderColor: '#F1F5F9' }, innerBackTxt: { fontSize: 15, fontWeight: '800', color: '#1E1E1E' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 }, modalContent: { width: '100%', backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
-  filterOptionBtn: { padding: 16, borderBottomWidth: 1, borderColor: '#F1F5F9', backgroundColor: '#FFF' }, filterOptionTxt: { fontSize: 15, fontWeight: '600', color: '#1E293B' },
-  menuSectionWrapper: { borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingBottom: 10, marginBottom: 15 },
-  menuItemBorder: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }, menuIcon: { fontSize: 18, marginRight: 12, width: 24, textAlign: 'center' }, menuTitle: { flex: 1, fontSize: 16, fontWeight: '600', color: '#334155' }, menuItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  menuBadge: { backgroundColor: '#FEF9C3', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: '#FDCB02' },
-  menuBadgeTxt: { fontSize: 10, fontWeight: '900', color: '#1E1E1E' },
-  customCheckbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1.5, borderColor: '#CBD5E1', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
+  themeChoiceTxt: { fontSize: 13, fontWeight: '800' },
+
+  formRow: { marginBottom: 20 },
+  formLabel: { fontSize: 13, fontWeight: '700', color: '#222325', marginBottom: 8 },
+  formInput: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#222325', backgroundColor: '#FFF' },
+  yellowBtnCentered: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 10, marginTop: 10, alignSelf: 'flex-start' },
+  yellowBtnTxt: { color: '#18181B', fontSize: 14, fontWeight: '800' },
+  innerBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1, borderColor: '#EFEFEF' },
+  innerBackTxt: { fontSize: 15, fontWeight: '700', color: '#222325' },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContent: { width: '100%', backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
+  filterOptionBtn: { padding: 16, borderBottomWidth: 1, borderColor: '#EFEFEF', backgroundColor: '#FFF' },
+  filterOptionTxt: { fontSize: 15, fontWeight: '600', color: '#222325' },
+
+  // Fiverr iOS Grouped Menu & Profile Header Styles
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 20,
+    paddingBottom: 18,
+    borderBottomWidth: 1,
+  },
+  avatarWrap: {
+    position: 'relative',
+    marginRight: 14,
+  },
+  avatarPlaceholder: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  onlineStatusDot: {
+    position: 'absolute',
+    bottom: 1,
+    right: 1,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: '#22C55E',
+    borderWidth: 2,
+  },
+  userName: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  userEmail: {
+    fontSize: 13,
+    fontWeight: '400',
+    marginTop: 2,
+  },
+  proTagHeader: {
+    backgroundColor: '#18181B',
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#FDCB02',
+  },
+  proTagHeaderTxt: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FDCB02',
+    letterSpacing: 0.3,
+  },
+  topActionsWrap: {
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  topActionsRowWide: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 14,
+  },
+  switchRoleBtn: {
+    backgroundColor: '#FDCB02',
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  switchRoleBtnTxt: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  adminPanelBtn: {
+    backgroundColor: '#18181B',
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#27272A',
+  },
+  adminPanelBtnTxt: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FDCB02',
+  },
+  groupHeading: {
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    marginTop: 18,
+    marginBottom: 6,
+  },
+  menuSectionWrapper: {
+    borderBottomWidth: 1,
+    paddingBottom: 4,
+    marginBottom: 4,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  menuIcon: {
+    fontSize: 17,
+    marginRight: 14,
+    width: 24,
+    textAlign: 'center',
+  },
+  menuTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  menuBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    marginRight: 10,
+  },
+  menuBadgeTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  menuChevron: {
+    fontSize: 18,
+    fontWeight: '500',
+  },
+  scrollSettings: {
+    flexGrow: 1,
+    paddingBottom: 130,
+  },
+
+  customCheckbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1.5, borderColor: '#DADBDD', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
   customCheckboxChecked: { backgroundColor: '#FDCB02', borderColor: '#FDCB02' },
-  customCheckmark: { color: '#1E1E1E', fontSize: 12, fontWeight: '900' },
-  profileHeader: { flexDirection: 'row', alignItems: 'center', paddingTop: 20, paddingBottom: 15 }, avatarPlaceholder: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#FEF9C3', borderWidth: 1, borderColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginRight: 15 }, userName: { fontSize: 18, fontWeight: '800', color: '#111' }, userEmail: { fontSize: 13, color: '#64748B', marginTop: 2 },
-  proTagHeader: { backgroundColor: '#1E1E1E', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: '#FDCB02' },
-  proTagHeaderTxt: { fontSize: 11, fontWeight: '900', color: '#FDCB02' },
-  switchRoleBtn: { borderWidth: 1.5, borderColor: '#1E1E1E', backgroundColor: '#FDCB02', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginBottom: 12 }, switchRoleBtnTxt: { fontSize: 15, fontWeight: '900', color: '#1E1E1E' },
-  strengthBox: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 20 }, strengthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }, strengthTitle: { fontSize: 12, fontWeight: '800', color: '#1E293B' }, strengthPct: { fontSize: 12, fontWeight: '900', color: '#1E1E1E' }, progressBarBg: { height: 6, backgroundColor: '#E2E8F0', borderRadius: 3, overflow: 'hidden' }, progressBarFill: { height: 6, borderRadius: 3 },
-  scrollSettings: { flexGrow: 1, paddingBottom: 150, paddingHorizontal: 0 },
-  createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 }, createNewBtnTxtLocal: { color: '#1E1E1E', fontSize: 13, fontWeight: '900' },
-  jobsTableWrapper: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, backgroundColor: '#FFF', overflow: 'visible', zIndex: 10 }, jobsTableRow: { flexDirection: 'row', paddingVertical: 20, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', alignItems: 'center' }, jobRowTitle: { fontSize: 15, fontWeight: '800', color: '#1E293B', marginBottom: 4 }, actionBtnOutline: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, paddingVertical: 8, paddingHorizontal: 14, marginRight: 10 }, actionBtnOutlineTxt: { fontSize: 13, fontWeight: '800', color: '#1E293B' },
-  inviteContainerWrapper: { minWidth: 900, flexDirection: 'row', flex: 1, backgroundColor: '#F8FAFC' }, sidebar: { width: 300, backgroundColor: '#FAFAFA', borderRightWidth: 1, borderColor: '#E2E8F0', padding: 24, height: '100%', zIndex: 10 }, sidebarTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }, sidebarTitle: { flex: 1, fontSize: 22, fontWeight: '900', color: '#1E293B', lineHeight: 28, marginRight: 10 }, sidebarMetaBlock: { marginBottom: 20 }, sidebarMetaVal: { fontSize: 16, fontWeight: '800', color: '#1E293B' }, sidebarMetaLabel: { fontSize: 13, color: '#64748B', marginTop: 2 },
-  statusTagLocal: { backgroundColor: '#FEF9C3', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, marginBottom: 15, alignSelf: 'flex-start' }, statusTagTxtLocal: { fontSize: 11, fontWeight: '900', color: '#854D0E', letterSpacing: 0.5 },
-  statusTagLocalReadOnly: { paddingHorizontal: 8, borderRadius: 4 }, statusTagTxtLocalReadOnly: { fontWeight: '900' },
-  mainArea: { flex: 1, backgroundColor: '#FFF' }, tabsHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 30 }, tabItem: { paddingVertical: 16, marginRight: 30, borderBottomWidth: 2, borderColor: 'transparent' }, tabItemActive: { borderColor: '#FDCB02' }, tabTxt: { fontSize: 16, fontWeight: '600', color: '#94A3B8' }, tabTxtActive: { color: '#1E293B', fontWeight: '800' },
-  flCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 24, marginBottom: 20, borderWidth: 1, borderColor: '#E2E8F0' }, flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, flLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#F1F5F9' }, flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 6 }, flSendBtnTxt: { color: '#1E1E1E', fontSize: 13, fontWeight: '900' },
-  loginContainer: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40, backgroundColor: '#FFF' }, brandBox: { alignItems: 'center', marginBottom: 40 }, brandBadge: { width: 64, height: 64, borderRadius: 16, backgroundColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginBottom: 12 }, brandEmoji: { fontSize: 32 }, brandTitle: { fontSize: 28, fontWeight: '900', color: '#1E1E1E', marginBottom: 8 }, brandSub: { fontSize: 15, color: '#64748B', fontWeight: '500' }, inputGroup: { marginBottom: 20 }, inputLabel: { fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 8 },
-  primaryBtn: { backgroundColor: '#FDCB02', paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginTop: 10 }, primaryBtnTxt: { color: '#1E1E1E', fontWeight: '900', fontSize: 16 },
-  secondaryBtn: { paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginTop: 10, backgroundColor: '#F8FAFC' }, secondaryBtnTxt: { color: '#64748B', fontWeight: '700', fontSize: 15 },
-  acctCard: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 15 }, acctCardIcon: { fontSize: 24, marginBottom: 12 }, acctCardTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 6 },
-  piContainer: { flexDirection: 'column', marginTop: 10 }, piList: { width: '100%' }, piRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F1F5F9', paddingVertical: 18 }, piLabel: { fontSize: 15, fontWeight: '800', color: '#1E293B', marginBottom: 4 }, piValue: { fontSize: 13, color: '#64748B' }, piActionText: { fontSize: 13, fontWeight: '800', color: '#1E293B', textDecorationLine: 'underline' },
-  piInfoCard: { backgroundColor: '#F8FAFC', padding: 20, borderRadius: 12, marginTop: 25, borderWidth: 1, borderColor: '#E2E8F0' }, piInfoIconBox: { marginBottom: 10 }, piInfoIcon: { fontSize: 24 }, piInfoTitle: { fontSize: 15, fontWeight: '800', color: '#1E293B', marginBottom: 6 }, piInfoDesc: { fontSize: 13, color: '#64748B', lineHeight: 19 },
-  modalTitle: { fontSize: 18, fontWeight: '900', color: '#111', marginBottom: 8 }, modalDesc: { fontSize: 13, color: '#64748B', marginBottom: 20, lineHeight: 20 }, modalCancelBtn: { paddingVertical: 14, alignItems: 'center', borderRadius: 8, backgroundColor: '#F1F5F9', marginTop: 10 }, modalCancelTxt: { fontWeight: '700', color: '#64748B' },
-  modalOptionBtn: { flexDirection: 'row', alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, marginBottom: 10 }, modalOptionEmoji: { fontSize: 24, marginRight: 12 }, modalOptionTitle: { fontSize: 14, fontWeight: '800', color: '#1E293B' }, modalOptionSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 12, fontSize: 14, color: '#111' },
-  emptyState: { alignItems: 'center', paddingVertical: 50, paddingHorizontal: 20 }, emptyTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 6, textAlign: 'center' }, emptySub: { fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 19 },
-  gigsHeaderBox: { marginBottom: 16 }, gigsTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }, gigTab: { paddingBottom: 10, marginRight: 24 }, gigTabActive: { borderBottomWidth: 2, borderBottomColor: '#FDCB02' }, gigTabTxt: { fontSize: 11, fontWeight: '700', color: '#94A3B8' }, gigTabTxtActive: { color: '#1E293B', fontWeight: '900' },
-  createGigBtnCompact: { backgroundColor: '#FDCB02', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, alignItems: 'center', marginTop: 4 }, createGigBtnTxtCompact: { color: '#1E1E1E', fontSize: 10, fontWeight: '900' },
-  gigCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 }, gigCardTop: { flexDirection: 'row', marginBottom: 12 }, gigThumb: { width: 60, height: 45, borderRadius: 4, marginRight: 12, backgroundColor: '#F1F5F9' }, gigThumbPlaceholder: { width: 60, height: 45, borderRadius: 4, marginRight: 12, backgroundColor: '#E2E8F0' }, gigTitleBox: { flex: 1, justifyContent: 'center' }, gigTitle: { fontSize: 13, fontWeight: '700', color: '#1E293B', marginBottom: 4 }, gigPrice: { fontSize: 11, fontWeight: '600', color: '#64748B' },
-  gigFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderColor: '#F1F5F9' }, gigStatsCompact: { flexDirection: 'row', alignItems: 'center', flex: 1 }, gigStatItemCompact: { alignItems: 'center', paddingHorizontal: 6, borderRightWidth: 1, borderColor: '#E2E8F0' }, gigStatValCompact: { fontSize: 12, fontWeight: '900', color: '#111' }, gigStatLabelCompact: { fontSize: 8, fontWeight: '800', color: '#94A3B8', marginTop: 2 },
-  gigActionCompact: { flexDirection: 'row', gap: 6 }, gigEditBtnCompact: { backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }, gigEditBtnTextCompact: { fontSize: 10, fontWeight: '800', color: '#334155' }, gigDeleteBtnCompact: { backgroundColor: '#FFF1F2', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }, gigDeleteBtnTextCompact: { fontSize: 10, fontWeight: '800', color: '#E11D48' },
-  earningsDashboard: { marginBottom: 10 }, eMainTitle: { fontSize: 24, fontWeight: '900', color: '#1E293B', marginBottom: 20 }, eCard: { backgroundColor: '#FFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 16 }, eCardHeader: { fontSize: 14, fontWeight: '900', color: '#1E293B', marginBottom: 15 }, eCardSub: { fontSize: 12, fontWeight: '600', color: '#64748B', marginBottom: 8 }, eAmount: { fontSize: 32, fontWeight: '900', color: '#111', marginBottom: 20 }, eAmountMini: { fontSize: 24, fontWeight: '900', color: '#111', marginBottom: 5 }, eHintTxt: { fontSize: 11, color: '#94A3B8', marginBottom: 15 }, eDivider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 15 },
-  eActionBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 8, alignItems: 'center' }, eActionBtnTxt: { color: '#1E1E1E', fontSize: 14, fontWeight: '900' },
-  sectionTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 15, marginTop: 10 }, transactionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF', padding: 16, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 8 }, trxTitle: { fontSize: 13, fontWeight: '700', color: '#1E293B', marginBottom: 4 }, trxMeta: { fontSize: 11, color: '#94A3B8', fontWeight: '500' }, trxAmount: { fontSize: 15, fontWeight: '900' },
-  secSectionTitle: { fontSize: 11, fontWeight: '900', color: '#64748B', marginBottom: 15, letterSpacing: 0.5 }, secContainer: { marginTop: 10 }, secBlock: { paddingVertical: 25 }, secDivider: { height: 1, backgroundColor: '#E2E8F0' }, secLabel: { flex: 1, fontSize: 13, fontWeight: '800', color: '#1E293B' }, secInputWrapper: { flex: 2, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, backgroundColor: '#FFF' },
+  customCheckmark: { color: '#18181B', fontSize: 12, fontWeight: '900' },
+
+  strengthBox: { padding: 14, borderRadius: 12, borderWidth: 1, marginTop: 10, marginBottom: 10 },
+  strengthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  strengthTitle: { fontSize: 12, fontWeight: '700' },
+  strengthPct: { fontSize: 12, fontWeight: '800' },
+  progressBarBg: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressBarFill: { height: 6, borderRadius: 3 },
+
+  createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },
+  createNewBtnTxtLocal: { color: '#18181B', fontSize: 13, fontWeight: '800' },
+  jobsTableWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', overflow: 'visible', zIndex: 10 },
+  jobsTableRow: { flexDirection: 'row', paddingVertical: 18, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#EFEFEF', alignItems: 'center' },
+  jobRowTitle: { fontSize: 15, fontWeight: '700', color: '#222325', marginBottom: 4 },
+  actionBtnOutline: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, marginRight: 10 },
+  actionBtnOutlineTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+
+  inviteContainerWrapper: { minWidth: 900, flexDirection: 'row', flex: 1, backgroundColor: '#F7F7F7' },
+  sidebar: { width: 300, backgroundColor: '#FAFAFA', borderRightWidth: 1, borderColor: '#E4E5E7', padding: 24, height: '100%', zIndex: 10 },
+  sidebarTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
+  sidebarTitle: { flex: 1, fontSize: 22, fontWeight: '800', color: '#222325', lineHeight: 28, marginRight: 10 },
+  sidebarMetaBlock: { marginBottom: 20 },
+  sidebarMetaVal: { fontSize: 16, fontWeight: '700', color: '#222325' },
+  sidebarMetaLabel: { fontSize: 13, color: '#62646A', marginTop: 2 },
+  statusTagLocal: { backgroundColor: '#FEF9C3', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, marginBottom: 15, alignSelf: 'flex-start' },
+  statusTagTxtLocal: { fontSize: 11, fontWeight: '800', color: '#854D0E', letterSpacing: 0.5 },
+  statusTagLocalReadOnly: { paddingHorizontal: 8, borderRadius: 4 },
+  statusTagTxtLocalReadOnly: { fontWeight: '800' },
+
+  mainArea: { flex: 1, backgroundColor: '#FFF' },
+  tabsHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingHorizontal: 30 },
+  tabItem: { paddingVertical: 16, marginRight: 30, borderBottomWidth: 2, borderColor: 'transparent' },
+  tabItemActive: { borderColor: '#FDCB02' },
+  tabTxt: { fontSize: 15, fontWeight: '500', color: '#95979D' },
+  tabTxtActive: { color: '#222325', fontWeight: '700' },
+
+  flCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 24, marginBottom: 16, borderWidth: 1, borderColor: '#E4E5E7' },
+  flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  flLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#F5F5F5' },
+  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
+  flSendBtnTxt: { color: '#18181B', fontSize: 13, fontWeight: '800' },
+
+  loginContainer: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40, backgroundColor: '#FFF' },
+  brandBox: { alignItems: 'center', marginBottom: 36 },
+  brandBadge: { width: 64, height: 64, borderRadius: 16, backgroundColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
+  brandEmoji: { fontSize: 32 },
+  brandTitle: { fontSize: 26, fontWeight: '800', color: '#222325', marginBottom: 6, letterSpacing: -0.4 },
+  brandSub: { fontSize: 14, color: '#62646A', fontWeight: '400' },
+  inputGroup: { marginBottom: 18 },
+  inputLabel: { fontSize: 13, fontWeight: '700', color: '#222325', marginBottom: 8 },
+  primaryBtn: { backgroundColor: '#FDCB02', paddingVertical: 15, borderRadius: 12, alignItems: 'center', marginTop: 10 },
+  primaryBtnTxt: { color: '#18181B', fontWeight: '800', fontSize: 15 },
+  secondaryBtn: { paddingVertical: 15, borderRadius: 12, alignItems: 'center', marginTop: 10, backgroundColor: '#F5F5F5' },
+  secondaryBtnTxt: { color: '#62646A', fontWeight: '600', fontSize: 14 },
+
+  acctCard: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 14 },
+  acctCardIcon: { fontSize: 22, marginBottom: 10 },
+  acctCardTitle: { fontSize: 16, fontWeight: '700', color: '#222325', marginBottom: 5 },
+
+  piContainer: { flexDirection: 'column', marginTop: 10 },
+  piList: { width: '100%' },
+  piRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#EFEFEF', paddingVertical: 18 },
+  piLabel: { fontSize: 15, fontWeight: '700', color: '#222325', marginBottom: 4 },
+  piValue: { fontSize: 13, color: '#62646A' },
+  piActionText: { fontSize: 13, fontWeight: '700', color: '#222325', textDecorationLine: 'underline' },
+  piInfoCard: { backgroundColor: '#F7F7F7', padding: 20, borderRadius: 12, marginTop: 24, borderWidth: 1, borderColor: '#E4E5E7' },
+  piInfoIconBox: { marginBottom: 10 },
+  piInfoIcon: { fontSize: 22 },
+  piInfoTitle: { fontSize: 15, fontWeight: '700', color: '#222325', marginBottom: 6 },
+  piInfoDesc: { fontSize: 13, color: '#62646A', lineHeight: 19 },
+
+  modalTitle: { fontSize: 18, fontWeight: '800', color: '#222325', marginBottom: 8 },
+  modalDesc: { fontSize: 13, color: '#62646A', marginBottom: 20, lineHeight: 20 },
+  modalCancelBtn: { paddingVertical: 14, alignItems: 'center', borderRadius: 10, backgroundColor: '#F5F5F5', marginTop: 10 },
+  modalCancelTxt: { fontWeight: '700', color: '#62646A' },
+  modalOptionBtn: { flexDirection: 'row', alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, marginBottom: 10 },
+  modalOptionEmoji: { fontSize: 24, marginRight: 12 },
+  modalOptionTitle: { fontSize: 14, fontWeight: '700', color: '#222325' },
+  modalOptionSub: { fontSize: 12, color: '#62646A', marginTop: 2 },
+  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#222325' },
+
+  emptyState: { alignItems: 'center', paddingVertical: 50, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#222325', marginBottom: 6, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: '#62646A', textAlign: 'center', lineHeight: 19 },
+
+  gigsHeaderBox: { marginBottom: 16 },
+  gigsTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
+  gigTab: { paddingBottom: 10, marginRight: 24 },
+  gigTabActive: { borderBottomWidth: 2, borderBottomColor: '#FDCB02' },
+  gigTabTxt: { fontSize: 11, fontWeight: '600', color: '#95979D' },
+  gigTabTxtActive: { color: '#222325', fontWeight: '800' },
+  createGigBtnCompact: { backgroundColor: '#FDCB02', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', marginTop: 4 },
+  createGigBtnTxtCompact: { color: '#18181B', fontSize: 10, fontWeight: '800' },
+  gigCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 12 },
+  gigCardTop: { flexDirection: 'row', marginBottom: 12 },
+  gigThumb: { width: 64, height: 48, borderRadius: 8, marginRight: 12, backgroundColor: '#F5F5F5' },
+  gigThumbPlaceholder: { width: 64, height: 48, borderRadius: 8, marginRight: 12, backgroundColor: '#E4E5E7' },
+  gigTitleBox: { flex: 1, justifyContent: 'center' },
+  gigTitle: { fontSize: 14, fontWeight: '600', color: '#222325', marginBottom: 4 },
+  gigPrice: { fontSize: 12, fontWeight: '600', color: '#62646A' },
+  gigFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderColor: '#EFEFEF' },
+  gigStatsCompact: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  gigStatItemCompact: { alignItems: 'center', paddingHorizontal: 6, borderRightWidth: 1, borderColor: '#EFEFEF' },
+  gigStatValCompact: { fontSize: 12, fontWeight: '800', color: '#222325' },
+  gigStatLabelCompact: { fontSize: 8, fontWeight: '700', color: '#95979D', marginTop: 2 },
+  gigActionCompact: { flexDirection: 'row', gap: 6 },
+  gigEditBtnCompact: { backgroundColor: '#F5F5F5', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  gigEditBtnTextCompact: { fontSize: 11, fontWeight: '700', color: '#222325' },
+  gigDeleteBtnCompact: { backgroundColor: '#FFF1F2', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  gigDeleteBtnTextCompact: { fontSize: 11, fontWeight: '700', color: '#E11D48' },
+
+  earningsDashboard: { marginBottom: 10 },
+  eMainTitle: { fontSize: 22, fontWeight: '800', color: '#222325', marginBottom: 18 },
+  eCard: { backgroundColor: '#FFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 14 },
+  eCardHeader: { fontSize: 14, fontWeight: '800', color: '#222325', marginBottom: 12 },
+  eCardSub: { fontSize: 12, fontWeight: '500', color: '#62646A', marginBottom: 6 },
+  eAmount: { fontSize: 30, fontWeight: '800', color: '#222325', marginBottom: 18 },
+  eAmountMini: { fontSize: 22, fontWeight: '800', color: '#222325', marginBottom: 4 },
+  eHintTxt: { fontSize: 11, color: '#95979D', marginBottom: 12 },
+  eDivider: { height: 1, backgroundColor: '#EFEFEF', marginVertical: 14 },
+  eActionBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
+  eActionBtnTxt: { color: '#18181B', fontSize: 14, fontWeight: '800' },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: '#222325', marginBottom: 14, marginTop: 10 },
+  transactionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 8 },
+  trxTitle: { fontSize: 14, fontWeight: '600', color: '#222325', marginBottom: 4 },
+  trxMeta: { fontSize: 12, color: '#95979D', fontWeight: '400' },
+  trxAmount: { fontSize: 15, fontWeight: '800' },
+
+  secSectionTitle: { fontSize: 11, fontWeight: '800', color: '#62646A', marginBottom: 15, letterSpacing: 0.5 },
+  secContainer: { marginTop: 10 },
+  secBlock: { paddingVertical: 24 },
+  secDivider: { height: 1, backgroundColor: '#EFEFEF' },
+  secLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: '#222325' },
+  secInputWrapper: { flex: 2, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, backgroundColor: '#FFF' },
   secInputInner: {
     flex: 1,
     padding: 10,
     fontSize: 14,
-    color: '#1E293B',
+    color: '#222325',
     ...Platform.select({
       web: { outlineStyle: 'none' as any },
       default: {},
     }),
   },
-  eyeBtn: { paddingHorizontal: 12, paddingVertical: 8 }, secHint: { fontSize: 11, color: '#94A3B8', marginTop: 8, lineHeight: 16 },
-  secYellowBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 6 }, secYellowBtnTxt: { color: '#1E1E1E', fontSize: 12, fontWeight: '900' },
-  secRowTextBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, secDescText: { flex: 1, fontSize: 13, color: '#64748B', lineHeight: 20, marginRight: 20 },
-  notifSubDesc: { fontSize: 13, color: '#64748B', lineHeight: 20, marginBottom: 20 }, notifHeaderRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#CBD5E1', paddingBottom: 15, marginBottom: 5 }, notifHeaderTxt: { fontSize: 14, fontWeight: '800', color: '#1E293B' }, notifRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#F1F5F9', paddingVertical: 18 }, notifLabelCol: { flex: 3 }, notifLabelTxt: { fontSize: 14, fontWeight: '700', color: '#334155' }, notifCheckCol: { flex: 1, alignItems: 'center' }, notifRealtimeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderColor: '#F1F5F9', paddingVertical: 18 },
-  notifUpdateBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 8, marginTop: 10, alignSelf: 'flex-start' }, notifUpdateBtnTxt: { color: '#1E1E1E', fontSize: 14, fontWeight: '900' },
-  billingBackBtn: { paddingVertical: 15, marginBottom: 20 }, billingBackTxt: { fontSize: 14, fontWeight: '900', color: '#111' }, billingMainTitle: { fontSize: 32, fontWeight: '900', color: '#334155', marginBottom: 25 }, billingTabsWrapper: { borderBottomWidth: 1, borderBottomColor: '#E2E8F0', marginBottom: 35 }, billingTabsContainer: { flexDirection: 'row' }, billingTab: { paddingVertical: 15, marginRight: 30, borderBottomWidth: 2, borderBottomColor: 'transparent' }, billingTabActive: { borderBottomColor: '#FDCB02' }, billingTabTxt: { fontSize: 15, fontWeight: '700', color: '#94A3B8' }, billingTabTxtActive: { color: '#111' },
-  billingContent: { width: '100%' }, billingFiltersRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30, flexWrap: 'wrap', gap: 15 }, billingDropdownGrp: { flexDirection: 'row', gap: 12 }, billingFilterBtn: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#FFF' }, billingFilterBtnTxt: { fontSize: 13, fontWeight: '800', color: '#334155' },
-  billingResultsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }, billingResultsTxt: { fontSize: 13, color: '#64748B', fontWeight: '500' }, billingDownloadBtn: { flexDirection: 'row', alignItems: 'center' }, billingDownloadTxt: { fontSize: 13, fontWeight: '800', color: '#1E293B' },
-  tableScroll: { backgroundColor: '#FFF' }, tableContainer: { minWidth: 1000, flexDirection: 'column' }, tableHeader: { flexDirection: 'row', paddingVertical: 16, paddingHorizontal: 15, backgroundColor: '#FAFAFA', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E2E8F0' }, tableColHeader: { fontSize: 12, fontWeight: '800', color: '#334155' }, tableRow: { flexDirection: 'row', paddingVertical: 20, paddingHorizontal: 15, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', alignItems: 'center' }, tableRowSelected: { backgroundColor: '#FEFCE8' }, tableColCheck: { width: 50 }, tableColTxt: { fontSize: 13, color: '#475569' }, tableColTxtSub: { fontSize: 11, color: '#94A3B8', marginTop: 4 }, tableColTxtBold: { fontSize: 13, fontWeight: '800', color: '#1E293B' }, tableLinkTxt: { fontSize: 13, color: '#64748B', textDecorationLine: 'underline', fontWeight: '600' },
-  balanceCard: { backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', padding: 24, minHeight: 200 }, balanceLabel: { fontSize: 13, fontWeight: '700', color: '#64748B', marginBottom: 10 }, balanceAmt: { fontSize: 28, fontWeight: '900', color: '#1E293B', marginBottom: 5 }, balanceDesc: { fontSize: 13, color: '#64748B' }, balanceLink: { fontSize: 13, color: '#2563EB', fontWeight: '600' },
-  savedPaymentRow: { flexDirection: 'row', alignItems: 'center', padding: 16, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, marginBottom: 10, maxWidth: 600 }, savedPaymentIcon: { fontSize: 20, marginRight: 12 }, savedPaymentTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#1E293B' }, savedPaymentStatus: { fontSize: 12, fontWeight: '800', color: '#15803D' },
-  addPaymentCard: { flexDirection: 'row', alignItems: 'center', padding: 20, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, backgroundColor: '#FFF', maxWidth: 600 }, addPaymentPlus: { fontSize: 20, color: '#1E1E1E', fontWeight: '800', marginRight: 15, marginTop: -2 }, addPaymentTxt: { fontSize: 15, fontWeight: '800', color: '#1E293B' },
-  ongoingTableWrapper: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, backgroundColor: '#FFF', overflow: 'hidden' }, ongoingTableHeader: { flexDirection: 'row', paddingVertical: 16, paddingHorizontal: 20, backgroundColor: '#FAFAFA', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }, ongoingEmptyState: { paddingVertical: 80, alignItems: 'center', justifyContent: 'center' }, ongoingEmptyTitle: { fontSize: 18, fontWeight: '800', color: '#1E293B', marginBottom: 15 }, ongoingEmptyIllustration: { fontSize: 40 },
-  dateMonthSelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 12, marginBottom: 10 },
-  dateMonthDropdownList: { backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginBottom: 10 },
-  dateMonthOptionBtn: { padding: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  dateMonthOptionTxt: { fontSize: 14, color: '#1E293B' },
-  calWrapper: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 12 },
+  eyeBtn: { paddingHorizontal: 12, paddingVertical: 8 },
+  secHint: { fontSize: 11, color: '#95979D', marginTop: 8, lineHeight: 16 },
+  secYellowBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
+  secYellowBtnTxt: { color: '#18181B', fontSize: 12, fontWeight: '800' },
+  secRowTextBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  secDescText: { flex: 1, fontSize: 13, color: '#62646A', lineHeight: 20, marginRight: 20 },
+
+  notifSubDesc: { fontSize: 13, color: '#62646A', lineHeight: 20, marginBottom: 20 },
+  notifHeaderRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#DADBDD', paddingBottom: 14, marginBottom: 4 },
+  notifHeaderTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  notifRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingVertical: 16 },
+  notifLabelCol: { flex: 3 },
+  notifLabelTxt: { fontSize: 14, fontWeight: '600', color: '#222325' },
+  notifCheckCol: { flex: 1, alignItems: 'center' },
+  notifRealtimeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingVertical: 16 },
+  notifUpdateBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 10, marginTop: 14, alignSelf: 'flex-start' },
+  notifUpdateBtnTxt: { color: '#18181B', fontSize: 14, fontWeight: '800' },
+
+  billingBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1 },
+  billingBackTxt: { fontSize: 14, fontWeight: '700', color: '#222325' },
+  billingMainTitle: { fontSize: 26, fontWeight: '800', color: '#222325', marginBottom: 20 },
+  billingTabsWrapper: { borderBottomWidth: 1, borderBottomColor: '#EFEFEF', marginBottom: 28 },
+  billingTabsContainer: { flexDirection: 'row' },
+  billingTab: { paddingVertical: 14, marginRight: 28, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  billingTabActive: { borderBottomColor: '#FDCB02' },
+  billingTabTxt: { fontSize: 14, fontWeight: '600', color: '#95979D' },
+  billingContent: { width: '100%' },
+  billingFiltersRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 15 },
+  billingDropdownGrp: { flexDirection: 'row', gap: 12 },
+  billingFilterBtn: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#FFF' },
+  billingFilterBtnTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  billingResultsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
+  billingResultsTxt: { fontSize: 13, color: '#62646A', fontWeight: '400' },
+  billingDownloadBtn: { flexDirection: 'row', alignItems: 'center' },
+  billingDownloadTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  tableScroll: { backgroundColor: '#FFF' },
+  tableContainer: { minWidth: 1000, flexDirection: 'column' },
+  tableHeader: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 15, backgroundColor: '#FAFAFA', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E4E5E7' },
+  tableColHeader: { fontSize: 12, fontWeight: '700', color: '#222325' },
+  tableRow: { flexDirection: 'row', paddingVertical: 18, paddingHorizontal: 15, borderBottomWidth: 1, borderBottomColor: '#EFEFEF', alignItems: 'center' },
+  tableRowSelected: { backgroundColor: '#FEFCE8' },
+  tableColCheck: { width: 50 },
+  tableColTxt: { fontSize: 13, color: '#62646A' },
+  tableColTxtSub: { fontSize: 11, color: '#95979D', marginTop: 4 },
+  tableColTxtBold: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  tableLinkTxt: { fontSize: 13, color: '#62646A', textDecorationLine: 'underline', fontWeight: '500' },
+
+  balanceCard: { backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', padding: 24, minHeight: 200 },
+  balanceLabel: { fontSize: 13, fontWeight: '600', color: '#62646A', marginBottom: 10 },
+  balanceAmt: { fontSize: 28, fontWeight: '800', color: '#222325', marginBottom: 5 },
+  balanceDesc: { fontSize: 13, color: '#62646A' },
+  balanceLink: { fontSize: 13, color: '#2563EB', fontWeight: '600' },
+  savedPaymentRow: { flexDirection: 'row', alignItems: 'center', padding: 16, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, marginBottom: 10, maxWidth: 600 },
+  savedPaymentIcon: { fontSize: 20, marginRight: 12 },
+  savedPaymentTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: '#222325' },
+  savedPaymentStatus: { fontSize: 12, fontWeight: '700', color: '#15803D' },
+  addPaymentCard: { flexDirection: 'row', alignItems: 'center', padding: 18, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', maxWidth: 600 },
+  addPaymentPlus: { fontSize: 20, color: '#222325', fontWeight: '700', marginRight: 14, marginTop: -2 },
+  addPaymentTxt: { fontSize: 15, fontWeight: '600', color: '#222325' },
+  ongoingTableWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', overflow: 'hidden' },
+  ongoingTableHeader: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 20, backgroundColor: '#FAFAFA', borderBottomWidth: 1, borderBottomColor: '#E4E5E7' },
+  ongoingEmptyState: { paddingVertical: 70, alignItems: 'center', justifyContent: 'center' },
+  ongoingEmptyTitle: { fontSize: 17, fontWeight: '700', color: '#222325', marginBottom: 12 },
+  ongoingEmptyIllustration: { fontSize: 38 },
+
+  dateMonthSelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, marginBottom: 10 },
+  dateMonthDropdownList: { backgroundColor: '#FFF', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, marginBottom: 10 },
+  dateMonthOptionBtn: { padding: 12, borderBottomWidth: 1, borderBottomColor: '#EFEFEF' },
+  dateMonthOptionTxt: { fontSize: 14, color: '#222325' },
+  calWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, padding: 12 },
   calHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  calArrow: { fontSize: 16, fontWeight: '800', color: '#1E293B', paddingHorizontal: 8 },
-  calMonthTxt: { fontSize: 14, fontWeight: '800', color: '#1E293B' },
+  calArrow: { fontSize: 16, fontWeight: '700', color: '#222325', paddingHorizontal: 8 },
+  calMonthTxt: { fontSize: 14, fontWeight: '700', color: '#222325' },
   calDaysHeader: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 8 },
-  calDayLabel: { fontSize: 11, fontWeight: '800', color: '#94A3B8', width: 32, textAlign: 'center' },
+  calDayLabel: { fontSize: 11, fontWeight: '700', color: '#95979D', width: 32, textAlign: 'center' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calCell: { width: '14.28%', alignItems: 'center', paddingVertical: 4 },
   calDayCircle: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
   calDayCircleActive: { backgroundColor: '#FDCB02' },
-  calDayTxt: { fontSize: 12, fontWeight: '700', color: '#1E293B' },
+  calDayTxt: { fontSize: 12, fontWeight: '600', color: '#222325' },
   calDayTxtDisabled: { color: '#CBD5E1' },
-  dateRangeInput: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10 },
+  dateRangeInput: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 10 },
   dateApplyBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8 },
-  dateApplyBtnTxt: { fontSize: 13, fontWeight: '900', color: '#1E1E1E' },
+  dateApplyBtnTxt: { fontSize: 13, fontWeight: '800', color: '#18181B' },
+
   paymentMethodModalContent: { width: '100%', maxWidth: 420, backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
   paymentModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  paymentModalTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B' },
-  paymentModalCloseBtn: { fontSize: 18, color: '#64748B', padding: 4 },
-  paymentTypeRow: { flexDirection: 'row', alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, marginBottom: 12 },
+  paymentModalTitle: { fontSize: 18, fontWeight: '800', color: '#222325' },
+  paymentModalCloseBtn: { fontSize: 18, color: '#62646A', padding: 4 },
+  paymentTypeRow: { flexDirection: 'row', alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, marginBottom: 12 },
   paymentTypeRowSelected: { borderColor: '#FDCB02', backgroundColor: '#FEFCE8' },
-  radioCircle: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#CBD5E1', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  radioCircleChecked: { borderColor: '#1E1E1E' },
+  radioCircle: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#DADBDD', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  radioCircleChecked: { borderColor: '#18181B' },
   radioInnerCircle: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FDCB02' },
   paymentTypeIcon: { fontSize: 20, marginRight: 10 },
-  paymentTypeLabel: { fontSize: 14, fontWeight: '700', color: '#1E293B' },
+  paymentTypeLabel: { fontSize: 14, fontWeight: '600', color: '#222325' },
   paymentModalFooter: { marginTop: 10 },
-  paymentSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-  paymentSaveBtnDisabled: { backgroundColor: '#E2E8F0' },
-  paymentSaveBtnTxt: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
-  paymentSaveBtnTxtDisabled: { color: '#94A3B8' }
+  paymentSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
+  paymentSaveBtnDisabled: { backgroundColor: '#E4E5E7' },
+  paymentSaveBtnTxt: { fontSize: 14, fontWeight: '800', color: '#18181B' },
+  paymentSaveBtnTxtDisabled: { color: '#95979D' },
 });
