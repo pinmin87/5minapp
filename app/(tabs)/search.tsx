@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Clean Header without Theme Button + Full Light & Dark Mode Sync + 15 Categories)
+// app/(tabs)/search.tsx (Full-Width Edge-to-Edge Desktop & Mobile + Light/Dark Theme Sync + 15 Categories)
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -466,7 +466,7 @@ const COMPLETE_CATEGORY_ARCH = [
 
 export default function SearchCategoriesScreen() {
   const { colors, isDark } = useTheme();
-  const { isMobile, formMaxWidth, bottomSafeSpace } = useResponsiveUI();
+  const { bottomSafeSpace } = useResponsiveUI();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCat, setExpandedCat] = useState<string | null>(null);
@@ -510,7 +510,7 @@ export default function SearchCategoriesScreen() {
           },
         ]}
       >
-        <View style={[styles.headerInner, { maxWidth: formMaxWidth }]}>
+        <View style={styles.headerInner}>
           <View style={styles.titleRow}>
             <Text style={[styles.screenTitle, { color: colors.brand }]}>Categories</Text>
           </View>
@@ -573,19 +573,15 @@ export default function SearchCategoriesScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingBottom: bottomSafeSpace,
-          paddingTop: isMobile ? 0 : 16,
-          paddingHorizontal: isMobile ? 0 : 16,
+          paddingTop: 0,
+          paddingHorizontal: 0,
         }}
       >
         <View
           style={[
             styles.listCardContainer,
             {
-              maxWidth: formMaxWidth,
               backgroundColor: colors.surface,
-              borderColor: colors.border,
-              borderRadius: isMobile ? 0 : 16,
-              borderWidth: isMobile ? 0 : 1,
             },
           ]}
         >
@@ -608,9 +604,8 @@ export default function SearchCategoriesScreen() {
               </TouchableOpacity>
             </View>
           ) : (
-            visibleCategories.map((cat, idx) => {
+            visibleCategories.map((cat) => {
               const isOpen = expandedCat === cat.mainTitle || !!queryLower;
-              const isLast = idx === visibleCategories.length - 1;
               return (
                 <View
                   key={cat.mainTitle}
@@ -619,7 +614,6 @@ export default function SearchCategoriesScreen() {
                     {
                       backgroundColor: colors.surface,
                       borderBottomColor: colors.border,
-                      borderBottomWidth: isLast ? 0 : 1,
                     },
                   ]}
                 >
@@ -712,14 +706,13 @@ export default function SearchCategoriesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   topHeader: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 14,
     borderBottomWidth: 1,
   },
   headerInner: {
     width: '100%',
-    alignSelf: 'center',
   },
   titleRow: {
     flexDirection: 'row',
@@ -757,14 +750,14 @@ const styles = StyleSheet.create({
 
   listCardContainer: {
     width: '100%',
-    alignSelf: 'center',
-    overflow: 'hidden',
   },
-  categoryItemBlock: {},
+  categoryItemBlock: {
+    borderBottomWidth: 1,
+  },
   categoryMainRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingVertical: 15,
   },
   iconBadge: {
@@ -792,7 +785,7 @@ const styles = StyleSheet.create({
   },
 
   expandedSubPanel: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingVertical: 12,
     borderTopWidth: 1,
   },
@@ -813,7 +806,7 @@ const styles = StyleSheet.create({
   subChipTxt: { fontSize: 12, fontWeight: '600' },
 
   emptySearchBox: {
-    padding: 32,
+    padding: 36,
     alignItems: 'center',
   },
   emptySearchTitle: {
