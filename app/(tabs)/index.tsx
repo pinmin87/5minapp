@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Light Mode White Header + Fiverr iOS Typography, Colors & Split Cards)
+// app/(tabs)/index.tsx (Centered Responsive Brand & Slogan Header + Edge-to-Edge + Light/Dark Sync)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -178,10 +178,22 @@ export default function HomeScreen() {
         ]}
       >
         <View style={styles.headerInnerRow}>
-          <Text style={[styles.brandTitle, { color: isDark ? colors.brand : '#18181B' }]}>
+          <Text
+            style={[
+              styles.brandTitle,
+              isDesktop && styles.brandTitleDesktop,
+              { color: isDark ? colors.brand : '#18181B' },
+            ]}
+          >
             5minute<Text style={{ color: colors.brand }}>.</Text>
           </Text>
-          <Text style={[styles.heroSlogan, { color: isDark ? colors.headerText : '#222325' }]}>
+          <Text
+            style={[
+              styles.heroSlogan,
+              isDesktop && styles.heroSloganDesktop,
+              { color: isDark ? colors.headerSubtext : '#62646A' },
+            ]}
+          >
             Find Trusted Local Skilled Workers Near You
           </Text>
         </View>
@@ -208,7 +220,6 @@ export default function HomeScreen() {
         />
 
         <View style={[styles.innerContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}>
-          {/* Fiverr iOS Popular Services Split Cards */}
           <View style={styles.sectionHeaderRow}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Popular services</Text>
             <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
@@ -257,12 +268,10 @@ export default function HomeScreen() {
             ))}
           </ScrollView>
 
-          {/* Featured Local Providers */}
           <View style={{ marginTop: 26 }}>
             <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedRegionForAds} />
           </View>
 
-          {/* Explore Services Section */}
           <View style={[styles.sectionHeaderRow, { marginTop: 14, marginBottom: 12 }]}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
               Recently posted & more
@@ -354,17 +363,40 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   heroBillboard: {
+    width: '100%',
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 18,
     paddingBottom: 16,
     borderBottomWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
     zIndex: 10,
   },
   headerInnerRow: {
     width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  brandTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
-  heroSlogan: { fontSize: 15, fontWeight: '600', marginTop: 3, lineHeight: 21 },
+  brandTitle: {
+    fontSize: 25,
+    fontWeight: '900',
+    letterSpacing: -0.6,
+    textAlign: 'center',
+  },
+  brandTitleDesktop: {
+    fontSize: 28,
+  },
+  heroSlogan: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 4,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  heroSloganDesktop: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
 
   innerContent: { paddingHorizontal: 16, paddingTop: 20 },
 
