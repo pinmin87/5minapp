@@ -1,7 +1,8 @@
-// theme/ui.tsx (Centralized UI Components: ThemeToggleButton + Fiverr-Style Service Card)
+// theme/ui.tsx (Fiverr iOS-Styled Service Card + ThemeToggleButton)
 import { useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from './ThemeContext';
+import { TYPO } from './tokens';
 
 export function ThemeToggleButton({ compact = false }: { compact?: boolean }) {
   const { isDark, toggleTheme } = useTheme();
@@ -49,7 +50,7 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
 
   const images = parseCoverList(item.image_urls);
   const sellerName =
-    item.profiles?.display_name || item.profiles?.full_name || 'Verified Provider';
+    item.profiles?.display_name || item.profiles?.full_name || 'Verified Pro';
   const sellerAvatar = item.profiles?.avatar_url || '';
   const isPro = !!item.profiles?.is_subscribed;
   const isVerified = !!item.profiles?.license_verified;
@@ -68,10 +69,11 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
           borderColor: isSponsored ? colors.brand : colors.border,
           borderWidth: isSponsored ? 1.5 : 1,
         },
+        !isDark && styles.cardShadowLight,
       ]}
     >
-      {/* 16:10 Cover Image + Top Overlays */}
-      <View style={styles.coverWrap}>
+      {/* Top Showcase Media */}
+      <View style={[styles.coverWrap, { backgroundColor: colors.surfaceMuted }]}>
         {images.length > 0 ? (
           <Image source={{ uri: images[0] }} style={styles.coverImg} />
         ) : (
@@ -80,29 +82,16 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
           </View>
         )}
 
-        {isSponsored && (
-          <View style={styles.sponsoredTag}>
-            <Text style={styles.sponsoredTagTxt}>SPONSORED</Text>
+        {(isPro || isSponsored) && (
+          <View style={styles.proTopTag}>
+            <Text style={styles.proTopTagTxt}>{isSponsored ? 'Sponsored' : 'Pro'}</Text>
           </View>
         )}
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            setSaved(!saved);
-          }}
-          style={styles.heartBtn}
-        >
-          <Text style={[styles.heartTxt, saved && { color: '#F43F5E' }]}>
-            {saved ? '♥' : '♡'}
-          </Text>
-        </TouchableOpacity>
       </View>
 
-      {/* Fiverr Card Body */}
+      {/* Fiverr iOS Card Body */}
       <View style={styles.cardBody}>
-        {/* Seller Row */}
+        {/* Seller Avatar + Name/Level + Heart Icon */}
         <View style={styles.sellerRow}>
           {sellerAvatar ? (
             <Image source={{ uri: sellerAvatar }} style={styles.sellerAvatar} />
@@ -110,48 +99,83 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
             <View
               style={[
                 styles.sellerAvatarFallback,
-                { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+                { backgroundColor: colors.brandSoft, borderColor: colors.brandBorder },
               ]}
             >
-              <Text style={[styles.sellerInitial, { color: isDark ? colors.brand : '#18181B' }]}>
+              <Text style={[styles.sellerInitial, { color: isDark ? colors.brand : '#222325' }]}>
                 {sellerName.charAt(0).toUpperCase()}
               </Text>
             </View>
           )}
 
-          <Text style={[styles.sellerName, { color: colors.text }]} numberOfLines={1}>
-            {sellerName}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sellerName, { color: colors.text }]} numberOfLines={1}>
+              {sellerName}
+            </Text>
+            {(isPro || isVerified) && (
+              <View
+                style={[
+                  styles.levelPill,
+                  {
+                    backgroundColor: isPro
+                      ? isDark
+                        ? '#27272C'
+                        : '#F1F2F4'
+                      : colors.successSoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.levelPillTxt,
+                    {
+                      color: isPro
+                        ? isDark
+                          ? colors.brand
+                          : '#404145'
+                        : colors.success,
+                    },
+                  ]}
+                >
+                  {isPro ? 'Pro Provider' : 'Verified'}
+                </Text>
+              </View>
+            )}
+          </View>
 
-          {isPro ? (
-            <View style={styles.proMiniBadge}>
-              <Text style={styles.proMiniTxt}>PRO</Text>
-            </View>
-          ) : isVerified ? (
-            <View style={[styles.verifiedMiniBadge, { backgroundColor: colors.successSoft }]}>
-              <Text style={[styles.verifiedMiniTxt, { color: colors.success }]}>✓ ID</Text>
-            </View>
-          ) : null}
+          <TouchableOpacity
+            activeOpacity={0.75}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              setSaved(!saved);
+            }}
+          >
+            <Text style={[styles.heartGlyph, { color: saved ? '#F43F5E' : colors.textMuted }]}>
+              {saved ? '♥' : '♡'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* 2-Line Gig Title */}
+        {/* Clean 2-Line Medium Weight Title */}
         <Text style={[styles.gigTitle, { color: colors.text }]} numberOfLines={2}>
           {item.title}
         </Text>
 
-        {/* Rating Row */}
-        <View style={styles.ratingRow}>
-          <Text style={styles.starGlyph}>★</Text>
-          <Text style={[styles.ratingNum, { color: colors.text }]}>{item.rating || '5.0'}</Text>
-          <Text style={[styles.reviewNum, { color: colors.textMuted }]}>({reviewCount})</Text>
-        </View>
+        {/* Bottom Rating & Price Row (Clean whitespace, no heavy divider) */}
+        <View style={styles.bottomRow}>
+          <View style={styles.ratingCluster}>
+            <Text style={[styles.starGlyph, { color: colors.text }]}>★</Text>
+            <Text style={[styles.ratingNum, { color: colors.text }]}>{item.rating || '5.0'}</Text>
+            <Text style={[styles.reviewNum, { color: colors.textMuted }]}>({reviewCount})</Text>
+          </View>
 
-        {/* Bottom Hairline Price Anchor */}
-        <View style={[styles.priceFooter, { borderTopColor: colors.border }]}>
-          <Text style={[styles.fromLabel, { color: colors.textMuted }]}>From</Text>
-          <Text style={[styles.priceValue, { color: colors.accentPrice }]}>
-            MYR {item.price_lite}
-          </Text>
+          <View style={styles.priceCluster}>
+            <Text style={[styles.fromLabel, { color: colors.textSecondary }]}>From</Text>
+            <Text style={[styles.priceValue, { color: colors.accentPrice }]}>
+              MYR {item.price_lite}
+            </Text>
+          </View>
         </View>
       </View>
     </TouchableOpacity>
@@ -210,17 +234,23 @@ const styles = StyleSheet.create({
     color: '#FDCB02',
   },
 
-  // Fiverr Gig Card Styles
+  // Fiverr iOS Gig Card
   gigCard: {
     borderRadius: 12,
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 12,
+  },
+  cardShadowLight: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   coverWrap: {
     width: '100%',
-    aspectRatio: 1.55,
+    aspectRatio: 1.48,
     position: 'relative',
-    backgroundColor: '#27272A',
   },
   coverImg: {
     width: '100%',
@@ -233,135 +263,102 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sponsoredTag: {
+  proTopTag: {
     position: 'absolute',
-    top: 8,
-    left: 8,
-    backgroundColor: 'rgba(24, 24, 27, 0.88)',
-    paddingHorizontal: 7,
+    top: 10,
+    left: 10,
+    backgroundColor: '#E5E7EB',
+    paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#FDCB02',
+    borderRadius: 6,
   },
-  sponsoredTagTxt: {
-    fontSize: 8,
-    fontWeight: '900',
-    color: '#FDCB02',
-    letterSpacing: 0.5,
-  },
-  heartBtn: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(24, 24, 27, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  heartTxt: {
-    fontSize: 15,
-    color: '#FFFFFF',
-    fontWeight: '800',
-    marginTop: -1,
+  proTopTagTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#222325',
   },
   cardBody: {
-    padding: 12,
+    padding: 13,
   },
   sellerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
-    gap: 6,
+    marginBottom: 10,
+    gap: 8,
   },
   sellerAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
   },
   sellerAvatarFallback: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   sellerInitial: {
-    fontSize: 10,
-    fontWeight: '900',
+    fontSize: 12,
+    fontWeight: '800',
   },
   sellerName: {
-    flex: 1,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
-  proMiniBadge: {
-    backgroundColor: '#18181B',
-    paddingHorizontal: 5,
+  levelPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#FDCB02',
+    marginTop: 2,
   },
-  proMiniTxt: {
-    fontSize: 8,
-    fontWeight: '900',
-    color: '#FDCB02',
+  levelPillTxt: {
+    fontSize: 10,
+    fontWeight: '600',
   },
-  verifiedMiniBadge: {
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  verifiedMiniTxt: {
-    fontSize: 8,
-    fontWeight: '900',
+  heartGlyph: {
+    fontSize: 20,
+    fontWeight: '600',
   },
   gigTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
-    height: 36,
-    marginBottom: 8,
+    ...TYPO.gigTitle,
+    height: 42,
+    marginBottom: 12,
   },
-  ratingRow: {
+  bottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  ratingCluster: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10,
   },
   starGlyph: {
     fontSize: 13,
-    color: '#F59E0B',
     marginRight: 3,
-    marginTop: -1,
   },
   ratingNum: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
     marginRight: 3,
   },
   reviewNum: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '400',
   },
-  priceFooter: {
-    borderTopWidth: 1,
-    paddingTop: 9,
+  priceCluster: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
     alignItems: 'baseline',
-    gap: 5,
+    gap: 4,
   },
   fromLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
+    fontSize: 12,
+    fontWeight: '400',
   },
   priceValue: {
-    fontSize: 15,
-    fontWeight: '900',
+    ...TYPO.price,
   },
 });

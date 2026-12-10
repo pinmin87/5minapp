@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Clean Brand Header + CARSOME Hero Banner + Fiverr Service Cards & Filter Pills)
+// app/(tabs)/index.tsx (Fiverr iOS Typography, Colors & Popular Service Split Cards + Clean Header Preserved)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -15,24 +15,24 @@ import {
 import { LocalFeaturedProvidersCarousel, RegionalHeroBannerCarousel } from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import { supabase } from '../../lib/supabase';
-import { FiverrServiceCard, useResponsiveUI, useTheme } from '../../theme';
+import { FiverrServiceCard, TYPO, useResponsiveUI, useTheme } from '../../theme';
 
 const POPULAR_CATEGORIES = [
-  { name: 'House Cleaning', icon: '🧹', lightBg: '#FFFBEB', darkBg: '#272318' },
-  { name: 'Air Conditioning', icon: '❄️', lightBg: '#EFF6FF', darkBg: '#172333' },
-  { name: 'Plumbing', icon: '🔧', lightBg: '#F0FDF4', darkBg: '#15291E' },
-  { name: 'House Moving', icon: '🚚', lightBg: '#F5F3FF', darkBg: '#221C33' },
-  { name: 'Logo Design', icon: '🎨', lightBg: '#F0FDFA', darkBg: '#142927' },
-  { name: 'House Renovation', icon: '🏗️', lightBg: '#FFF7ED', darkBg: '#2B1D14' },
+  { name: 'House Cleaning', icon: '🧹', lightBg: '#FEF9C3', darkBg: '#272318' },
+  { name: 'Air Conditioning', icon: '❄️', lightBg: '#E0F2FE', darkBg: '#172333' },
+  { name: 'Plumbing', icon: '🔧', lightBg: '#DCFCE7', darkBg: '#15291E' },
+  { name: 'House Moving', icon: '🚚', lightBg: '#EDE9FE', darkBg: '#221C33' },
+  { name: 'Logo Design', icon: '🎨', lightBg: '#CCFBF1', darkBg: '#142927' },
+  { name: 'House Renovation', icon: '🏗️', lightBg: '#FFEDD5', darkBg: '#2B1D14' },
 ];
 
 const QUICK_FILTERS = [
   { id: 'all', label: 'All Services' },
-  { id: 'pro', label: '👑 Pro Direct' },
-  { id: 'verified', label: '🏅 Verified License' },
-  { id: 'Johor', label: '📍 Johor' },
-  { id: 'Kuala Lumpur', label: '📍 KL & Selangor' },
-  { id: 'Singapore', label: '🇸🇬 Singapore' },
+  { id: 'pro', label: 'Pro Direct' },
+  { id: 'verified', label: 'Verified License' },
+  { id: 'Johor', label: 'Johor' },
+  { id: 'Kuala Lumpur', label: 'KL & Selangor' },
+  { id: 'Singapore', label: 'Singapore' },
 ];
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
@@ -84,7 +84,7 @@ export default function HomeScreen() {
         supabase
           .from('services')
           .select(
-            'id, title, category, price_lite, image_urls, rating, review_count, status, seller_id, created_at, profiles(full_name, display_name, avatar_url, service_state, country, account_status, is_featured_ad, is_subscribed, license_verified)'
+            'id, title, category_name, price_lite, image_urls, rating, review_count, status, seller_id, created_at, profiles(full_name, display_name, avatar_url, service_state, country, account_status, is_featured_ad, is_subscribed, license_verified)'
           )
           .order('created_at', { ascending: false })
           .limit(36),
@@ -167,7 +167,7 @@ export default function HomeScreen() {
       : 'All';
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
       <View
         style={[
           styles.heroBillboard,
@@ -203,12 +203,11 @@ export default function HomeScreen() {
         />
 
         <View style={[styles.innerContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}>
+          {/* Fiverr iOS Popular Services Split Cards */}
           <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Popular Services</Text>
+            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Popular services</Text>
             <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
-              <Text style={[styles.seeAllTxt, { color: isDark ? colors.brand : '#D97706' }]}>
-                See All ›
-              </Text>
+              <Text style={[styles.seeAllTxt, { color: colors.text }]}>See All</Text>
             </TouchableOpacity>
           </View>
 
@@ -220,13 +219,14 @@ export default function HomeScreen() {
             {POPULAR_CATEGORIES.map((item, idx) => (
               <TouchableOpacity
                 key={idx}
-                activeOpacity={0.85}
+                activeOpacity={0.88}
                 style={[
-                  styles.categorySquareCard,
+                  styles.categorySplitCard,
                   {
-                    backgroundColor: isDark ? item.darkBg : item.lightBg,
+                    backgroundColor: colors.surface,
                     borderColor: colors.border,
                   },
+                  !isDark && styles.softCardShadow,
                 ]}
                 onPress={() =>
                   router.push({
@@ -235,23 +235,36 @@ export default function HomeScreen() {
                   })
                 }
               >
-                <Text style={styles.catSquareIcon}>{item.icon}</Text>
-                <Text style={[styles.catSquareName, { color: colors.text }]}>{item.name}</Text>
+                <View
+                  style={[
+                    styles.catTopArtArea,
+                    { backgroundColor: isDark ? item.darkBg : item.lightBg },
+                  ]}
+                >
+                  <Text style={styles.catSquareIcon}>{item.icon}</Text>
+                </View>
+                <View style={styles.catBottomLabelArea}>
+                  <Text style={[styles.catSquareName, { color: colors.text }]} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+                </View>
               </TouchableOpacity>
             ))}
           </ScrollView>
 
-          <View style={{ marginTop: 22 }}>
+          {/* Featured Local Providers */}
+          <View style={{ marginTop: 26 }}>
             <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedRegionForAds} />
           </View>
 
-          <View style={[styles.sectionHeaderRow, { marginTop: 10, marginBottom: 10 }]}>
+          {/* Explore Services Section */}
+          <View style={[styles.sectionHeaderRow, { marginTop: 14, marginBottom: 12 }]}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
-              Explore Services
+              Recently posted & more
             </Text>
-            <Text style={[styles.countBadgeTxt, { color: colors.textSecondary }]}>
-              {filteredServices.length} available
-            </Text>
+            <TouchableOpacity onPress={() => router.push('/service-list')}>
+              <Text style={[styles.seeAllTxt, { color: colors.text }]}>See All</Text>
+            </TouchableOpacity>
           </View>
 
           <ScrollView
@@ -269,15 +282,16 @@ export default function HomeScreen() {
                   style={[
                     styles.filterPill,
                     {
-                      backgroundColor: isSelected ? colors.brand : colors.surface,
-                      borderColor: isSelected ? colors.brand : colors.borderStrong,
+                      backgroundColor: isSelected ? colors.brand : colors.surfaceMuted,
+                      borderColor: isSelected ? colors.brand : colors.border,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.filterPillTxt,
-                      { color: isSelected ? colors.brandText : colors.text },
+                      { color: isSelected ? colors.brandText : colors.textSecondary },
+                      isSelected && { fontWeight: '800' },
                     ]}
                   >
                     {f.label}
@@ -293,7 +307,7 @@ export default function HomeScreen() {
             <View
               style={[
                 styles.emptyContainer,
-                { backgroundColor: colors.surface, borderColor: colors.border },
+                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
               ]}
             >
               <Text style={{ fontSize: 30, marginBottom: 8 }}>⚡️</Text>
@@ -346,32 +360,56 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   brandTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
-  heroSlogan: { fontSize: 15, fontWeight: '700', marginTop: 3, lineHeight: 21 },
+  heroSlogan: { fontSize: 15, fontWeight: '600', marginTop: 3, lineHeight: 21 },
 
-  innerContent: { paddingHorizontal: 16, paddingTop: 18 },
+  innerContent: { paddingHorizontal: 16, paddingTop: 20 },
 
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 12,
+    alignItems: 'baseline',
+    marginBottom: 14,
   },
-  sectionMainTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
-  seeAllTxt: { fontSize: 13, fontWeight: '800' },
-  countBadgeTxt: { fontSize: 12, fontWeight: '700' },
+  sectionMainTitle: {
+    ...TYPO.sectionTitle,
+  },
+  seeAllTxt: {
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
 
-  popularRowScroll: { paddingBottom: 4, gap: 10 },
-  categorySquareCard: {
-    width: 126,
-    height: 106,
-    borderRadius: 14,
-    padding: 13,
-    justifyContent: 'space-between',
+  popularRowScroll: { paddingBottom: 6, gap: 12 },
+  categorySplitCard: {
+    width: 138,
+    height: 154,
+    borderRadius: 12,
     borderWidth: 1,
+    overflow: 'hidden',
   },
-  catSquareIcon: { fontSize: 26 },
-  catSquareName: { fontSize: 13, fontWeight: '800', lineHeight: 17 },
+  softCardShadow: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  catTopArtArea: {
+    height: 94,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  catSquareIcon: { fontSize: 34 },
+  catBottomLabelArea: {
+    flex: 1,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  catSquareName: {
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 18,
+  },
 
   filterPillsRow: {
     gap: 8,
@@ -384,8 +422,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   filterPillTxt: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '600',
   },
 
   waterfallGrid: {
@@ -399,10 +437,10 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     paddingVertical: 36,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
   },
-  emptyText: { fontSize: 14, fontWeight: '700' },
+  emptyText: { fontSize: 14, fontWeight: '600' },
   resetFilterBtn: {
     marginTop: 12,
     paddingHorizontal: 16,
@@ -410,7 +448,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   resetFilterTxt: {
-    fontSize: 12,
-    fontWeight: '900',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

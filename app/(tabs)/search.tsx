@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Full-Width Edge-to-Edge Desktop & Mobile + Light/Dark Theme Sync + 15 Categories)
+// app/(tabs)/search.tsx (Fiverr iOS Typography, Colors & Edge-to-Edge Layout + Light/Dark Theme Sync)
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -471,6 +471,10 @@ export default function SearchCategoriesScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCat, setExpandedCat] = useState<string | null>(null);
 
+  const hairlineColor = (colors as any).divider || colors.border;
+  const pageTextColor = isDark ? colors.text : '#222325';
+  const subTextColor = isDark ? colors.textSecondary : '#62646A';
+
   const handleSearch = (q = searchQuery) => {
     const trimmed = q.trim();
     if (!trimmed) return;
@@ -500,35 +504,33 @@ export default function SearchCategoriesScreen() {
       });
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]}>
       <View
         style={[
           styles.topHeader,
           {
-            backgroundColor: colors.headerBg,
-            borderBottomColor: colors.border,
+            backgroundColor: colors.surface,
+            borderBottomColor: hairlineColor,
           },
         ]}
       >
         <View style={styles.headerInner}>
-          <View style={styles.titleRow}>
-            <Text style={[styles.screenTitle, { color: colors.brand }]}>Categories</Text>
-          </View>
+          <Text style={[styles.screenTitle, { color: pageTextColor }]}>Categories</Text>
 
           <View
             style={[
               styles.searchBox,
               {
-                backgroundColor: isDark ? colors.surfaceElevated : '#FFFFFF',
-                borderColor: isDark ? colors.borderStrong : 'transparent',
-                borderWidth: isDark ? 1 : 0,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
               },
+              !isDark && styles.searchShadowLight,
             ]}
           >
             <Text style={styles.searchIcon}>🔍</Text>
             <TextInput
-              style={[styles.searchInput, { color: colors.text }]}
-              placeholder="Search services or categories..."
+              style={[styles.searchInput, { color: pageTextColor }]}
+              placeholder="Search services"
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -555,14 +557,13 @@ export default function SearchCategoriesScreen() {
                 style={[
                   styles.quickPill,
                   {
-                    backgroundColor: isDark ? '#27272A' : '#2E2E32',
-                    borderColor: isDark ? '#3F3F46' : 'transparent',
-                    borderWidth: isDark ? 1 : 0,
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
                   },
                 ]}
                 onPress={() => handleSearch(tag)}
               >
-                <Text style={styles.quickPillTxt}>{tag}</Text>
+                <Text style={[styles.quickPillTxt, { color: subTextColor }]}>{tag}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -577,21 +578,14 @@ export default function SearchCategoriesScreen() {
           paddingHorizontal: 0,
         }}
       >
-        <View
-          style={[
-            styles.listCardContainer,
-            {
-              backgroundColor: colors.surface,
-            },
-          ]}
-        >
+        <View style={[styles.listCardContainer, { backgroundColor: colors.surface }]}>
           {visibleCategories.length === 0 ? (
             <View style={styles.emptySearchBox}>
               <Text style={{ fontSize: 34, marginBottom: 8 }}>🔎</Text>
-              <Text style={[styles.emptySearchTitle, { color: colors.text }]}>
+              <Text style={[styles.emptySearchTitle, { color: pageTextColor }]}>
                 No exact category match for "{searchQuery.trim()}"
               </Text>
-              <Text style={[styles.emptySearchSub, { color: colors.textSecondary }]}>
+              <Text style={[styles.emptySearchSub, { color: subTextColor }]}>
                 Search directly across all active services and local providers.
               </Text>
               <TouchableOpacity
@@ -613,30 +607,22 @@ export default function SearchCategoriesScreen() {
                     styles.categoryItemBlock,
                     {
                       backgroundColor: colors.surface,
-                      borderBottomColor: colors.border,
+                      borderBottomColor: hairlineColor,
                     },
                   ]}
                 >
                   <TouchableOpacity
                     style={styles.categoryMainRow}
-                    activeOpacity={0.75}
+                    activeOpacity={0.7}
                     onPress={() => toggleExpand(cat.mainTitle)}
                   >
-                    <View
-                      style={[
-                        styles.iconBadge,
-                        {
-                          backgroundColor: colors.brandSoft,
-                          borderColor: colors.brandBorder,
-                        },
-                      ]}
-                    >
+                    <View style={styles.iconMinimalFrame}>
                       <Text style={styles.iconEmoji}>{cat.icon}</Text>
                     </View>
 
                     <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={[styles.catTitle, { color: colors.text }]}>{cat.mainTitle}</Text>
-                      <Text style={[styles.catSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                      <Text style={[styles.catTitle, { color: pageTextColor }]}>{cat.mainTitle}</Text>
+                      <Text style={[styles.catSub, { color: subTextColor }]} numberOfLines={2}>
                         {cat.summary}
                       </Text>
                     </View>
@@ -644,7 +630,7 @@ export default function SearchCategoriesScreen() {
                     <Text
                       style={[
                         styles.chevronTxt,
-                        { color: isOpen ? (isDark ? colors.brand : '#D97706') : colors.textMuted },
+                        { color: isOpen ? pageTextColor : colors.textMuted },
                       ]}
                     >
                       {isOpen ? '▲' : '›'}
@@ -656,14 +642,14 @@ export default function SearchCategoriesScreen() {
                       style={[
                         styles.expandedSubPanel,
                         {
-                          backgroundColor: isDark ? colors.bg : '#F8FAFC',
-                          borderTopColor: colors.border,
+                          backgroundColor: isDark ? colors.bg : '#FAFAFA',
+                          borderTopColor: hairlineColor,
                         },
                       ]}
                     >
                       {cat.midCats.map((mid) => (
                         <View key={mid.title} style={styles.midGroup}>
-                          <Text style={[styles.midTitle, { color: colors.textSecondary }]}>
+                          <Text style={[styles.midTitle, { color: subTextColor }]}>
                             {mid.title}
                           </Text>
                           <View style={styles.subChipsWrap}>
@@ -677,12 +663,12 @@ export default function SearchCategoriesScreen() {
                                     styles.subChip,
                                     {
                                       backgroundColor: colors.surface,
-                                      borderColor: colors.borderStrong,
+                                      borderColor: colors.border,
                                     },
                                   ]}
                                   onPress={() => handleSearch(cleanSub)}
                                 >
-                                  <Text style={[styles.subChipTxt, { color: colors.text }]}>
+                                  <Text style={[styles.subChipTxt, { color: pageTextColor }]}>
                                     {cleanSub}
                                   </Text>
                                 </TouchableOpacity>
@@ -706,47 +692,52 @@ export default function SearchCategoriesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   topHeader: {
-    paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingHorizontal: 18,
+    paddingTop: 16,
     paddingBottom: 14,
     borderBottomWidth: 1,
   },
   headerInner: {
     width: '100%',
   },
-  titleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
   screenTitle: {
     fontSize: 22,
-    fontWeight: '900',
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    marginBottom: 12,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    height: 46,
   },
-  searchIcon: { fontSize: 16, marginRight: 8 },
+  searchShadowLight: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  searchIcon: { fontSize: 15, marginRight: 10 },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15,
     ...Platform.select({
       web: { outlineStyle: 'none' as any },
       default: {},
     }),
   },
-  clearBtn: { fontSize: 14, fontWeight: '800', paddingLeft: 8 },
+  clearBtn: { fontSize: 14, fontWeight: '700', paddingLeft: 8 },
   quickPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  quickPillTxt: { fontSize: 12, color: '#E2E8F0', fontWeight: '600' },
+  quickPillTxt: { fontSize: 12, fontWeight: '500' },
 
   listCardContainer: {
     width: '100%',
@@ -757,53 +748,54 @@ const styles = StyleSheet.create({
   categoryMainRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
+    paddingHorizontal: 18,
+    paddingVertical: 17,
   },
-  iconBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
+  iconMinimalFrame: {
+    width: 38,
+    height: 38,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
   },
-  iconEmoji: { fontSize: 22 },
+  iconEmoji: { fontSize: 24 },
   catTitle: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 21,
     marginBottom: 3,
   },
   catSub: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '400',
+    lineHeight: 18,
   },
   chevronTxt: {
-    fontSize: 15,
-    fontWeight: '900',
+    fontSize: 16,
+    fontWeight: '600',
   },
 
   expandedSubPanel: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderTopWidth: 1,
   },
-  midGroup: { marginBottom: 12 },
+  midGroup: { marginBottom: 14 },
   midTitle: {
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '700',
     marginBottom: 8,
     textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   subChipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   subChip: {
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
-  subChipTxt: { fontSize: 12, fontWeight: '600' },
+  subChipTxt: { fontSize: 13, fontWeight: '500' },
 
   emptySearchBox: {
     padding: 36,
@@ -811,7 +803,7 @@ const styles = StyleSheet.create({
   },
   emptySearchTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     textAlign: 'center',
     marginBottom: 6,
   },
@@ -824,10 +816,10 @@ const styles = StyleSheet.create({
   directSearchBtn: {
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 999,
   },
   directSearchBtnTxt: {
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '800',
   },
 });
