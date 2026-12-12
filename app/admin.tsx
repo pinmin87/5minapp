@@ -1,4 +1,4 @@
-// app/admin.tsx (5级权限总控台 + 独立分类的 Past Work Photos 批量审核与 Business License 审核 + Home Screen Logo 管理)
+// app/admin.tsx (Fiverr iOS UI/UX + 5级权限总控台 + 施工照/执照独立分类审核 + Home Screen Logo 管理)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -644,14 +644,18 @@ export default function AdminDashboardScreen() {
     });
   };
 
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const primaryText = isDark ? colors.text : '#222325';
+  const secondaryText = isDark ? colors.textSecondary : '#62646A';
+
   if (authorized === false) {
     return (
-      <SafeAreaView style={styles.center}>
-        <Text style={{ fontSize: 48, marginBottom: 12 }}>🚫</Text>
-        <Text style={{ fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 8 }}>
+      <SafeAreaView style={[styles.center, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
+        <Text style={{ fontSize: 44, marginBottom: 12 }}>🚫</Text>
+        <Text style={{ fontSize: 18, fontWeight: '800', color: primaryText, marginBottom: 8 }}>
           Access Restricted
         </Text>
-        <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 24, textAlign: 'center' }}>
+        <Text style={{ fontSize: 13, color: secondaryText, marginBottom: 24, textAlign: 'center' }}>
           Your email is not assigned to any Admin role. Ask the Owner or Manager to grant access.
         </Text>
         <TouchableOpacity style={styles.backHomeBtn} onPress={() => router.replace('/(tabs)')}>
@@ -716,24 +720,47 @@ export default function AdminDashboardScreen() {
     );
   };
 
-  const hairline = isDark ? colors.border : '#EFEFEF';
-  const primaryText = isDark ? colors.text : '#222325';
-  const secondaryText = isDark ? colors.textSecondary : '#62646A';
   const activeReasonOptions =
     rejectModal.targetType === 'work' ? WORK_REJECT_REASONS : LICENSE_REJECT_REASONS;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
+      {/* Fiverr iOS Clean White Header in Light Mode */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: isDark ? colors.surface : '#FFFFFF',
+            borderBottomColor: hairline,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={() => router.replace('/(tabs)/two')} style={styles.headerBtn}>
-          <Text style={styles.headerBackTxt}>← Profile</Text>
+          <Text style={[styles.headerBackTxt, { color: primaryText }]}>← Profile</Text>
         </TouchableOpacity>
-        <View style={{ alignItems: 'center' }}>
-          <Text style={styles.headerTitle}>🛡️ 5minute Admin</Text>
-          <Text style={styles.headerSub}>Role: {adminRole.replace('_', ' ').toUpperCase()}</Text>
+
+        <View style={styles.headerCenter}>
+          <Text style={[styles.headerTitle, { color: primaryText }]}>Control Panel</Text>
+          <View
+            style={[
+              styles.rolePill,
+              { backgroundColor: isDark ? '#27272A' : '#F1F2F4' },
+            ]}
+          >
+            <Text style={[styles.rolePillTxt, { color: isDark ? '#FDCB02' : '#404145' }]}>
+              {adminRole.replace('_', ' ').toUpperCase()}
+            </Text>
+          </View>
         </View>
-        <TouchableOpacity onPress={() => fetchAllAdminData()} style={styles.headerBtn}>
-          <Text style={styles.refreshTxt}>↻ Refresh</Text>
+
+        <TouchableOpacity
+          onPress={() => fetchAllAdminData()}
+          style={[
+            styles.refreshBtn,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.refreshTxt, { color: primaryText }]}>↻ Refresh</Text>
         </TouchableOpacity>
       </View>
 
@@ -755,15 +782,17 @@ export default function AdminDashboardScreen() {
         </View>
       )}
 
+      {/* Fiverr iOS Underline Primary Navigation Bar */}
       <View
         style={[
           styles.tabBarWrapper,
-          { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderColor: hairline },
+          { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderBottomColor: hairline },
         ]}
       >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
           contentContainerStyle={styles.tabBarScroll}
         >
           {allowedTabs.map((tab) => {
@@ -775,14 +804,20 @@ export default function AdminDashboardScreen() {
             return (
               <TouchableOpacity
                 key={tab.key}
-                style={[styles.tabItem, isActive && styles.tabItemActive]}
+                style={[
+                  styles.tabItem,
+                  isActive && {
+                    borderBottomColor: isDark ? '#FDCB02' : '#222325',
+                    borderBottomWidth: 2.5,
+                  },
+                ]}
                 onPress={() => setActiveTab(tab.key)}
               >
                 <Text
                   style={[
                     styles.tabTxt,
-                    { color: isActive ? primaryText : secondaryText },
-                    isActive && styles.tabTxtActive,
+                    { color: isActive ? primaryText : colors.textMuted },
+                    isActive && { fontWeight: '700' },
                   ]}
                 >
                   {labelText}
@@ -810,30 +845,32 @@ export default function AdminDashboardScreen() {
             />
           )}
 
-          {/* SEPARATED APPROVALS TAB: PAST WORK PHOTOS vs BUSINESS LICENSE */}
+          {/* SEPARATED APPROVALS TAB: FIVERR iOS SEGMENTED CONTROL + COMPACT PILLS */}
           {activeTab === 'approvals' && (
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={[
-                styles.adminScrollBody,
-                { backgroundColor: isDark ? colors.bg : '#F7F7F7' },
-              ]}
+              contentContainerStyle={styles.adminScrollBody}
               refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />
               }
             >
-              {/* 1. Primary Category Switcher: Past Work Photos vs Business License */}
+              {/* Fiverr iOS Pill Segmented Switcher (like Categories | Interests) */}
               <View
                 style={[
-                  styles.categorySegmentBar,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  styles.fiverrSegmentShell,
+                  {
+                    backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                    borderColor: colors.border,
+                  },
                 ]}
               >
                 <TouchableOpacity
                   activeOpacity={0.85}
                   style={[
-                    styles.categorySegmentBtn,
-                    approvalCategory === 'work' && styles.categorySegmentBtnActive,
+                    styles.fiverrSegmentTab,
+                    approvalCategory === 'work' && {
+                      backgroundColor: isDark ? '#27272C' : '#F1F2F4',
+                    },
                   ]}
                   onPress={() => {
                     setApprovalCategory('work');
@@ -842,20 +879,23 @@ export default function AdminDashboardScreen() {
                 >
                   <Text
                     style={[
-                      styles.categorySegmentTxt,
-                      { color: approvalCategory === 'work' ? '#18181B' : secondaryText },
-                      approvalCategory === 'work' && { fontWeight: '800' },
+                      styles.fiverrSegmentTxt,
+                      { color: approvalCategory === 'work' ? primaryText : secondaryText },
+                      approvalCategory === 'work' && { fontWeight: '700' },
                     ]}
+                    numberOfLines={1}
                   >
-                    🖼️ Past Work Photos ({workPendingUsers.length})
+                    Past Work Photos ({workPendingUsers.length})
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   activeOpacity={0.85}
                   style={[
-                    styles.categorySegmentBtn,
-                    approvalCategory === 'license' && styles.categorySegmentBtnActive,
+                    styles.fiverrSegmentTab,
+                    approvalCategory === 'license' && {
+                      backgroundColor: isDark ? '#27272C' : '#F1F2F4',
+                    },
                   ]}
                   onPress={() => {
                     setApprovalCategory('license');
@@ -864,22 +904,19 @@ export default function AdminDashboardScreen() {
                 >
                   <Text
                     style={[
-                      styles.categorySegmentTxt,
-                      { color: approvalCategory === 'license' ? '#18181B' : secondaryText },
-                      approvalCategory === 'license' && { fontWeight: '800' },
+                      styles.fiverrSegmentTxt,
+                      { color: approvalCategory === 'license' ? primaryText : secondaryText },
+                      approvalCategory === 'license' && { fontWeight: '700' },
                     ]}
+                    numberOfLines={1}
                   >
-                    🪪 Business License ({licensePendingUsers.length})
+                    Business License ({licensePendingUsers.length})
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              {/* 2. Status Filter Pills */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.subPillsRow}
-              >
+              {/* Compact Non-Stretching Filter Pills */}
+              <View style={styles.subPillsWrap}>
                 {[
                   {
                     id: 'pending',
@@ -897,11 +934,20 @@ export default function AdminDashboardScreen() {
                   return (
                     <TouchableOpacity
                       key={pill.id}
+                      activeOpacity={0.8}
                       style={[
                         styles.filterPill,
                         {
-                          backgroundColor: active ? '#18181B' : colors.surface,
-                          borderColor: active ? '#18181B' : colors.border,
+                          backgroundColor: active
+                            ? isDark
+                              ? '#FDCB02'
+                              : '#222325'
+                            : colors.surface,
+                          borderColor: active
+                            ? isDark
+                              ? '#FDCB02'
+                              : '#222325'
+                            : colors.border,
                         },
                       ]}
                       onPress={() => {
@@ -912,8 +958,14 @@ export default function AdminDashboardScreen() {
                       <Text
                         style={[
                           styles.filterPillTxt,
-                          { color: active ? '#FDCB02' : secondaryText },
-                          active && { fontWeight: '800' },
+                          {
+                            color: active
+                              ? isDark
+                                ? '#18181B'
+                                : '#FFFFFF'
+                              : secondaryText,
+                          },
+                          active && { fontWeight: '700' },
                         ]}
                       >
                         {pill.label}
@@ -921,9 +973,9 @@ export default function AdminDashboardScreen() {
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
+              </View>
 
-              {/* 3. Select-All & Batch Approve Toolbar for Past Work Photos */}
+              {/* Select-All & Batch Approve Toolbar for Past Work Photos */}
               {approvalCategory === 'work' && filteredCategoryList.length > 0 && (
                 <View
                   style={[
@@ -970,27 +1022,23 @@ export default function AdminDashboardScreen() {
                 </View>
               )}
 
-              {/* 4. Dedicated Category Cards */}
+              {/* Dedicated Category Cards */}
               {filteredCategoryList.length === 0 ? (
                 <View
                   style={[
-                    styles.approvalCard,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      alignItems: 'center',
-                      paddingVertical: 40,
-                    },
+                    styles.emptyStateCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
                   ]}
                 >
-                  <Text style={{ fontSize: 34, marginBottom: 8 }}>✅</Text>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: primaryText, marginBottom: 4 }}>
-                    No {approvalCategory === 'work' ? 'Past Work Photos' : 'Business Licenses'} in "{approvalFilter}"
+                  <Text style={{ fontSize: 32, marginBottom: 8 }}>✓</Text>
+                  <Text style={[styles.emptyStateTitle, { color: primaryText }]}>
+                    No {approvalCategory === 'work' ? 'past work photos' : 'business licenses'} in{' '}
+                    {approvalFilter}
                   </Text>
-                  <Text style={{ fontSize: 13, color: secondaryText, textAlign: 'center' }}>
+                  <Text style={[styles.emptyStateSub, { color: secondaryText }]}>
                     {approvalCategory === 'work'
-                      ? 'Uploaded work photos from providers will appear here separately.'
-                      : 'Uploaded SSM / ACRA / trade licenses will appear here separately.'}
+                      ? 'Uploaded work photos from service providers will appear here for review.'
+                      : 'Uploaded SSM / ACRA / trade licenses will appear here for verification.'}
                   </Text>
                 </View>
               ) : (
@@ -1010,6 +1058,7 @@ export default function AdminDashboardScreen() {
                             borderColor: isWorkSelected ? '#FDCB02' : colors.border,
                             borderWidth: isWorkSelected ? 1.5 : 1,
                           },
+                          !isDark && styles.cardShadowLight,
                         ]}
                       >
                         <View style={[styles.provHeaderRow, { borderBottomColor: hairline }]}>
@@ -1033,7 +1082,12 @@ export default function AdminDashboardScreen() {
                           {prov.avatar_url ? (
                             <Image source={{ uri: prov.avatar_url }} style={styles.provAvatar} />
                           ) : (
-                            <View style={styles.provAvatarFallback}>
+                            <View
+                              style={[
+                                styles.provAvatarFallback,
+                                { backgroundColor: colors.brandSoft },
+                              ]}
+                            >
                               <Text style={{ fontWeight: '800', color: '#18181B' }}>
                                 {pName.charAt(0).toUpperCase()}
                               </Text>
@@ -1057,7 +1111,9 @@ export default function AdminDashboardScreen() {
                                   ? colors.successSoft
                                   : prov.portfolio_reject_reason
                                   ? colors.dangerSoft
-                                  : colors.brandSoft,
+                                  : isDark
+                                  ? '#27272C'
+                                  : '#F1F2F4',
                               },
                             ]}
                           >
@@ -1070,8 +1126,8 @@ export default function AdminDashboardScreen() {
                                     : prov.portfolio_reject_reason
                                     ? colors.danger
                                     : isDark
-                                    ? colors.brand
-                                    : '#854D0E',
+                                    ? '#A1A1AA'
+                                    : '#404145',
                                 },
                               ]}
                             >
@@ -1079,22 +1135,22 @@ export default function AdminDashboardScreen() {
                                 ? 'APPROVED'
                                 : prov.portfolio_reject_reason
                                 ? 'REJECTED'
-                                : 'PENDING'}
+                                : 'In review'}
                             </Text>
                           </View>
                         </View>
 
                         <View style={styles.subReviewHeader}>
                           <Text style={[styles.subReviewTitle, { color: primaryText }]}>
-                            Past Work Photos ({workImgs.length}) · Tap any photo to inspect
+                            Past Work Photos ({workImgs.length})
                           </Text>
                           <TouchableOpacity
                             onPress={() =>
                               router.push({ pathname: '/public-profile', params: { id: prov.id } })
                             }
                           >
-                            <Text style={[styles.linkActionTxt, { color: secondaryText }]}>
-                              View Profile →
+                            <Text style={[styles.linkActionTxt, { color: primaryText }]}>
+                              View Profile
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -1148,7 +1204,7 @@ export default function AdminDashboardScreen() {
                             onPress={() => openRejectDialog(prov, 'work')}
                           >
                             <Text style={[styles.rejectBtnTxt, { color: colors.danger }]}>
-                              ✕ Reject & Give Reason
+                              ✕ Reject
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -1156,20 +1212,26 @@ export default function AdminDashboardScreen() {
                     );
                   }
 
-                  // Business License & Registration Card (Completely separated from Past Work Photos)
+                  // Business License & Registration Card
                   return (
                     <View
                       key={`${prov.id}_license_card`}
                       style={[
                         styles.approvalCard,
                         { backgroundColor: colors.surface, borderColor: colors.border },
+                        !isDark && styles.cardShadowLight,
                       ]}
                     >
                       <View style={[styles.provHeaderRow, { borderBottomColor: hairline }]}>
                         {prov.avatar_url ? (
                           <Image source={{ uri: prov.avatar_url }} style={styles.provAvatar} />
                         ) : (
-                          <View style={styles.provAvatarFallback}>
+                          <View
+                            style={[
+                              styles.provAvatarFallback,
+                              { backgroundColor: colors.brandSoft },
+                            ]}
+                          >
                             <Text style={{ fontWeight: '800', color: '#18181B' }}>
                               {pName.charAt(0).toUpperCase()}
                             </Text>
@@ -1192,7 +1254,9 @@ export default function AdminDashboardScreen() {
                                 ? colors.successSoft
                                 : prov.license_reject_reason
                                 ? colors.dangerSoft
-                                : colors.brandSoft,
+                                : isDark
+                                ? '#27272C'
+                                : '#F1F2F4',
                             },
                           ]}
                         >
@@ -1205,8 +1269,8 @@ export default function AdminDashboardScreen() {
                                   : prov.license_reject_reason
                                   ? colors.danger
                                   : isDark
-                                  ? colors.brand
-                                  : '#854D0E',
+                                  ? '#A1A1AA'
+                                  : '#404145',
                               },
                             ]}
                           >
@@ -1214,7 +1278,7 @@ export default function AdminDashboardScreen() {
                               ? 'VERIFIED'
                               : prov.license_reject_reason
                               ? 'REJECTED'
-                              : 'PENDING'}
+                              : 'In review'}
                           </Text>
                         </View>
                       </View>
@@ -1228,8 +1292,8 @@ export default function AdminDashboardScreen() {
                             router.push({ pathname: '/public-profile', params: { id: prov.id } })
                           }
                         >
-                          <Text style={[styles.linkActionTxt, { color: secondaryText }]}>
-                            View Profile →
+                          <Text style={[styles.linkActionTxt, { color: primaryText }]}>
+                            View Profile
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -1297,7 +1361,7 @@ export default function AdminDashboardScreen() {
                           onPress={() => openRejectDialog(prov, 'license')}
                         >
                           <Text style={[styles.rejectBtnTxt, { color: colors.danger }]}>
-                            ✕ Reject & Give Reason
+                            ✕ Reject
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -1351,15 +1415,13 @@ export default function AdminDashboardScreen() {
           {activeTab === 'app_icon' && (
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={[
-                styles.adminScrollBody,
-                { backgroundColor: isDark ? colors.bg : '#F7F7F7' },
-              ]}
+              contentContainerStyle={styles.adminScrollBody}
             >
               <View
                 style={[
                   styles.approvalCard,
                   { backgroundColor: colors.surface, borderColor: colors.border },
+                  !isDark && styles.cardShadowLight,
                 ]}
               >
                 <Text style={[styles.cardSectionTitle, { color: primaryText }]}>
@@ -1620,78 +1682,99 @@ export default function AdminDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFF' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#FFF' },
-  backHomeBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 10 },
-  backHomeTxt: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
+  container: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  backHomeBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 12 },
+  backHomeTxt: { fontSize: 14, fontWeight: '800', color: '#18181B' },
+
+  // Fiverr iOS Clean Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#1E1E1E',
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
   },
-  headerBtn: { paddingVertical: 6, paddingHorizontal: 4 },
-  headerBackTxt: { color: '#FDCB02', fontSize: 13, fontWeight: '800' },
-  headerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
-  headerSub: { color: '#FDCB02', fontSize: 10, fontWeight: '800', marginTop: 2 },
-  refreshTxt: { color: '#FDCB02', fontSize: 13, fontWeight: '800' },
+  headerBtn: { paddingVertical: 6, minWidth: 68 },
+  headerBackTxt: { fontSize: 15, fontWeight: '700' },
+  headerCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
+  rolePill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  rolePillTxt: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
+  refreshBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  refreshTxt: { fontSize: 12, fontWeight: '700' },
+
   banner: { padding: 12, borderBottomWidth: 1 },
   bannerSuccess: { backgroundColor: '#ECFDF5', borderColor: '#10B981' },
   bannerError: { backgroundColor: '#FFF1F2', borderColor: '#F43F5E' },
   bannerTxt: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  tabBarWrapper: { backgroundColor: '#FFF', borderBottomWidth: 1, borderColor: '#E2E8F0' },
-  tabBarScroll: { paddingHorizontal: 10 },
+
+  // Fiverr iOS Underline Top Tabs
+  tabBarWrapper: { borderBottomWidth: 1 },
+  tabBarScroll: { paddingHorizontal: 16, gap: 20 },
   tabItem: {
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingVertical: 13,
     alignItems: 'center',
-    borderBottomWidth: 3,
-    borderColor: 'transparent',
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
   },
-  tabItemActive: { borderColor: '#FDCB02' },
-  tabTxt: { fontSize: 13, fontWeight: '700', color: '#64748B' },
-  tabTxtActive: { fontWeight: '900' },
+  tabTxt: { fontSize: 14, fontWeight: '500' },
 
-  adminScrollBody: { padding: 16, paddingBottom: 120, flexGrow: 1 },
+  adminScrollBody: { padding: 18, paddingBottom: 130, flexGrow: 1 },
 
-  // Category Switcher (Past Work Photos vs Business License)
-  categorySegmentBar: {
+  // Fiverr iOS Pill Segmented Control (Categories | Interests style)
+  fiverrSegmentShell: {
     flexDirection: 'row',
-    borderRadius: 12,
+    alignItems: 'center',
+    borderRadius: 999,
     borderWidth: 1,
     padding: 4,
-    marginBottom: 12,
-    gap: 6,
+    marginBottom: 14,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 460,
   },
-  categorySegmentBtn: {
+  fiverrSegmentTab: {
     flex: 1,
-    paddingVertical: 11,
-    paddingHorizontal: 10,
-    borderRadius: 9,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  categorySegmentBtnActive: {
-    backgroundColor: '#FDCB02',
-  },
-  categorySegmentTxt: {
+  fiverrSegmentTxt: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '500',
     textAlign: 'center',
   },
 
-  subPillsRow: { gap: 8, paddingBottom: 12 },
+  // Compact Non-Stretching Filter Pills
+  subPillsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
   filterPill: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
+    alignSelf: 'flex-start',
   },
-  filterPillTxt: { fontSize: 12, fontWeight: '600' },
+  filterPillTxt: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
 
-  // Batch Review Bar
+  // Batch Review Toolbar
   batchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1715,13 +1798,32 @@ const styles = StyleSheet.create({
   batchApproveBtn: {
     backgroundColor: '#15803D',
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: 8,
   },
   batchApproveBtnTxt: {
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
+  },
+
+  emptyStateCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 42,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+  },
+  emptyStateTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 5,
+    textAlign: 'center',
+  },
+  emptyStateSub: {
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
   },
 
   approvalCard: {
@@ -1729,6 +1831,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 18,
     marginBottom: 14,
+  },
+  cardShadowLight: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   provHeaderRow: {
     flexDirection: 'row',
@@ -1747,11 +1856,10 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#FEF9C3',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  provName: { fontSize: 16, fontWeight: '800' },
+  provName: { fontSize: 16, fontWeight: '700' },
   provMeta: { fontSize: 12, marginTop: 2 },
 
   subReviewHeader: {
@@ -1760,10 +1868,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
-  subReviewTitle: { fontSize: 14, fontWeight: '800' },
-  linkActionTxt: { fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },
+  subReviewTitle: { fontSize: 14, fontWeight: '700' },
+  linkActionTxt: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   statusTag: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6 },
-  statusTagTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  statusTagTxt: { fontSize: 11, fontWeight: '600' },
 
   rejectNoteBox: {
     padding: 10,
@@ -1771,17 +1879,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 10,
   },
-  rejectNoteTxt: { fontSize: 12, fontWeight: '700', lineHeight: 17 },
+  rejectNoteTxt: { fontSize: 12, fontWeight: '600', lineHeight: 17 },
 
   workGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   workThumbBox: {
-    width: 112,
-    height: 112,
+    width: 108,
+    height: 108,
     borderRadius: 10,
     borderWidth: 1,
     overflow: 'hidden',
   },
-  workThumbImg: { width: 112, height: 112, resizeMode: 'cover' },
+  workThumbImg: { width: 108, height: 108, resizeMode: 'cover' },
 
   licInfoTxt: { fontSize: 13, lineHeight: 20, marginBottom: 2 },
   licImgPreviewBox: {
@@ -1799,7 +1907,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 6,
     left: 6,
-    backgroundColor: 'rgba(24,24,27,0.75)',
+    backgroundColor: 'rgba(24,24,27,0.72)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 5,
@@ -1814,7 +1922,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
   },
-  approveBtnTxt: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  approveBtnTxt: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   rejectBtn: {
     flex: 1,
     paddingVertical: 12,
@@ -1822,7 +1930,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
   },
-  rejectBtnTxt: { fontSize: 13, fontWeight: '800' },
+  rejectBtnTxt: { fontSize: 13, fontWeight: '700' },
 
   // Home Screen App Logo Manager Styles
   cardSectionTitle: { fontSize: 18, fontWeight: '800', marginBottom: 6 },
