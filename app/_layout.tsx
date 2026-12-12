@@ -1,35 +1,62 @@
-// app/_layout.tsx (铁律守护：全局路由总闸)
-import { Stack } from 'expo-router';
+// 在 app/_layout.tsx 顶部确保已引入：
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { supabase } from '../lib/supabase';
 
-export default function RootLayout() {
-  return (
-    <Stack 
-      // 全局默认隐藏丑陋的原生顶栏，由我们自己手写的高颜值 Header 接管
-      screenOptions={{ headerShown: false }}
-    >
-      {/* 1. 注册核心底层：放行所有的底部 Tab 导航页面 */}
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      
-      {/* 
-        🔥 2. 架构师核心修改：正式向总闸注册 chat 文件夹！
-        加上 slide_from_right，让进入聊天室的动作像微信一样丝滑
-      */}
-      <Stack.Screen 
-        name="chat" 
-        options={{ 
-          headerShown: false,
-          animation: 'slide_from_right' 
-        }} 
-      />
-      
-      {/* 3. 注册其他可能用到的全局模态框 (如果有用到 modal.tsx) */}
-      <Stack.Screen 
-        name="modal" 
-        options={{ presentation: 'modal', headerShown: false }} 
-      />
-      
-      {/* 4. 防崩溃托底：找不到页面时的 404 捕获 */}
-      <Stack.Screen name="+not-found" options={{ title: 'Oops!' }} />
-    </Stack>
-  );
-}
+// 在 RootLayout 组件内部加入：
+useEffect(() => {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+
+  const applyIcon = (iconUrl: string) => {
+    if (!iconUrl) return;
+    try {
+      localStorage.setItem('5min_custom_app_icon_v1', iconUrl);
+      const updateLink = (rel: string, sizes?: string) => {
+        let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+        if (!el) {
+          el = document.createElement('link');
+          el.rel = rel;
+          if (sizes) el.setAttribute('sizes', sizes);
+          document.head.appendChild(el);
+        }
+        el.href = iconUrl;
+      };
+      updateLink('apple-touch-icon', '180x180');
+      updateLink('icon', '512x512');
+      updateLink('shortcut icon');
+
+      const manifest = {
+        name: '5minute.',
+        short_name: '5minute.',
+        start_url: '/',
+        display: 'standalone',
+        background_color: '#FFFFFF',
+        theme_color: '#FDCB02',
+        icons: [
+          { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ],
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      let mLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+      if (!mLink) {
+        mLink = document.createElement('link');
+        mLink.rel = 'manifest';
+        document.head.appendChild(mLink);
+      }
+      mLink.href = URL.createObjectURL(blob);
+    } catch {}
+  };
+
+  const cached = localStorage.getItem('5min_custom_app_icon_v1');
+  if (cached) applyIcon(cached);
+
+  supabase
+    .from('platform_settings')
+    .select('value')
+    .eq('key', 'app_icon_url')
+    .maybeSingle()
+    .then(({ data }) => {
+      if (data?.value) applyIcon(data.value);
+    });
+}, []);

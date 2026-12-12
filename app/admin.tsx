@@ -1,7 +1,21 @@
-// app/admin.tsx (5minute 5级权限总控台 + 商业变现中心 + 销售报表 + 订单账单 + 客服/纠纷隔离)
+// app/admin.tsx (5级权限总控台 + 施工照/执照审核与拒绝原因 + Home Screen 图标管理 + 商业变现/报表/订单/客服)
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import AdminChatTab from '../components/admin/AdminChatTab';
 import AdminMonetizationTab from '../components/admin/AdminMonetizationTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
@@ -11,30 +25,155 @@ import AdminRolesTab from '../components/admin/AdminRolesTab';
 import AdminServicesTab from '../components/admin/AdminServicesTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import { supabase } from '../lib/supabase';
+import { useTheme } from '../theme';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
-  owner: ['overview', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'roles'],
-  manager: ['overview', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'roles'],
-  super_admin: ['services', 'users', 'chat'],
-  operations_manager: ['overview', 'reports', 'orders', 'chat'],
+  owner: ['overview', 'approvals', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'app_icon', 'roles'],
+  manager: ['overview', 'approvals', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'app_icon', 'roles'],
+  super_admin: ['approvals', 'services', 'users', 'chat'],
+  operations_manager: ['overview', 'approvals', 'reports', 'orders', 'chat'],
   accountant: ['overview', 'monetization', 'reports', 'orders'],
 };
 
 const ALL_TABS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'approvals', label: 'Approvals' },
   { key: 'monetization', label: 'Monetization' },
   { key: 'reports', label: 'Reports' },
   { key: 'services', label: 'Services' },
   { key: 'users', label: 'Users' },
   { key: 'orders', label: 'Orders & Invoices' },
   { key: 'chat', label: 'Support Chat' },
+  { key: 'app_icon', label: 'Home Screen Logo' },
   { key: 'roles', label: 'Team & Roles' },
 ];
 
+const WORK_REJECT_REASONS = [
+  'Blurry, dark, or low-resolution photo',
+  'Photo contains third-party watermarks or stock images',
+  'Work shown does not match your selected service category',
+  'Contains phone numbers, QR codes, or external promotional banners',
+  'Inappropriate or unrelated image',
+];
+
+const LICENSE_REJECT_REASONS = [
+  'License photo is blurry or registration number is unreadable',
+  'Business registration / trade license has expired',
+  'Company or owner name does not match your 5minute profile',
+  'Uploaded document is not an official SSM / ACRA / trade license',
+  'Incomplete document (missing official stamp or key details)',
+];
+
+const APP_ICON_CACHE_KEY = '5min_custom_app_icon_v1';
+
+const parseJsonArray = (val: any): string[] => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return str.split(',').map((s) => s.trim()).filter(Boolean);
+};
+
+// Auto-crop & resize square PNG icon (512x512) for iOS / Android Add to Home Screen
+const optimizeSquareIconAsset = async (asset: ImagePicker.ImagePickerAsset): Promise<Blob> => {
+  if (Platform.OS === 'web') {
+    const webFile = (asset as any).file as File | undefined;
+    let objectUrl: string | null = null;
+    try {
+      const srcUri = webFile ? (objectUrl = URL.createObjectURL(webFile)) : asset.uri;
+      const pngBlob: Blob | null = await new Promise((resolve) => {
+        const img = new (window as any).Image();
+        img.onload = () => {
+          try {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+
+            const minSide = Math.min(img.width || size, img.height || size);
+            const sx = Math.max(0, Math.floor(((img.width || size) - minSide) / 2));
+            const sy = Math.max(0, Math.floor(((img.height || size) - minSide) / 2));
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            canvas.toBlob((b) => resolve(b), 'image/png', 0.92);
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = srcUri;
+      });
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (pngBlob && pngBlob.size > 0) return pngBlob;
+      if (webFile && webFile.size > 0) return webFile;
+    } catch {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (webFile && webFile.size > 0) return webFile;
+    }
+  }
+  const fallbackRes = await fetch(asset.uri);
+  return await fallbackRes.blob();
+};
+
+const applyWebAppIconImmediately = (iconUrl: string) => {
+  if (Platform.OS !== 'web' || typeof document === 'undefined' || !iconUrl) return;
+  try {
+    localStorage.setItem(APP_ICON_CACHE_KEY, iconUrl);
+
+    const setLinkTag = (relVal: string, sizes?: string) => {
+      let link = document.querySelector(`link[rel="${relVal}"]`) as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = relVal;
+        if (sizes) link.setAttribute('sizes', sizes);
+        document.head.appendChild(link);
+      }
+      link.href = iconUrl;
+    };
+
+    setLinkTag('apple-touch-icon', '180x180');
+    setLinkTag('icon', '512x512');
+    setLinkTag('shortcut icon');
+
+    const manifestObj = {
+      name: '5minute.',
+      short_name: '5minute.',
+      start_url: '/',
+      display: 'standalone',
+      background_color: '#FFFFFF',
+      theme_color: '#FDCB02',
+      icons: [
+        { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      ],
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+    let manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+    if (!manifestLink) {
+      manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      document.head.appendChild(manifestLink);
+    }
+    manifestLink.href = manifestUrl;
+  } catch {}
+};
+
 export default function AdminDashboardScreen() {
+  const { colors, isDark } = useTheme();
+
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [adminRole, setAdminRole] = useState<string>('owner');
+  const [adminUserId, setAdminUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [banner, setBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
@@ -42,21 +181,47 @@ export default function AdminDashboardScreen() {
   const [services, setServices] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
 
+  // Approvals Tab State
+  const [approvalFilter, setApprovalFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
+  const [processingApprovalKey, setProcessingApprovalKey] = useState<string | null>(null);
+  const [previewImgUrl, setPreviewImgUrl] = useState<string | null>(null);
+  const [rejectModal, setRejectModal] = useState<{
+    visible: boolean;
+    targetType: 'work' | 'license';
+    provider: any | null;
+    selectedReasons: string[];
+    customNote: string;
+  }>({
+    visible: false,
+    targetType: 'work',
+    provider: null,
+    selectedReasons: [],
+    customNote: '',
+  });
+
+  // Home Screen Logo Tab State
+  const [appIconUrl, setAppIconUrl] = useState('');
+  const [uploadingIcon, setUploadingIcon] = useState(false);
+  const [savingIcon, setSavingIcon] = useState(false);
+
   const showBanner = (type: 'error' | 'success', text: string) => {
     setBanner({ type, text });
     setTimeout(() => setBanner(null), 3500);
   };
 
-  const fetchAllAdminData = useCallback(async () => {
-    setLoading(true);
+  const fetchAllAdminData = useCallback(async (isSilent = false) => {
+    if (!isSilent) setLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const email = session?.user?.email?.toLowerCase() || '';
       if (!session || !email) {
         setAuthorized(false);
         setLoading(false);
+        setRefreshing(false);
         return;
       }
+
+      setAdminUserId(session.user.id);
 
       let resolvedRole: string | null = email === 'cosmoseedssg@gmail.com' ? 'owner' : null;
       const { data: roleRow } = await supabase
@@ -72,6 +237,7 @@ export default function AdminDashboardScreen() {
       if (!resolvedRole) {
         setAuthorized(false);
         setLoading(false);
+        setRefreshing(false);
         return;
       }
 
@@ -81,10 +247,14 @@ export default function AdminDashboardScreen() {
       const allowed = ROLE_PERMISSIONS[resolvedRole] || ['overview'];
       setActiveTab((prev) => (allowed.includes(prev) ? prev : allowed[0]));
 
-      const [profilesRes, servicesRes, ordersRes] = await Promise.all([
+      const [profilesRes, servicesRes, ordersRes, iconRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase.from('services').select('*').order('created_at', { ascending: false }),
-        supabase.from('orders').select('*, service:services(title, price_lite, category_name)').order('created_at', { ascending: false }),
+        supabase
+          .from('orders')
+          .select('*, service:services(title, price_lite, category_name)')
+          .order('created_at', { ascending: false }),
+        supabase.from('platform_settings').select('value').eq('key', 'app_icon_url').maybeSingle(),
       ]);
 
       const profileList = profilesRes.data || [];
@@ -94,19 +264,31 @@ export default function AdminDashboardScreen() {
       });
 
       setUsers(profileList);
-      setServices((servicesRes.data || []).map((s: any) => ({
-        ...s,
-        seller_name: profileMap[s.seller_id] || 'Unknown Provider',
-      })));
-      setOrders((ordersRes.data || []).map((o: any) => ({
-        ...o,
-        buyer_name: profileMap[o.buyer_id] || 'Buyer',
-        seller_name: profileMap[o.seller_id] || 'Provider',
-      })));
+      setServices(
+        (servicesRes.data || []).map((s: any) => ({
+          ...s,
+          seller_name: profileMap[s.seller_id] || 'Unknown Provider',
+        }))
+      );
+      setOrders(
+        (ordersRes.data || []).map((o: any) => ({
+          ...o,
+          buyer_name: profileMap[o.buyer_id] || 'Buyer',
+          seller_name: profileMap[o.seller_id] || 'Provider',
+        }))
+      );
+
+      if (!iconRes.error && iconRes.data?.value) {
+        setAppIconUrl(iconRes.data.value);
+      } else if (Platform.OS === 'web') {
+        const cached = localStorage.getItem(APP_ICON_CACHE_KEY);
+        if (cached) setAppIconUrl(cached);
+      }
     } catch (err: any) {
       showBanner('error', `Load error: ${err.message}`);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -114,11 +296,294 @@ export default function AdminDashboardScreen() {
     fetchAllAdminData();
   }, [fetchAllAdminData]);
 
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchAllAdminData(true);
+  }, [fetchAllAdminData]);
+
+  // Send automatic notification to provider's Support Chat when rejected
+  const notifyProviderInInbox = async (providerId: string, messageText: string) => {
+    if (!adminUserId || adminUserId === providerId) return;
+    try {
+      const { data: existing } = await supabase
+        .from('conversations')
+        .select('id')
+        .eq('buyer_id', adminUserId)
+        .eq('seller_id', providerId)
+        .limit(1)
+        .maybeSingle();
+
+      let convoId = existing?.id;
+      if (!convoId) {
+        const { data: created } = await supabase
+          .from('conversations')
+          .insert([
+            {
+              job_title: '5minute Admin Verification Notice',
+              buyer_id: adminUserId,
+              seller_id: providerId,
+              last_message: messageText,
+            },
+          ])
+          .select('id')
+          .single();
+        convoId = created?.id;
+      }
+
+      if (convoId) {
+        await supabase.from('messages').insert([
+          {
+            conversation_id: convoId,
+            sender_id: adminUserId,
+            text: messageText,
+          },
+        ]);
+        await supabase
+          .from('conversations')
+          .update({ last_message: messageText, updated_at: new Date().toISOString() })
+          .eq('id', convoId);
+      }
+    } catch {}
+  };
+
+  // Approve Past Work Photos
+  const handleApproveWork = async (provider: any) => {
+    setProcessingApprovalKey(`${provider.id}_work`);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          portfolio_verified: true,
+          portfolio_reject_reason: null,
+        })
+        .eq('id', provider.id);
+
+      if (error) {
+        const { error: fallbackErr } = await supabase
+          .from('profiles')
+          .update({ portfolio_verified: true })
+          .eq('id', provider.id);
+        if (fallbackErr) throw fallbackErr;
+      }
+
+      setUsers((prev) =>
+        prev.map((p) =>
+          p.id === provider.id
+            ? { ...p, portfolio_verified: true, portfolio_reject_reason: null }
+            : p
+        )
+      );
+      showBanner('success', `✓ Approved Past Work photos for ${provider.display_name || 'Provider'}.`);
+    } catch (err: any) {
+      showBanner('error', `Approval failed: ${err.message}`);
+    } finally {
+      setProcessingApprovalKey(null);
+    }
+  };
+
+  // Approve Business License
+  const handleApproveLicense = async (provider: any) => {
+    setProcessingApprovalKey(`${provider.id}_license`);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          license_verified: true,
+          license_reject_reason: null,
+        })
+        .eq('id', provider.id);
+
+      if (error) {
+        const { error: fallbackErr } = await supabase
+          .from('profiles')
+          .update({ license_verified: true })
+          .eq('id', provider.id);
+        if (fallbackErr) throw fallbackErr;
+      }
+
+      setUsers((prev) =>
+        prev.map((p) =>
+          p.id === provider.id
+            ? { ...p, license_verified: true, license_reject_reason: null }
+            : p
+        )
+      );
+      showBanner('success', `✓ Approved Business License for ${provider.display_name || 'Provider'}.`);
+    } catch (err: any) {
+      showBanner('error', `Approval failed: ${err.message}`);
+    } finally {
+      setProcessingApprovalKey(null);
+    }
+  };
+
+  const openRejectDialog = (provider: any, targetType: 'work' | 'license') => {
+    setRejectModal({
+      visible: true,
+      targetType,
+      provider,
+      selectedReasons: [],
+      customNote: '',
+    });
+  };
+
+  const toggleRejectReason = (reason: string) => {
+    setRejectModal((prev) => {
+      const exists = prev.selectedReasons.includes(reason);
+      return {
+        ...prev,
+        selectedReasons: exists
+          ? prev.selectedReasons.filter((r) => r !== reason)
+          : [...prev.selectedReasons, reason],
+      };
+    });
+  };
+
+  const confirmRejectSubmission = async () => {
+    const { provider, targetType, selectedReasons, customNote } = rejectModal;
+    if (!provider) return;
+
+    const parts = [...selectedReasons];
+    if (customNote.trim()) parts.push(customNote.trim());
+    if (parts.length === 0) {
+      showBanner('error', 'Please select at least one rejection reason.');
+      return;
+    }
+
+    const combinedReason = parts.join(' · ');
+    setRejectModal((prev) => ({ ...prev, visible: false }));
+    setProcessingApprovalKey(`${provider.id}_${targetType}`);
+
+    try {
+      if (targetType === 'work') {
+        const { error } = await supabase
+          .from('profiles')
+          .update({
+            portfolio_verified: false,
+            portfolio_reject_reason: combinedReason,
+          })
+          .eq('id', provider.id);
+
+        if (error) {
+          throw new Error('Please run the SQL to add portfolio_reject_reason column first.');
+        }
+
+        setUsers((prev) =>
+          prev.map((p) =>
+            p.id === provider.id
+              ? { ...p, portfolio_verified: false, portfolio_reject_reason: combinedReason }
+              : p
+          )
+        );
+
+        await notifyProviderInInbox(
+          provider.id,
+          `⚠️ Your Past Work Photos were not approved. Reason: ${combinedReason}. Please update your photos in Service Provider Profile.`
+        );
+        showBanner('success', 'Rejected Past Work photos & notified provider.');
+      } else {
+        const { error } = await supabase
+          .from('profiles')
+          .update({
+            license_verified: false,
+            license_reject_reason: combinedReason,
+          })
+          .eq('id', provider.id);
+
+        if (error) {
+          throw new Error('Please run the SQL to add license_reject_reason column first.');
+        }
+
+        setUsers((prev) =>
+          prev.map((p) =>
+            p.id === provider.id
+              ? { ...p, license_verified: false, license_reject_reason: combinedReason }
+              : p
+          )
+        );
+
+        await notifyProviderInInbox(
+          provider.id,
+          `⚠️ Your Business License verification was not approved. Reason: ${combinedReason}. Please re-upload a clear document in Service Provider Profile.`
+        );
+        showBanner('success', 'Rejected Business License & notified provider.');
+      }
+    } catch (err: any) {
+      showBanner('error', err.message);
+    } finally {
+      setProcessingApprovalKey(null);
+    }
+  };
+
+  // Pick & Upload Home Screen Square Logo
+  const handlePickHomeScreenIcon = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.9,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setUploadingIcon(true);
+      try {
+        const asset = result.assets[0];
+        const fileName = `app_homescreen_icon_${Date.now()}.png`;
+        const blob = await optimizeSquareIconAsset(asset);
+
+        const { error: upErr } = await supabase.storage
+          .from('avatars')
+          .upload(fileName, blob, { contentType: 'image/png', upsert: true });
+        if (upErr) throw upErr;
+
+        const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
+        if (data?.publicUrl) {
+          setAppIconUrl(data.publicUrl);
+          showBanner('success', 'Logo uploaded! Tap "Save & Apply Home Screen Logo" below.');
+        }
+      } catch (err: any) {
+        showBanner('error', `Icon upload failed: ${err.message}`);
+      } finally {
+        setUploadingIcon(false);
+      }
+    }
+  };
+
+  const handleSaveHomeScreenIcon = async () => {
+    const cleanUrl = appIconUrl.trim();
+    if (!cleanUrl) {
+      showBanner('error', 'Please upload a square logo or paste an image URL first.');
+      return;
+    }
+
+    setSavingIcon(true);
+    try {
+      applyWebAppIconImmediately(cleanUrl);
+
+      const { error } = await supabase.from('platform_settings').upsert({
+        key: 'app_icon_url',
+        value: cleanUrl,
+        updated_at: new Date().toISOString(),
+      });
+
+      if (error) {
+        showBanner('success', 'Applied locally! Run platform_settings SQL to sync across all devices.');
+      } else {
+        showBanner('success', 'Home Screen Logo saved! Re-add to Home Screen on your phone to see it.');
+      }
+    } catch (err: any) {
+      showBanner('error', `Save failed: ${err.message}`);
+    } finally {
+      setSavingIcon(false);
+    }
+  };
+
   if (authorized === false) {
     return (
       <SafeAreaView style={styles.center}>
         <Text style={{ fontSize: 48, marginBottom: 12 }}>🚫</Text>
-        <Text style={{ fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 8 }}>Access Restricted</Text>
+        <Text style={{ fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 8 }}>
+          Access Restricted
+        </Text>
         <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 24, textAlign: 'center' }}>
           Your email is not assigned to any Admin role. Ask the Owner or Manager to grant access.
         </Text>
@@ -133,8 +598,43 @@ export default function AdminDashboardScreen() {
   const isOwner = adminRole === 'owner';
   const canDeleteServices = adminRole === 'owner' || adminRole === 'manager';
 
+  // Compute pending count for Approvals tab badge
+  const pendingApprovalCount = users.filter((p) => {
+    const hasWork = parseJsonArray(p.portfolio_images).length > 0;
+    const hasLic = !!(p.license_doc_url || p.certifications);
+    const workPending = hasWork && !p.portfolio_verified && !p.portfolio_reject_reason;
+    const licPending = hasLic && !p.license_verified && !p.license_reject_reason;
+    return workPending || licPending;
+  }).length;
+
+  const filteredApprovalUsers = users.filter((p) => {
+    const hasWork = parseJsonArray(p.portfolio_images).length > 0;
+    const hasLic = !!(p.license_doc_url || p.certifications);
+    if (!hasWork && !hasLic) return false;
+
+    const workPending = hasWork && !p.portfolio_verified && !p.portfolio_reject_reason;
+    const licPending = hasLic && !p.license_verified && !p.license_reject_reason;
+
+    const workRejected = hasWork && !p.portfolio_verified && !!p.portfolio_reject_reason;
+    const licRejected = hasLic && !p.license_verified && !!p.license_reject_reason;
+
+    const workApproved = hasWork && !!p.portfolio_verified;
+    const licApproved = hasLic && !!p.license_verified;
+
+    if (approvalFilter === 'pending') return workPending || licPending;
+    if (approvalFilter === 'rejected') return workRejected || licRejected;
+    if (approvalFilter === 'approved') return workApproved || licApproved;
+    return true;
+  });
+
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const primaryText = isDark ? colors.text : '#222325';
+  const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const activeReasonOptions =
+    rejectModal.targetType === 'work' ? WORK_REJECT_REASONS : LICENSE_REJECT_REASONS;
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.replace('/(tabs)/two')} style={styles.headerBtn}>
           <Text style={styles.headerBackTxt}>← Profile</Text>
@@ -143,24 +643,61 @@ export default function AdminDashboardScreen() {
           <Text style={styles.headerTitle}>🛡️ 5minute Admin</Text>
           <Text style={styles.headerSub}>Role: {adminRole.replace('_', ' ').toUpperCase()}</Text>
         </View>
-        <TouchableOpacity onPress={fetchAllAdminData} style={styles.headerBtn}>
+        <TouchableOpacity onPress={() => fetchAllAdminData()} style={styles.headerBtn}>
           <Text style={styles.refreshTxt}>↻ Refresh</Text>
         </TouchableOpacity>
       </View>
 
       {banner && (
-        <View style={[styles.banner, banner.type === 'success' ? styles.bannerSuccess : styles.bannerError]}>
-          <Text style={[styles.bannerTxt, { color: banner.type === 'success' ? '#065F46' : '#BE123C' }]}>{banner.text}</Text>
+        <View
+          style={[
+            styles.banner,
+            banner.type === 'success' ? styles.bannerSuccess : styles.bannerError,
+          ]}
+        >
+          <Text
+            style={[
+              styles.bannerTxt,
+              { color: banner.type === 'success' ? '#065F46' : '#BE123C' },
+            ]}
+          >
+            {banner.text}
+          </Text>
         </View>
       )}
 
-      <View style={styles.tabBarWrapper}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBarScroll}>
+      <View
+        style={[
+          styles.tabBarWrapper,
+          { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderColor: hairline },
+        ]}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabBarScroll}
+        >
           {allowedTabs.map((tab) => {
             const isActive = activeTab === tab.key;
+            const labelText =
+              tab.key === 'approvals' && pendingApprovalCount > 0
+                ? `${tab.label} (${pendingApprovalCount})`
+                : tab.label;
             return (
-              <TouchableOpacity key={tab.key} style={[styles.tabItem, isActive && styles.tabItemActive]} onPress={() => setActiveTab(tab.key)}>
-                <Text style={[styles.tabTxt, isActive && styles.tabTxtActive]}>{tab.label}</Text>
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.tabItem, isActive && styles.tabItemActive]}
+                onPress={() => setActiveTab(tab.key)}
+              >
+                <Text
+                  style={[
+                    styles.tabTxt,
+                    { color: isActive ? primaryText : secondaryText },
+                    isActive && styles.tabTxtActive,
+                  ]}
+                >
+                  {labelText}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -168,7 +705,9 @@ export default function AdminDashboardScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator size="large" color="#FDCB02" /></View>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#FDCB02" />
+        </View>
       ) : (
         <View style={{ flex: 1 }}>
           {activeTab === 'overview' && (
@@ -181,6 +720,332 @@ export default function AdminDashboardScreen() {
               showBanner={showBanner}
             />
           )}
+
+          {/* PAST WORK & BUSINESS LICENSE APPROVALS TAB */}
+          {activeTab === 'approvals' && (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.adminScrollBody,
+                { backgroundColor: isDark ? colors.bg : '#F7F7F7' },
+              ]}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />
+              }
+            >
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.subPillsRow}
+              >
+                {[
+                  { id: 'pending', label: `Pending Review (${pendingApprovalCount})` },
+                  { id: 'approved', label: 'Approved' },
+                  { id: 'rejected', label: 'Rejected' },
+                  { id: 'all', label: 'All Submissions' },
+                ].map((pill) => {
+                  const active = approvalFilter === pill.id;
+                  return (
+                    <TouchableOpacity
+                      key={pill.id}
+                      style={[
+                        styles.filterPill,
+                        {
+                          backgroundColor: active ? '#FDCB02' : colors.surface,
+                          borderColor: active ? '#FDCB02' : colors.border,
+                        },
+                      ]}
+                      onPress={() => setApprovalFilter(pill.id as any)}
+                    >
+                      <Text
+                        style={[
+                          styles.filterPillTxt,
+                          { color: active ? '#18181B' : secondaryText },
+                          active && { fontWeight: '800' },
+                        ]}
+                      >
+                        {pill.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {filteredApprovalUsers.length === 0 ? (
+                <View
+                  style={[
+                    styles.approvalCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border, alignItems: 'center', paddingVertical: 40 },
+                  ]}
+                >
+                  <Text style={{ fontSize: 34, marginBottom: 8 }}>✅</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: primaryText, marginBottom: 4 }}>
+                    No submissions in "{approvalFilter}"
+                  </Text>
+                  <Text style={{ fontSize: 13, color: secondaryText, textAlign: 'center' }}>
+                    Uploaded Past Work photos and Business Licenses from providers will appear here.
+                  </Text>
+                </View>
+              ) : (
+                filteredApprovalUsers.map((prov) => {
+                  const pName = prov.display_name || prov.full_name || 'Service Provider';
+                  const workImgs = parseJsonArray(prov.portfolio_images);
+                  const hasWork = workImgs.length > 0;
+                  const hasLic = !!(prov.license_doc_url || prov.certifications);
+
+                  return (
+                    <View
+                      key={prov.id}
+                      style={[
+                        styles.approvalCard,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      {/* Provider Info Row */}
+                      <View style={[styles.provHeaderRow, { borderBottomColor: hairline }]}>
+                        {prov.avatar_url ? (
+                          <Image source={{ uri: prov.avatar_url }} style={styles.provAvatar} />
+                        ) : (
+                          <View style={styles.provAvatarFallback}>
+                            <Text style={{ fontWeight: '800', color: '#18181B' }}>
+                              {pName.charAt(0).toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.provName, { color: primaryText }]}>{pName}</Text>
+                          <Text style={[styles.provMeta, { color: secondaryText }]}>
+                            {[prov.primary_category, prov.sub_category].filter(Boolean).join(' › ') ||
+                              'Local Provider'}{' '}
+                            · {prov.service_state || 'Malaysia'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[
+                            styles.viewPageMiniBtn,
+                            { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                          ]}
+                          onPress={() =>
+                            router.push({ pathname: '/public-profile', params: { id: prov.id } })
+                          }
+                        >
+                          <Text style={[styles.viewPageMiniTxt, { color: primaryText }]}>
+                            View Page
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* 1. Past Work Photos Section */}
+                      {hasWork && (
+                        <View style={styles.subReviewBlock}>
+                          <View style={styles.subReviewHeader}>
+                            <Text style={[styles.subReviewTitle, { color: primaryText }]}>
+                              Past Work Photos ({workImgs.length})
+                            </Text>
+
+                            <View
+                              style={[
+                                styles.statusTag,
+                                {
+                                  backgroundColor: prov.portfolio_verified
+                                    ? colors.successSoft
+                                    : prov.portfolio_reject_reason
+                                    ? colors.dangerSoft
+                                    : colors.brandSoft,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.statusTagTxt,
+                                  {
+                                    color: prov.portfolio_verified
+                                      ? colors.success
+                                      : prov.portfolio_reject_reason
+                                      ? colors.danger
+                                      : isDark
+                                      ? colors.brand
+                                      : '#854D0E',
+                                  },
+                                ]}
+                              >
+                                {prov.portfolio_verified
+                                  ? 'APPROVED'
+                                  : prov.portfolio_reject_reason
+                                  ? 'REJECTED'
+                                  : 'PENDING REVIEW'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {prov.portfolio_reject_reason ? (
+                            <View
+                              style={[
+                                styles.rejectNoteBox,
+                                { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                              ]}
+                            >
+                              <Text style={[styles.rejectNoteTxt, { color: colors.danger }]}>
+                                Rejected Reason: {prov.portfolio_reject_reason}
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          <View style={styles.workGrid}>
+                            {workImgs.map((imgUrl, idx) => (
+                              <TouchableOpacity
+                                key={`${prov.id}_w_${idx}`}
+                                style={[styles.workThumbBox, { borderColor: colors.border }]}
+                                onPress={() => setPreviewImgUrl(imgUrl)}
+                              >
+                                <Image source={{ uri: imgUrl }} style={styles.workThumbImg} />
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+
+                          <View style={styles.decisionRow}>
+                            <TouchableOpacity
+                              style={styles.approveBtn}
+                              disabled={processingApprovalKey === `${prov.id}_work`}
+                              onPress={() => handleApproveWork(prov)}
+                            >
+                              <Text style={styles.approveBtnTxt}>✓ Approve Work</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={[
+                                styles.rejectBtn,
+                                { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                              ]}
+                              disabled={processingApprovalKey === `${prov.id}_work`}
+                              onPress={() => openRejectDialog(prov, 'work')}
+                            >
+                              <Text style={[styles.rejectBtnTxt, { color: colors.danger }]}>
+                                ✕ Reject & Give Reason
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
+
+                      {/* 2. Business License Section */}
+                      {hasLic && (
+                        <View
+                          style={[
+                            styles.subReviewBlock,
+                            hasWork && { borderTopWidth: 1, borderTopColor: hairline, paddingTop: 14 },
+                          ]}
+                        >
+                          <View style={styles.subReviewHeader}>
+                            <Text style={[styles.subReviewTitle, { color: primaryText }]}>
+                              Business License & Registration
+                            </Text>
+
+                            <View
+                              style={[
+                                styles.statusTag,
+                                {
+                                  backgroundColor: prov.license_verified
+                                    ? colors.successSoft
+                                    : prov.license_reject_reason
+                                    ? colors.dangerSoft
+                                    : colors.brandSoft,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.statusTagTxt,
+                                  {
+                                    color: prov.license_verified
+                                      ? colors.success
+                                      : prov.license_reject_reason
+                                      ? colors.danger
+                                      : isDark
+                                      ? colors.brand
+                                      : '#854D0E',
+                                  },
+                                ]}
+                              >
+                                {prov.license_verified
+                                  ? 'VERIFIED'
+                                  : prov.license_reject_reason
+                                  ? 'REJECTED'
+                                  : 'PENDING REVIEW'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {prov.license_type ? (
+                            <Text style={[styles.licInfoTxt, { color: secondaryText }]}>
+                              • Type: {prov.license_type}
+                            </Text>
+                          ) : null}
+                          {prov.certifications ? (
+                            <Text style={[styles.licInfoTxt, { color: secondaryText }]}>
+                              • Registration No: {prov.certifications}
+                            </Text>
+                          ) : null}
+
+                          {prov.license_reject_reason ? (
+                            <View
+                              style={[
+                                styles.rejectNoteBox,
+                                { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                              ]}
+                            >
+                              <Text style={[styles.rejectNoteTxt, { color: colors.danger }]}>
+                                Rejected Reason: {prov.license_reject_reason}
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {prov.license_doc_url ? (
+                            <TouchableOpacity
+                              style={[styles.licImgPreviewBox, { borderColor: colors.borderStrong }]}
+                              onPress={() => setPreviewImgUrl(prov.license_doc_url)}
+                            >
+                              <Image
+                                source={{ uri: prov.license_doc_url }}
+                                style={styles.licImgPreview}
+                              />
+                              <View style={styles.tapEnlargeBadge}>
+                                <Text style={styles.tapEnlargeTxt}>Tap to inspect document</Text>
+                              </View>
+                            </TouchableOpacity>
+                          ) : null}
+
+                          <View style={styles.decisionRow}>
+                            <TouchableOpacity
+                              style={styles.approveBtn}
+                              disabled={processingApprovalKey === `${prov.id}_license`}
+                              onPress={() => handleApproveLicense(prov)}
+                            >
+                              <Text style={styles.approveBtnTxt}>✓ Approve License</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={[
+                                styles.rejectBtn,
+                                { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                              ]}
+                              disabled={processingApprovalKey === `${prov.id}_license`}
+                              onPress={() => openRejectDialog(prov, 'license')}
+                            >
+                              <Text style={[styles.rejectBtnTxt, { color: colors.danger }]}>
+                                ✕ Reject & Give Reason
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+          )}
+
           {activeTab === 'monetization' && (
             <AdminMonetizationTab
               canEditPricing={isOwner}
@@ -188,6 +1053,7 @@ export default function AdminDashboardScreen() {
               onRefreshParent={fetchAllAdminData}
             />
           )}
+
           {activeTab === 'reports' && (
             <AdminReportsTab
               orders={orders}
@@ -196,6 +1062,7 @@ export default function AdminDashboardScreen() {
               showBanner={showBanner}
             />
           )}
+
           {activeTab === 'services' && (
             <AdminServicesTab
               services={services}
@@ -204,6 +1071,7 @@ export default function AdminDashboardScreen() {
               canDeleteServices={canDeleteServices}
             />
           )}
+
           {activeTab === 'users' && (
             <AdminUsersTab
               users={users}
@@ -212,11 +1080,244 @@ export default function AdminDashboardScreen() {
               canDeleteRecords={isOwner}
             />
           )}
+
           {activeTab === 'orders' && <AdminOrdersTab orders={orders} />}
+
           {activeTab === 'chat' && <AdminChatTab users={users} showBanner={showBanner} />}
+
+          {/* HOME SCREEN LOGO (ADD TO HOME SCREEN) MANAGER TAB */}
+          {activeTab === 'app_icon' && (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.adminScrollBody,
+                { backgroundColor: isDark ? colors.bg : '#F7F7F7' },
+              ]}
+            >
+              <View
+                style={[
+                  styles.approvalCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.cardSectionTitle, { color: primaryText }]}>
+                  Add to Home Screen App Logo
+                </Text>
+                <Text style={[styles.cardSectionSub, { color: secondaryText }]}>
+                  Upload a square icon (512×512 or 1024×1024 recommended). This logo appears on iPhone and Android Home Screens when users save the web app.
+                </Text>
+
+                {/* Live Phone Squircle Icon Preview */}
+                <View
+                  style={[
+                    styles.phoneIconPreviewStage,
+                    { backgroundColor: isDark ? colors.bg : '#F7F7F7', borderColor: hairline },
+                  ]}
+                >
+                  <View style={styles.iosSquircleIcon}>
+                    {appIconUrl ? (
+                      <Image source={{ uri: appIconUrl }} style={styles.iosSquircleImg} />
+                    ) : (
+                      <View style={styles.defaultYellowIcon}>
+                        <Text style={styles.defaultIconFive}>5</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={[styles.iosIconLabel, { color: primaryText }]}>5minute.</Text>
+                  <Text style={[styles.iosIconHint, { color: colors.textMuted }]}>
+                    Home Screen Icon Preview
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[
+                    styles.uploadIconBtn,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                  ]}
+                  onPress={handlePickHomeScreenIcon}
+                  disabled={uploadingIcon}
+                >
+                  {uploadingIcon ? (
+                    <ActivityIndicator size="small" color="#FDCB02" />
+                  ) : (
+                    <Text style={[styles.uploadIconBtnTxt, { color: primaryText }]}>
+                      📷 Upload Square Logo (PNG / JPG)
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                <Text style={[styles.inputFieldLabel, { color: secondaryText }]}>
+                  Or Paste Direct Square Logo URL
+                </Text>
+                <TextInput
+                  style={[
+                    styles.textInputBox,
+                    {
+                      backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                      borderColor: colors.borderStrong,
+                      color: primaryText,
+                    },
+                  ]}
+                  placeholder="https://..."
+                  placeholderTextColor={colors.textMuted}
+                  value={appIconUrl}
+                  onChangeText={setAppIconUrl}
+                  autoCapitalize="none"
+                />
+
+                <TouchableOpacity
+                  style={styles.saveBrandBtn}
+                  onPress={handleSaveHomeScreenIcon}
+                  disabled={savingIcon}
+                >
+                  {savingIcon ? (
+                    <ActivityIndicator color="#18181B" />
+                  ) : (
+                    <Text style={styles.saveBrandBtnTxt}>Save & Apply Home Screen Logo</Text>
+                  )}
+                </TouchableOpacity>
+
+                <View
+                  style={[
+                    styles.howToRefreshBox,
+                    { backgroundColor: colors.surfaceMuted, borderColor: hairline },
+                  ]}
+                >
+                  <Text style={[styles.howToTitle, { color: primaryText }]}>
+                    How to refresh the icon on your phone:
+                  </Text>
+                  <Text style={[styles.howToStep, { color: secondaryText }]}>
+                    1. Delete the existing "5minute." icon from your iPhone or Android Home Screen.
+                  </Text>
+                  <Text style={[styles.howToStep, { color: secondaryText }]}>
+                    2. Open the website in Safari / Chrome and refresh once.
+                  </Text>
+                  <Text style={[styles.howToStep, { color: secondaryText }]}>
+                    3. Tap Share → "Add to Home Screen" to install with the updated logo.
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+          )}
+
           {activeTab === 'roles' && <AdminRolesTab currentRole={adminRole} showBanner={showBanner} />}
         </View>
       )}
+
+      {/* REJECTION REASON SELECTION MODAL */}
+      <Modal visible={rejectModal.visible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.rejectModalCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.rejectModalTitle, { color: primaryText }]}>
+              {rejectModal.targetType === 'work'
+                ? 'Reject Past Work Photos'
+                : 'Reject Business License'}
+            </Text>
+            <Text style={[styles.rejectModalSub, { color: secondaryText }]}>
+              Select the reason(s) so {rejectModal.provider?.display_name || 'the provider'} knows what to fix and re-upload:
+            </Text>
+
+            <View style={{ gap: 8, marginBottom: 14 }}>
+              {activeReasonOptions.map((reason) => {
+                const checked = rejectModal.selectedReasons.includes(reason);
+                return (
+                  <TouchableOpacity
+                    key={reason}
+                    activeOpacity={0.75}
+                    style={[
+                      styles.reasonOptionRow,
+                      {
+                        backgroundColor: checked ? colors.dangerSoft : colors.surfaceMuted,
+                        borderColor: checked ? colors.danger : colors.border,
+                      },
+                    ]}
+                    onPress={() => toggleRejectReason(reason)}
+                  >
+                    <View
+                      style={[
+                        styles.checkSquare,
+                        { borderColor: checked ? colors.danger : colors.borderStrong },
+                        checked && { backgroundColor: colors.danger },
+                      ]}
+                    >
+                      {checked && <Text style={styles.checkSquareMark}>✓</Text>}
+                    </View>
+                    <Text
+                      style={[
+                        styles.reasonOptionTxt,
+                        { color: checked ? colors.danger : primaryText },
+                      ]}
+                    >
+                      {reason}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.inputFieldLabel, { color: secondaryText }]}>
+              Additional Note for Provider (Optional)
+            </Text>
+            <TextInput
+              style={[
+                styles.textInputBox,
+                {
+                  minHeight: 74,
+                  textAlignVertical: 'top',
+                  backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                  borderColor: colors.borderStrong,
+                  color: primaryText,
+                },
+              ]}
+              multiline
+              placeholder="Write extra instructions if needed..."
+              placeholderTextColor={colors.textMuted}
+              value={rejectModal.customNote}
+              onChangeText={(txt) => setRejectModal((prev) => ({ ...prev, customNote: txt }))}
+            />
+
+            <View style={styles.modalActionsRow}>
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, { backgroundColor: colors.surfaceMuted }]}
+                onPress={() => setRejectModal((prev) => ({ ...prev, visible: false }))}
+              >
+                <Text style={[styles.modalCancelTxt, { color: secondaryText }]}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.modalConfirmRejectBtn}
+                onPress={confirmRejectSubmission}
+              >
+                <Text style={styles.modalConfirmRejectTxt}>Confirm Reject</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* FULLSCREEN IMAGE INSPECTION LIGHTBOX */}
+      <Modal visible={!!previewImgUrl} transparent animationType="fade">
+        <View style={styles.lightboxOverlay}>
+          <TouchableOpacity
+            style={styles.lightboxCloseBtn}
+            onPress={() => setPreviewImgUrl(null)}
+          >
+            <Text style={styles.lightboxCloseTxt}>✕ Close</Text>
+          </TouchableOpacity>
+          {previewImgUrl ? (
+            <Image
+              source={{ uri: previewImgUrl }}
+              style={styles.lightboxImg}
+              resizeMode="contain"
+            />
+          ) : null}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -226,7 +1327,14 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#FFF' },
   backHomeBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 10 },
   backHomeTxt: { fontSize: 14, fontWeight: '900', color: '#1E1E1E' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#1E1E1E' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#1E1E1E',
+  },
   headerBtn: { paddingVertical: 6, paddingHorizontal: 4 },
   headerBackTxt: { color: '#FDCB02', fontSize: 13, fontWeight: '800' },
   headerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
@@ -238,8 +1346,269 @@ const styles = StyleSheet.create({
   bannerTxt: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
   tabBarWrapper: { backgroundColor: '#FFF', borderBottomWidth: 1, borderColor: '#E2E8F0' },
   tabBarScroll: { paddingHorizontal: 10 },
-  tabItem: { paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
+  tabItem: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    borderBottomWidth: 3,
+    borderColor: 'transparent',
+  },
   tabItemActive: { borderColor: '#FDCB02' },
   tabTxt: { fontSize: 13, fontWeight: '700', color: '#64748B' },
-  tabTxtActive: { color: '#1E1E1E', fontWeight: '900' }
+  tabTxtActive: { fontWeight: '900' },
+
+  adminScrollBody: { padding: 16, paddingBottom: 120, flexGrow: 1 },
+  subPillsRow: { gap: 8, paddingBottom: 14 },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  filterPillTxt: { fontSize: 12, fontWeight: '600' },
+
+  approvalCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 18,
+    marginBottom: 14,
+  },
+  provHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  provAvatar: { width: 42, height: 42, borderRadius: 21 },
+  provAvatarFallback: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FEF9C3',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  provName: { fontSize: 16, fontWeight: '800' },
+  provMeta: { fontSize: 12, marginTop: 2 },
+  viewPageMiniBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  viewPageMiniTxt: { fontSize: 12, fontWeight: '700' },
+
+  subReviewBlock: { marginBottom: 6 },
+  subReviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  subReviewTitle: { fontSize: 14, fontWeight: '800' },
+  statusTag: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6 },
+  statusTagTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+
+  rejectNoteBox: {
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  rejectNoteTxt: { fontSize: 12, fontWeight: '700', lineHeight: 17 },
+
+  workGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
+  workThumbBox: {
+    width: 96,
+    height: 96,
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  workThumbImg: { width: 96, height: 96, resizeMode: 'cover' },
+
+  licInfoTxt: { fontSize: 13, lineHeight: 20, marginBottom: 2 },
+  licImgPreviewBox: {
+    marginTop: 8,
+    marginBottom: 12,
+    width: 240,
+    height: 140,
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  licImgPreview: { width: 240, height: 140, resizeMode: 'cover' },
+  tapEnlargeBadge: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    backgroundColor: 'rgba(24,24,27,0.75)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
+  },
+  tapEnlargeTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '600' },
+
+  decisionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  approveBtn: {
+    flex: 1,
+    backgroundColor: '#15803D',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  approveBtnTxt: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  rejectBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  rejectBtnTxt: { fontSize: 13, fontWeight: '800' },
+
+  // Home Screen App Logo Manager Styles
+  cardSectionTitle: { fontSize: 18, fontWeight: '800', marginBottom: 6 },
+  cardSectionSub: { fontSize: 13, lineHeight: 19, marginBottom: 18 },
+  phoneIconPreviewStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 26,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 18,
+  },
+  iosSquircleIcon: {
+    width: 84,
+    height: 84,
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  iosSquircleImg: { width: 84, height: 84, resizeMode: 'cover' },
+  defaultYellowIcon: {
+    width: 84,
+    height: 84,
+    backgroundColor: '#FDCB02',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  defaultIconFive: { fontSize: 44, fontWeight: '900', color: '#18181B' },
+  iosIconLabel: { fontSize: 13, fontWeight: '700', marginTop: 8 },
+  iosIconHint: { fontSize: 11, marginTop: 2 },
+
+  uploadIconBtn: {
+    paddingVertical: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  uploadIconBtnTxt: { fontSize: 14, fontWeight: '700' },
+  inputFieldLabel: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  textInputBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 14,
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
+  saveBrandBtn: {
+    backgroundColor: '#FDCB02',
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  saveBrandBtnTxt: { fontSize: 15, fontWeight: '800', color: '#18181B' },
+  howToRefreshBox: {
+    marginTop: 20,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 6,
+  },
+  howToTitle: { fontSize: 13, fontWeight: '800', marginBottom: 2 },
+  howToStep: { fontSize: 12, lineHeight: 18 },
+
+  // Reject Reason Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  rejectModalCard: {
+    width: '100%',
+    maxWidth: 480,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 22,
+  },
+  rejectModalTitle: { fontSize: 18, fontWeight: '800', marginBottom: 6 },
+  rejectModalSub: { fontSize: 13, lineHeight: 19, marginBottom: 16 },
+  reasonOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 10,
+  },
+  checkSquare: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkSquareMark: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  reasonOptionTxt: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  modalActionsRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  modalCancelTxt: { fontSize: 14, fontWeight: '700' },
+  modalConfirmRejectBtn: {
+    flex: 1,
+    backgroundColor: '#E11D48',
+    paddingVertical: 13,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  modalConfirmRejectTxt: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+
+  // Lightbox
+  lightboxOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  lightboxCloseBtn: {
+    position: 'absolute',
+    top: 48,
+    right: 22,
+    backgroundColor: '#FDCB02',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    zIndex: 20,
+  },
+  lightboxCloseTxt: { fontSize: 13, fontWeight: '800', color: '#18181B' },
+  lightboxImg: { width: '100%', height: '78%' },
 });
