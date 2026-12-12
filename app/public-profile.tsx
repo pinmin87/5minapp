@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Fiverr iOS Full-Width UI/UX + Owner-Only Pending Status + 5minute. Watermark on Work & License Photos)
+// app/public-profile.tsx (Fiverr iOS Clean UI/UX + Overview & Packages Tabs + Subtle 5minute. Watermark)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -82,26 +82,19 @@ const openSafeUrl = (rawUrl: string) => {
   }
 };
 
-// Reusable 5minute. Watermark Overlay for Past Work & Business License Photos
+// Light, non-intrusive 5minute. Watermark Overlay
 function FiveMinuteWatermark({ large = false }: { large?: boolean }) {
   return (
     <View style={styles.watermarkLayer} pointerEvents="none">
-      {/* Diagonal Repeating Brand Watermark */}
       <View style={styles.watermarkCenterWrap}>
         <Text style={[styles.watermarkDiagTxt, large && styles.watermarkDiagTxtLarge]}>
           5minute.
         </Text>
-        {large && (
-          <Text style={styles.watermarkDiagSub}>
-            VERIFIED LOCAL MARKETPLACE · 5MINUTE.
-          </Text>
-        )}
       </View>
 
-      {/* Bottom-Right Corner Brand Stamp */}
       <View style={[styles.watermarkCornerBadge, large && styles.watermarkCornerBadgeLarge]}>
         <Text style={[styles.watermarkCornerTxt, large && styles.watermarkCornerTxtLarge]}>
-          5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+          5minute<Text style={{ color: 'rgba(253, 203, 2, 0.85)' }}>.</Text>
         </Text>
       </View>
     </View>
@@ -120,6 +113,7 @@ export default function PublicProfileScreen() {
   const horizontalPad = 18;
   const cardGap = 12;
   const cardWidth = Math.floor((width - horizontalPad * 2 - cardGap * (numCols - 1)) / numCols);
+  const galleryCardHeight = Math.round(cardWidth * 0.78);
 
   const [profile, setProfile] = useState<any>(null);
   const [services, setServices] = useState<any[]>([]);
@@ -127,9 +121,8 @@ export default function PublicProfileScreen() {
   const [contacting, setContacting] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
-  const [activeSectionTab, setActiveSectionTab] = useState<'all' | 'services' | 'work' | 'packages'>('all');
+  const [activeSectionTab, setActiveSectionTab] = useState<'all' | 'packages'>('all');
 
-  // Lightbox Modal State (supports gallery index navigation + license preview)
   const [lightboxState, setLightboxState] = useState<{
     visible: boolean;
     images: string[];
@@ -319,8 +312,8 @@ export default function PublicProfileScreen() {
     profile.services_offered ||
     (categoryDisplay ? `${categoryDisplay}${displaySkills.length > 0 ? ` — ${displaySkills.join(', ')}` : ''}` : '');
 
-  // Determine whether License & Training card should render for current viewer
-  const hasPublicLicenseInfo = isLicenseVerified && (profile.license_type || profile.certifications || profile.license_doc_url);
+  const hasPublicLicenseInfo =
+    isLicenseVerified && (profile.license_type || profile.certifications || profile.license_doc_url);
   const hasTrainingInfo = !!profile.education;
   const showLicenseSection = isOwner
     ? !!(profile.certifications || profile.license_doc_url || profile.education)
@@ -359,7 +352,6 @@ export default function PublicProfileScreen() {
           <Text style={[styles.tagline, { color: secondaryText }]}>{profile.title}</Text>
         ) : null}
 
-        {/* Trust Badges (Only Verified badges shown publicly; never Pending) */}
         {(profile.is_subscribed || isLicenseVerified) && (
           <View style={styles.badgesWrap}>
             {profile.is_subscribed && (
@@ -443,7 +435,7 @@ export default function PublicProfileScreen() {
                 onPress={handleOpenWhatsApp}
               >
                 <Text style={styles.whatsappDirectTxt}>
-                  💬 WhatsApp Direct (+{cleanWa}) · Tap to Test
+                  💬 WhatsApp Direct (+{cleanWa})
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -455,7 +447,7 @@ export default function PublicProfileScreen() {
             )}
           </View>
         ) : (
-          <View style={[styles.visitorCtaRow, isTablet || isDesktop ? styles.visitorCtaRowWide : null]}>
+          <View style={[styles.visitorCtaRow, (isTablet || isDesktop) ? styles.visitorCtaRowWide : null]}>
             {hasWhatsAppDirect && (
               <TouchableOpacity
                 style={[styles.whatsappDirectBtn, (isTablet || isDesktop) && { flex: 1 }]}
@@ -498,7 +490,7 @@ export default function PublicProfileScreen() {
         )}
       </View>
 
-      {/* Fiverr iOS Section Filter Tabs */}
+      {/* Fiverr iOS Underline Section Tabs (Overview & Packages only) */}
       <View
         style={[
           styles.sectionTabsBar,
@@ -507,8 +499,6 @@ export default function PublicProfileScreen() {
       >
         {[
           { id: 'all', label: 'Overview' },
-          { id: 'services', label: 'Services' },
-          { id: 'work', label: 'Past Work' },
           { id: 'packages', label: `Packages (${services.length})` },
         ].map((tab) => {
           const active = activeSectionTab === tab.id;
@@ -538,87 +528,165 @@ export default function PublicProfileScreen() {
         })}
       </View>
 
-      {/* 2x2 Key Facts Strip */}
-      {(activeSectionTab === 'all' || activeSectionTab === 'services') && (
-        <View
-          style={[
-            styles.statsGrid,
-            { backgroundColor: colors.surface, borderBottomColor: hairline },
-          ]}
-        >
-          <View style={styles.statBox}>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>LOCATION</Text>
-            <Text style={[styles.statValue, { color: primaryText }]}>
-              {profile.service_state || profile.country || 'Malaysia'}
-            </Text>
+      {/* Overview Content */}
+      {activeSectionTab === 'all' && (
+        <>
+          {/* 2x2 Key Facts Strip */}
+          <View
+            style={[
+              styles.statsGrid,
+              { backgroundColor: colors.surface, borderBottomColor: hairline },
+            ]}
+          >
+            <View style={styles.statBox}>
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>LOCATION</Text>
+              <Text style={[styles.statValue, { color: primaryText }]}>
+                {profile.service_state || profile.country || 'Malaysia'}
+              </Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>MEMBER SINCE</Text>
+              <Text style={[styles.statValue, { color: primaryText }]}>{joinDate}</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>EXPERIENCE</Text>
+              <Text style={[styles.statValue, { color: primaryText }]}>
+                {profile.work_experience || 'Experienced'}
+              </Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>SERVICE HOURS</Text>
+              <Text style={[styles.statValue, { color: primaryText }]} numberOfLines={2}>
+                {profile.service_hours || 'By Appointment'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>MEMBER SINCE</Text>
-            <Text style={[styles.statValue, { color: primaryText }]}>{joinDate}</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>EXPERIENCE</Text>
-            <Text style={[styles.statValue, { color: primaryText }]}>
-              {profile.work_experience || 'Experienced'}
-            </Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>SERVICE HOURS</Text>
-            <Text style={[styles.statValue, { color: primaryText }]} numberOfLines={2}>
-              {profile.service_hours || 'By Appointment'}
-            </Text>
-          </View>
-        </View>
-      )}
 
-      {/* Owner-Only Pending Work Photos Banner (Hidden from visitors) */}
-      {isOwner && workGallery.length > 0 && !isWorkGalleryApproved && (
-        <View
-          style={[
-            styles.ownerPendingCard,
-            {
-              backgroundColor: colors.brandSoft,
-              borderColor: colors.brandBorder,
-            },
-          ]}
-        >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <Text style={[styles.ownerPendingTitle, { color: isDark ? colors.brand : '#854D0E' }]}>
-              ⏳ Past Work Photos ({workGallery.length}) — Pending Admin Approval
-            </Text>
-          </View>
-          <Text style={[styles.ownerPendingDesc, { color: secondaryText }]}>
-            Only you can see this notice. Your watermarked photos will appear publicly once approved by Admin.
-          </Text>
-          <View style={[styles.galleryGrid, { marginTop: 12 }]}>
-            {workGallery.map((imgUrl: string, idx: number) => (
-              <TouchableOpacity
-                key={`owner_pending_${idx}`}
-                activeOpacity={0.9}
-                style={[
-                  styles.galleryItem,
-                  { width: cardWidth, borderColor: colors.borderStrong },
-                ]}
-                onPress={() =>
-                  openWatermarkedLightbox(
-                    workGallery,
-                    idx,
-                    `${sellerName} · Past Work (Pending Admin Approval)`
-                  )
-                }
-              >
-                <Image source={{ uri: imgUrl }} style={styles.galleryImg} />
-                <FiveMinuteWatermark />
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      )}
+          {/* Fiverr iOS Styled Owner-Only Pending Work Photos Card (Clean white/surface, soft neutral pill) */}
+          {isOwner && workGallery.length > 0 && !isWorkGalleryApproved && (
+            <View
+              style={[
+                styles.aboutSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: hairline,
+                  borderBottomColor: hairline,
+                },
+              ]}
+            >
+              <View style={styles.sectionHeaderInline}>
+                <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
+                  Photos of Past Work ({workGallery.length})
+                </Text>
+                <View
+                  style={[
+                    styles.fiverrReviewPill,
+                    { backgroundColor: isDark ? '#27272C' : '#F1F2F4' },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.fiverrReviewPillTxt,
+                      { color: isDark ? '#A1A1AA' : '#404145' },
+                    ]}
+                  >
+                    In review
+                  </Text>
+                </View>
+              </View>
 
-      {/* Public Approved Past Work Gallery with 5minute. Watermark */}
-      {(activeSectionTab === 'all' || activeSectionTab === 'work') &&
-        workGallery.length > 0 &&
-        isWorkGalleryApproved && (
+              <Text style={[styles.ownerReviewSubTxt, { color: secondaryText }]}>
+                Visible only to you while our team reviews your photos.
+              </Text>
+
+              <View style={[styles.galleryGrid, { marginTop: 14 }]}>
+                {workGallery.map((imgUrl: string, idx: number) => (
+                  <TouchableOpacity
+                    key={`owner_pending_${idx}`}
+                    activeOpacity={0.9}
+                    style={[
+                      styles.galleryItem,
+                      {
+                        width: cardWidth,
+                        height: galleryCardHeight,
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    onPress={() =>
+                      openWatermarkedLightbox(
+                        workGallery,
+                        idx,
+                        `${sellerName} · Past Work (${idx + 1}/${workGallery.length})`
+                      )
+                    }
+                  >
+                    <Image
+                      source={{ uri: imgUrl }}
+                      style={{ width: cardWidth, height: galleryCardHeight }}
+                      resizeMode="cover"
+                    />
+                    <FiveMinuteWatermark />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Public Approved Past Work Gallery with Subtle 5minute. Watermark */}
+          {workGallery.length > 0 && isWorkGalleryApproved && (
+            <View
+              style={[
+                styles.aboutSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: hairline,
+                  borderBottomColor: hairline,
+                },
+              ]}
+            >
+              <View style={styles.sectionHeaderInline}>
+                <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
+                  Photos of Past Work ({workGallery.length})
+                </Text>
+                <Text style={[styles.tapHintTxt, { color: colors.textMuted }]}>Tap to enlarge</Text>
+              </View>
+
+              <View style={[styles.galleryGrid, { marginTop: 14 }]}>
+                {workGallery.map((imgUrl: string, idx: number) => (
+                  <TouchableOpacity
+                    key={`pub_work_${idx}`}
+                    activeOpacity={0.9}
+                    style={[
+                      styles.galleryItem,
+                      {
+                        width: cardWidth,
+                        height: galleryCardHeight,
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    onPress={() =>
+                      openWatermarkedLightbox(
+                        workGallery,
+                        idx,
+                        `${sellerName} · Past Work (${idx + 1}/${workGallery.length})`
+                      )
+                    }
+                  >
+                    <Image
+                      source={{ uri: imgUrl }}
+                      style={{ width: cardWidth, height: galleryCardHeight }}
+                      resizeMode="cover"
+                    />
+                    <FiveMinuteWatermark />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Separate Item 1: About {Provider Name} */}
           <View
             style={[
               styles.aboutSection,
@@ -629,276 +697,225 @@ export default function PublicProfileScreen() {
               },
             ]}
           >
-            <View style={styles.sectionHeaderInline}>
-              <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-                Photos of Past Work ({workGallery.length})
-              </Text>
-              <Text style={[styles.tapHintTxt, { color: colors.textMuted }]}>Tap to enlarge</Text>
-            </View>
-
-            <View style={[styles.galleryGrid, { marginTop: 12 }]}>
-              {workGallery.map((imgUrl: string, idx: number) => (
-                <TouchableOpacity
-                  key={`pub_work_${idx}`}
-                  activeOpacity={0.9}
-                  style={[
-                    styles.galleryItem,
-                    { width: cardWidth, backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                  ]}
-                  onPress={() =>
-                    openWatermarkedLightbox(
-                      workGallery,
-                      idx,
-                      `${sellerName} · Past Work (${idx + 1}/${workGallery.length})`
-                    )
-                  }
-                >
-                  <Image source={{ uri: imgUrl }} style={styles.galleryImg} />
-                  <FiveMinuteWatermark />
-                </TouchableOpacity>
-              ))}
-            </View>
+            <Text style={[styles.sectionTitle, { color: primaryText }]}>About {sellerName}</Text>
+            <Text style={[styles.bioText, { color: secondaryText }]}>
+              {profile.about || profile.bio || 'Trusted local service provider on 5minute.'}
+            </Text>
           </View>
-        )}
 
-      {/* Empty Past Work State when visitor clicks Past Work tab */}
-      {activeSectionTab === 'work' && (!isWorkGalleryApproved || workGallery.length === 0) && !isOwner && (
-        <View
-          style={[
-            styles.aboutSection,
-            { backgroundColor: colors.surface, borderTopColor: hairline, borderBottomColor: hairline, alignItems: 'center', paddingVertical: 36 },
-          ]}
-        >
-          <Text style={{ fontSize: 30, marginBottom: 8 }}>🖼️</Text>
-          <Text style={{ fontSize: 14, fontWeight: '600', color: secondaryText }}>
-            No past work photos published yet.
-          </Text>
-        </View>
-      )}
+          {/* Separate Item 2: Services Offered, Skills, Hours, Languages & Links */}
+          <View
+            style={[
+              styles.aboutSection,
+              {
+                backgroundColor: colors.surface,
+                borderTopColor: hairline,
+                borderBottomColor: hairline,
+              },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: primaryText }]}>Services Offered</Text>
+            <Text style={[styles.bioText, { color: secondaryText }]}>
+              {servicesOfferedText || 'Message directly to discuss your requirements and get a quote.'}
+            </Text>
 
-      {/* Separate Item 1: About {Provider Name} */}
-      {activeSectionTab === 'all' && (
-        <View
-          style={[
-            styles.aboutSection,
-            {
-              backgroundColor: colors.surface,
-              borderTopColor: hairline,
-              borderBottomColor: hairline,
-            },
-          ]}
-        >
-          <Text style={[styles.sectionTitle, { color: primaryText }]}>About {sellerName}</Text>
-          <Text style={[styles.bioText, { color: secondaryText }]}>
-            {profile.about || profile.bio || 'Trusted local service provider on 5minute.'}
-          </Text>
-        </View>
-      )}
+            {profile.service_hours ? (
+              <>
+                <View style={[styles.divider, { backgroundColor: hairline }]} />
+                <Text style={[styles.sectionTitle, { color: primaryText }]}>Service Hours</Text>
+                <Text style={[styles.bioText, { color: secondaryText }]}>
+                  🕒 {profile.service_hours}
+                </Text>
+              </>
+            ) : null}
 
-      {/* Separate Item 2: Services Offered, Skills, Hours, Languages & Links */}
-      {(activeSectionTab === 'all' || activeSectionTab === 'services') && (
-        <View
-          style={[
-            styles.aboutSection,
-            {
-              backgroundColor: colors.surface,
-              borderTopColor: hairline,
-              borderBottomColor: hairline,
-            },
-          ]}
-        >
-          <Text style={[styles.sectionTitle, { color: primaryText }]}>Services Offered</Text>
-          <Text style={[styles.bioText, { color: secondaryText }]}>
-            {servicesOfferedText || 'Message directly to discuss your requirements and get a quote.'}
-          </Text>
+            <View style={[styles.divider, { backgroundColor: hairline }]} />
+            <Text style={[styles.sectionTitle, { color: primaryText }]}>Main Skills</Text>
+            <View style={styles.skillsWrapper}>
+              {displaySkills.length > 0 ? (
+                displaySkills.map((skill: string, i: number) => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.skillChip,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.skillTxt, { color: primaryText }]}>{skill}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={[styles.bioText, { color: secondaryText }]}>
+                  Custom service requests welcome.
+                </Text>
+              )}
+            </View>
 
-          {profile.service_hours ? (
-            <>
-              <View style={[styles.divider, { backgroundColor: hairline }]} />
-              <Text style={[styles.sectionTitle, { color: primaryText }]}>Service Hours</Text>
-              <Text style={[styles.bioText, { color: secondaryText }]}>
-                🕒 {profile.service_hours}
-              </Text>
-            </>
-          ) : null}
+            <View style={[styles.divider, { backgroundColor: hairline }]} />
+            <Text style={[styles.sectionTitle, { color: primaryText }]}>Languages</Text>
+            <Text style={[styles.bioText, { color: secondaryText }]}>
+              {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
+            </Text>
 
-          <View style={[styles.divider, { backgroundColor: hairline }]} />
-          <Text style={[styles.sectionTitle, { color: primaryText }]}>Main Skills</Text>
-          <View style={styles.skillsWrapper}>
-            {displaySkills.length > 0 ? (
-              displaySkills.map((skill: string, i: number) => (
-                <View
-                  key={i}
-                  style={[
-                    styles.skillChip,
-                    { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.skillTxt, { color: primaryText }]}>{skill}</Text>
+            {(socialLinks.length > 0 || videoWorkLinks.length > 0) && (
+              <>
+                <View style={[styles.divider, { backgroundColor: hairline }]} />
+                <Text style={[styles.sectionTitle, { color: primaryText }]}>Links & Work Videos</Text>
+                <View style={{ gap: 8 }}>
+                  {socialLinks.map((lnk, idx) => (
+                    <TouchableOpacity
+                      key={`soc_${idx}`}
+                      style={[
+                        styles.linkRowBtn,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                      ]}
+                      onPress={() => openSafeUrl(lnk)}
+                    >
+                      <Text style={[styles.linkRowTxt, { color: primaryText }]}>
+                        🔗 {formatLinkLabel(lnk, false)}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {videoWorkLinks.map((vlnk, idx) => (
+                    <TouchableOpacity
+                      key={`vid_${idx}`}
+                      style={[
+                        styles.linkRowBtn,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                      ]}
+                      onPress={() => openSafeUrl(vlnk)}
+                    >
+                      <Text style={[styles.linkRowTxt, { color: primaryText }]}>
+                        🎬 {formatLinkLabel(vlnk, true)}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
-              ))
-            ) : (
-              <Text style={[styles.bioText, { color: secondaryText }]}>
-                Custom service requests welcome.
-              </Text>
+              </>
             )}
           </View>
 
-          <View style={[styles.divider, { backgroundColor: hairline }]} />
-          <Text style={[styles.sectionTitle, { color: primaryText }]}>Languages</Text>
-          <Text style={[styles.bioText, { color: secondaryText }]}>
-            {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
-          </Text>
-
-          {(socialLinks.length > 0 || videoWorkLinks.length > 0) && (
-            <>
-              <View style={[styles.divider, { backgroundColor: hairline }]} />
-              <Text style={[styles.sectionTitle, { color: primaryText }]}>Links & Work Videos</Text>
-              <View style={{ gap: 8 }}>
-                {socialLinks.map((lnk, idx) => (
-                  <TouchableOpacity
-                    key={`soc_${idx}`}
-                    style={[
-                      styles.linkRowBtn,
-                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                    ]}
-                    onPress={() => openSafeUrl(lnk)}
-                  >
-                    <Text style={[styles.linkRowTxt, { color: primaryText }]}>
-                      🔗 {formatLinkLabel(lnk, false)}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
-                  </TouchableOpacity>
-                ))}
-                {videoWorkLinks.map((vlnk, idx) => (
-                  <TouchableOpacity
-                    key={`vid_${idx}`}
-                    style={[
-                      styles.linkRowBtn,
-                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                    ]}
-                    onPress={() => openSafeUrl(vlnk)}
-                  >
-                    <Text style={[styles.linkRowTxt, { color: primaryText }]}>
-                      🎬 {formatLinkLabel(vlnk, true)}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </>
-          )}
-        </View>
-      )}
-
-      {/* Areas Covered */}
-      {(activeSectionTab === 'all' || activeSectionTab === 'services') && coverageDistricts.length > 0 && (
-        <View
-          style={[
-            styles.aboutSection,
-            {
-              backgroundColor: colors.surface,
-              borderTopColor: hairline,
-              borderBottomColor: hairline,
-            },
-          ]}
-        >
-          <Text style={[styles.sectionTitle, { color: primaryText }]}>
-            Areas Covered ({profile.service_state || 'Malaysia'})
-          </Text>
-          <View style={styles.skillsWrapper}>
-            {coverageDistricts.map((area: string, idx: number) => (
-              <View
-                key={idx}
-                style={[
-                  styles.areaBadge,
-                  { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.areaBadgeTxt, { color: primaryText }]}>📍 {area}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      )}
-
-      {/* Business License & Training (Never shows Pending to visitors; License Photo carries 5minute. watermark) */}
-      {(activeSectionTab === 'all' || activeSectionTab === 'services') && showLicenseSection && (
-        <View
-          style={[
-            styles.aboutSection,
-            {
-              backgroundColor: colors.surface,
-              borderTopColor: hairline,
-              borderBottomColor: hairline,
-            },
-          ]}
-        >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-              Business License & Training
-            </Text>
-
-            {isLicenseVerified ? (
-              <View style={[styles.statusPill, { backgroundColor: colors.successSoft }]}>
-                <Text style={[styles.statusPillTxt, { color: colors.success }]}>✓ VERIFIED</Text>
-              </View>
-            ) : isOwner ? (
-              <View style={[styles.statusPill, { backgroundColor: colors.brandSoft }]}>
-                <Text style={[styles.statusPillTxt, { color: isDark ? colors.brand : '#854D0E' }]}>
-                  ⏳ PENDING ADMIN APPROVAL
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {(isLicenseVerified || isOwner) && profile.license_type ? (
-            <Text style={[styles.bioText, { color: secondaryText }]}>
-              • License Type: {profile.license_type}
-            </Text>
-          ) : null}
-
-          {(isLicenseVerified || isOwner) && profile.certifications ? (
-            <Text style={[styles.bioText, { color: secondaryText }]}>
-              • Registration No: {profile.certifications}
-            </Text>
-          ) : null}
-
-          {profile.education ? (
-            <Text style={[styles.bioText, { color: secondaryText }]}>
-              • Training / Certificate: {profile.education}
-            </Text>
-          ) : null}
-
-          {/* Watermarked Business License Photo Preview */}
-          {profile.license_doc_url && (isLicenseVerified || isOwner) ? (
-            <TouchableOpacity
-              activeOpacity={0.9}
+          {/* Areas Covered */}
+          {coverageDistricts.length > 0 && (
+            <View
               style={[
-                styles.licensePreviewCard,
-                { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
+                styles.aboutSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: hairline,
+                  borderBottomColor: hairline,
+                },
               ]}
-              onPress={() =>
-                openWatermarkedLightbox(
-                  [profile.license_doc_url],
-                  0,
-                  `${sellerName} · ${profile.license_type || 'Business License'}`
-                )
-              }
             >
-              <Image source={{ uri: profile.license_doc_url }} style={styles.licensePreviewImg} />
-              <FiveMinuteWatermark />
-              <View style={styles.licensePreviewFooter}>
-                <Text style={styles.licensePreviewFooterTxt}>
-                  Tap to view watermarked license document
-                </Text>
+              <Text style={[styles.sectionTitle, { color: primaryText }]}>
+                Areas Covered ({profile.service_state || 'Malaysia'})
+              </Text>
+              <View style={styles.skillsWrapper}>
+                {coverageDistricts.map((area: string, idx: number) => (
+                  <View
+                    key={idx}
+                    style={[
+                      styles.areaBadge,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.areaBadgeTxt, { color: primaryText }]}>📍 {area}</Text>
+                  </View>
+                ))}
               </View>
-            </TouchableOpacity>
-          ) : null}
-        </View>
+            </View>
+          )}
+
+          {/* Business License & Training */}
+          {showLicenseSection && (
+            <View
+              style={[
+                styles.aboutSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: hairline,
+                  borderBottomColor: hairline,
+                },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
+                  Business License & Training
+                </Text>
+
+                {isLicenseVerified ? (
+                  <View style={[styles.statusPill, { backgroundColor: colors.successSoft }]}>
+                    <Text style={[styles.statusPillTxt, { color: colors.success }]}>✓ VERIFIED</Text>
+                  </View>
+                ) : isOwner ? (
+                  <View
+                    style={[
+                      styles.fiverrReviewPill,
+                      { backgroundColor: isDark ? '#27272C' : '#F1F2F4' },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.fiverrReviewPillTxt,
+                        { color: isDark ? '#A1A1AA' : '#404145' },
+                      ]}
+                    >
+                      In review
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {(isLicenseVerified || isOwner) && profile.license_type ? (
+                <Text style={[styles.bioText, { color: secondaryText }]}>
+                  • License Type: {profile.license_type}
+                </Text>
+              ) : null}
+
+              {(isLicenseVerified || isOwner) && profile.certifications ? (
+                <Text style={[styles.bioText, { color: secondaryText }]}>
+                  • Registration No: {profile.certifications}
+                </Text>
+              ) : null}
+
+              {profile.education ? (
+                <Text style={[styles.bioText, { color: secondaryText }]}>
+                  • Training / Certificate: {profile.education}
+                </Text>
+              ) : null}
+
+              {profile.license_doc_url && (isLicenseVerified || isOwner) ? (
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  style={[
+                    styles.licensePreviewCard,
+                    { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
+                  ]}
+                  onPress={() =>
+                    openWatermarkedLightbox(
+                      [profile.license_doc_url],
+                      0,
+                      `${sellerName} · ${profile.license_type || 'Business License'}`
+                    )
+                  }
+                >
+                  <Image source={{ uri: profile.license_doc_url }} style={styles.licensePreviewImg} />
+                  <FiveMinuteWatermark />
+                  <View style={styles.licensePreviewFooter}>
+                    <Text style={styles.licensePreviewFooterTxt}>
+                      Tap to view document
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
+        </>
       )}
 
-      {(activeSectionTab === 'all' || activeSectionTab === 'packages') && services.length > 0 && (
+      {services.length > 0 && (
         <View style={styles.packagesSectionHeader}>
           <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
             Service Packages ({services.length})
@@ -908,12 +925,8 @@ export default function PublicProfileScreen() {
     </View>
   );
 
-  const visiblePackages =
-    activeSectionTab === 'all' || activeSectionTab === 'packages' ? services : [];
-
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
-      {/* Full-Width Pure White Top Bar in Light Mode */}
       <View
         style={[
           styles.topNav,
@@ -950,7 +963,7 @@ export default function PublicProfileScreen() {
 
       <FlatList
         key={`packages_grid_${numCols}`}
-        data={visiblePackages}
+        data={services}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={renderHeader}
         numColumns={numCols}
@@ -959,9 +972,9 @@ export default function PublicProfileScreen() {
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           activeSectionTab === 'packages' ? (
-            <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+            <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20 }}>
               <Text style={{ fontSize: 30, marginBottom: 8 }}>📦</Text>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: secondaryText }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: secondaryText, textAlign: 'center' }}>
                 No fixed packages listed yet. Tap Message above to request a custom quote.
               </Text>
             </View>
@@ -1217,7 +1230,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 18,
     borderBottomWidth: 1,
-    gap: 22,
+    gap: 24,
   },
   sectionTabBtn: {
     paddingVertical: 13,
@@ -1242,14 +1255,21 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4, marginBottom: 3 },
   statValue: { fontSize: 14, fontWeight: '700' },
 
-  ownerPendingCard: {
-    padding: 18,
-    marginBottom: 10,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
+  // Fiverr iOS Neutral Review Pill
+  fiverrReviewPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
   },
-  ownerPendingTitle: { fontSize: 14, fontWeight: '800' },
-  ownerPendingDesc: { fontSize: 12, lineHeight: 18 },
+  fiverrReviewPillTxt: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  ownerReviewSubTxt: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 5,
+  },
 
   aboutSection: {
     paddingHorizontal: 18,
@@ -1270,15 +1290,13 @@ const styles = StyleSheet.create({
 
   galleryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   galleryItem: {
-    aspectRatio: 1.25,
     borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
     position: 'relative',
   },
-  galleryImg: { width: '100%', height: '100%', resizeMode: 'cover' },
 
-  // 5minute. Watermark Styles
+  // Subtle, Non-Intrusive 5minute. Watermark Styles
   watermarkLayer: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
@@ -1286,54 +1304,46 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   watermarkCenterWrap: {
-    transform: [{ rotate: '-24deg' }],
+    transform: [{ rotate: '-22deg' }],
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: 'rgba(24, 24, 27, 0.22)',
   },
   watermarkDiagTxt: {
     fontSize: 18,
-    fontWeight: '900',
-    color: 'rgba(255, 255, 255, 0.62)',
-    letterSpacing: 0.5,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.30)',
+    letterSpacing: 0.6,
+    textShadowColor: 'rgba(0, 0, 0, 0.16)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   watermarkDiagTxtLarge: {
-    fontSize: 34,
-    color: 'rgba(255, 255, 255, 0.55)',
-  },
-  watermarkDiagSub: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: 'rgba(253, 203, 2, 0.72)',
-    letterSpacing: 1.2,
-    marginTop: 2,
+    fontSize: 32,
+    color: 'rgba(255, 255, 255, 0.26)',
   },
   watermarkCornerBadge: {
     position: 'absolute',
     bottom: 6,
     right: 6,
-    backgroundColor: 'rgba(24, 24, 27, 0.78)',
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 5,
+    backgroundColor: 'rgba(24, 24, 27, 0.38)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
   },
   watermarkCornerBadgeLarge: {
     bottom: 14,
     right: 14,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 6,
   },
   watermarkCornerTxt: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   watermarkCornerTxtLarge: {
-    fontSize: 14,
+    fontSize: 12,
   },
 
   skillsWrapper: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -1375,7 +1385,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     left: 8,
-    backgroundColor: 'rgba(24, 24, 27, 0.75)',
+    backgroundColor: 'rgba(24, 24, 27, 0.55)',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 6,
@@ -1383,7 +1393,7 @@ const styles = StyleSheet.create({
   licensePreviewFooterTxt: {
     color: '#FFFFFF',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 
   packagesSectionHeader: {
