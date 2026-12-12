@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Fiverr iOS Clean UI/UX + Overview & Packages Tabs + Subtle 5minute. Watermark)
+// app/public-profile.tsx (Fiverr iOS Clean UI/UX + Overview & Packages Tabs + Subtle 5minute. Watermark + Anti-Save Protection)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -82,10 +82,32 @@ const openSafeUrl = (rawUrl: string) => {
   }
 };
 
-// Light, non-intrusive 5minute. Watermark Overlay
+const blockContextMenu = (e: any) => {
+  e?.preventDefault?.();
+  e?.stopPropagation?.();
+};
+
+// Transparent Anti-Save Shield (blocks right-click & mobile long-press save while allowing tap-to-open)
+function AntiSaveMediaShield() {
+  return (
+    <View
+      style={styles.antiSaveShield}
+      // @ts-ignore - web anti-save attributes
+      dataSet={{ protectedMedia: 'true' }}
+      onContextMenu={blockContextMenu}
+    />
+  );
+}
+
+// Light, non-intrusive 5minute. Watermark + Anti-Save Protection Overlay
 function FiveMinuteWatermark({ large = false }: { large?: boolean }) {
   return (
-    <View style={styles.watermarkLayer} pointerEvents="none">
+    <View
+      style={styles.watermarkLayer}
+      // @ts-ignore - web anti-save attributes
+      dataSet={{ protectedMedia: 'true' }}
+      onContextMenu={blockContextMenu}
+    >
       <View style={styles.watermarkCenterWrap}>
         <Text style={[styles.watermarkDiagTxt, large && styles.watermarkDiagTxtLarge]}>
           5minute.
@@ -330,7 +352,10 @@ export default function PublicProfileScreen() {
       >
         <View style={styles.avatarWrapper}>
           {profile.avatar_url ? (
-            <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
+            <View style={styles.avatarClip}>
+              <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
+              <AntiSaveMediaShield />
+            </View>
           ) : (
             <View
               style={[
@@ -996,18 +1021,23 @@ export default function PublicProfileScreen() {
               activeOpacity={0.92}
               onPress={() => router.push({ pathname: '/service-detail', params: { id: item.id } })}
             >
-              {safeImgs.length > 0 ? (
-                <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
-              ) : (
-                <View
-                  style={[
-                    styles.productCoverImg,
-                    { backgroundColor: colors.brandSoft, justifyContent: 'center', alignItems: 'center' },
-                  ]}
-                >
-                  <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
-                </View>
-              )}
+              <View style={styles.productCoverWrap}>
+                {safeImgs.length > 0 ? (
+                  <>
+                    <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
+                    <AntiSaveMediaShield />
+                  </>
+                ) : (
+                  <View
+                    style={[
+                      styles.productCoverImg,
+                      { backgroundColor: colors.brandSoft, justifyContent: 'center', alignItems: 'center' },
+                    ]}
+                  >
+                    <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
+                  </View>
+                )}
+              </View>
               <View style={styles.productCardContent}>
                 <Text style={[styles.productTitleText, { color: primaryText }]} numberOfLines={2}>
                   {item.title}
@@ -1032,9 +1062,14 @@ export default function PublicProfileScreen() {
         }}
       />
 
-      {/* Fullscreen Watermarked Lightbox Modal */}
+      {/* Fullscreen Watermarked + Protected Lightbox Modal */}
       <Modal visible={lightboxState.visible} transparent animationType="fade">
-        <View style={styles.lightboxOverlay}>
+        <View
+          style={styles.lightboxOverlay}
+          // @ts-ignore - web anti-save attributes
+          dataSet={{ protectedMedia: 'true' }}
+          onContextMenu={blockContextMenu}
+        >
           <View style={styles.lightboxTopBar}>
             <Text style={styles.lightboxCaption} numberOfLines={1}>
               {lightboxState.caption}
@@ -1128,6 +1163,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   avatarWrapper: { position: 'relative', marginBottom: 12 },
+  avatarClip: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    overflow: 'hidden',
+    position: 'relative',
+  },
   avatar: { width: 92, height: 92, borderRadius: 46, borderWidth: 2, borderColor: '#FDCB02' },
   avatarPlaceholder: {
     width: 92,
@@ -1147,6 +1189,7 @@ const styles = StyleSheet.create({
     borderRadius: 8.5,
     backgroundColor: '#22C55E',
     borderWidth: 3,
+    zIndex: 5,
   },
   name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.3, marginBottom: 4, textAlign: 'center' },
   tagline: { fontSize: 14, fontWeight: '400', marginBottom: 10, textAlign: 'center', lineHeight: 20 },
@@ -1296,12 +1339,20 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
 
-  // Subtle, Non-Intrusive 5minute. Watermark Styles
+  // Anti-Save Transparent Shield
+  antiSaveShield: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'transparent',
+    zIndex: 4,
+  },
+
+  // Subtle, Non-Intrusive 5minute. Watermark + Anti-Save Layer
   watermarkLayer: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
+    zIndex: 4,
   },
   watermarkCenterWrap: {
     transform: [{ rotate: '-22deg' }],
@@ -1389,6 +1440,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 6,
+    zIndex: 5,
   },
   licensePreviewFooterTxt: {
     color: '#FFFFFF',
@@ -1411,7 +1463,12 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 2,
   },
-  productCoverImg: { width: '100%', aspectRatio: 1.48, resizeMode: 'cover' },
+  productCoverWrap: {
+    width: '100%',
+    aspectRatio: 1.48,
+    position: 'relative',
+  },
+  productCoverImg: { width: '100%', height: '100%', resizeMode: 'cover' },
   productCardContent: { padding: 12 },
   productTitleText: { fontSize: 14, fontWeight: '500', lineHeight: 19, height: 38, marginBottom: 10 },
   priceRowCard: {

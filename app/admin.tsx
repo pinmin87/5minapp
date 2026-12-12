@@ -1,4 +1,4 @@
-// app/admin.tsx (Fiverr iOS UI/UX + 5级权限总控台 + 施工照/执照独立分类审核 + Home Screen Logo 管理)
+// app/admin.tsx (Per-Photo Selective Approve/Reject + Fiverr iOS UI/UX + 5级权限总控台 + Home Screen Logo)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -80,7 +80,6 @@ const parseJsonArray = (val: any): string[] => {
   return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
-// Auto-crop & resize square PNG icon (512x512) for iOS / Android Add to Home Screen
 const optimizeSquareIconAsset = async (asset: ImagePicker.ImagePickerAsset): Promise<Blob> => {
   if (Platform.OS === 'web') {
     const webFile = (asset as any).file as File | undefined;
@@ -184,8 +183,11 @@ export default function AdminDashboardScreen() {
   // Separated Approvals Category & Filters
   const [approvalCategory, setApprovalCategory] = useState<'work' | 'license'>('work');
   const [approvalFilter, setApprovalFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
-  const [selectedWorkIds, setSelectedWorkIds] = useState<string[]>([]);
-  const [batchApproving, setBatchApproving] = useState(false);
+
+  // Per-provider selected photo indices: Record<providerId, number[]>
+  const [selectedPhotoMap, setSelectedPhotoMap] = useState<Record<string, number[]>>({});
+  // Per-provider selected license boolean: Record<providerId, boolean>
+  const [selectedLicenseMap, setSelectedLicenseMap] = useState<Record<string, boolean>>({});
   const [processingApprovalKey, setProcessingApprovalKey] = useState<string | null>(null);
 
   // Lightbox Gallery Preview State
@@ -201,17 +203,19 @@ export default function AdminDashboardScreen() {
     caption: '',
   });
 
-  // Reject Reason Modal State
+  // Reject Reason Modal State (supports rejecting selected indices or whole submission)
   const [rejectModal, setRejectModal] = useState<{
     visible: boolean;
     targetType: 'work' | 'license';
     provider: any | null;
+    selectedIndices: number[];
     selectedReasons: string[];
     customNote: string;
   }>({
     visible: false,
     targetType: 'work',
     provider: null,
+    selectedIndices: [],
     selectedReasons: [],
     customNote: '',
   });
@@ -223,7 +227,7 @@ export default function AdminDashboardScreen() {
 
   const showBanner = (type: 'error' | 'success', text: string) => {
     setBanner({ type, text });
-    setTimeout(() => setBanner(null), 3500);
+    setTimeout(() => setBanner(null), 4000);
   };
 
   const fetchAllAdminData = useCallback(async (isSilent = false) => {
@@ -362,22 +366,58 @@ export default function AdminDashboardScreen() {
     } catch {}
   };
 
-  // Single Provider Past Work Approve
-  const handleApproveWork = async (provider: any) => {
+  // Toggle individual photo selection inside a provider's Past Work gallery
+  const togglePhotoIndex = (providerId: string, idx: number) => {
+    setSelectedPhotoMap((prev) => {
+      const current = prev[providerId] || [];
+      const exists = current.includes(idx);
+      const next = exists ? current.filter((i) => i !== idx) : [...current, idx].sort((a, b) => a - b);
+      return { ...prev, [providerId]: next };
+    });
+  };
+
+  const toggleAllPhotosForProvider = (providerId: string, totalCount: number) => {
+    setSelectedPhotoMap((prev) => {
+      const current = prev[providerId] || [];
+      if (current.length === totalCount) {
+        return { ...prev, [providerId]: [] };
+      }
+      return {
+        ...prev,
+        [providerId]: Array.from({ length: totalCount }, (_, i) => i),
+      };
+    });
+  };
+
+  // Approve either Selected Photos (removing unselected) OR All Photos if none individually checked
+  const handleApproveWorkPhotos = async (provider: any) => {
+    const workImgs = parseJsonArray(provider.portfolio_images);
+    if (workImgs.length === 0) return;
+
+    const chosenIndices = selectedPhotoMap[provider.id] || [];
+    const hasPartialSelection = chosenIndices.length > 0 && chosenIndices.length < workImgs.length;
+    const approvedUrls =
+      chosenIndices.length > 0
+        ? workImgs.filter((_, idx) => chosenIndices.includes(idx))
+        : workImgs;
+
     setProcessingApprovalKey(`${provider.id}_work`);
     try {
+      const updates: Record<string, any> = {
+        portfolio_images: approvedUrls,
+        portfolio_verified: true,
+        portfolio_reject_reason: null,
+      };
+
       const { error } = await supabase
         .from('profiles')
-        .update({
-          portfolio_verified: true,
-          portfolio_reject_reason: null,
-        })
+        .update(updates)
         .eq('id', provider.id);
 
       if (error) {
         const { error: fallbackErr } = await supabase
           .from('profiles')
-          .update({ portfolio_verified: true })
+          .update({ portfolio_images: approvedUrls, portfolio_verified: true })
           .eq('id', provider.id);
         if (fallbackErr) throw fallbackErr;
       }
@@ -385,55 +425,27 @@ export default function AdminDashboardScreen() {
       setUsers((prev) =>
         prev.map((p) =>
           p.id === provider.id
-            ? { ...p, portfolio_verified: true, portfolio_reject_reason: null }
+            ? {
+                ...p,
+                portfolio_images: approvedUrls,
+                portfolio_verified: true,
+                portfolio_reject_reason: null,
+              }
             : p
         )
       );
-      setSelectedWorkIds((prev) => prev.filter((id) => id !== provider.id));
-      showBanner('success', `✓ Approved Past Work photos for ${provider.display_name || 'Provider'}.`);
+      setSelectedPhotoMap((prev) => ({ ...prev, [provider.id]: [] }));
+
+      showBanner(
+        'success',
+        hasPartialSelection
+          ? `✓ Approved ${approvedUrls.length} selected photo(s) for ${provider.display_name || 'Provider'}.`
+          : `✓ Approved all ${approvedUrls.length} Past Work photo(s) for ${provider.display_name || 'Provider'}.`
+      );
     } catch (err: any) {
       showBanner('error', `Approval failed: ${err.message}`);
     } finally {
       setProcessingApprovalKey(null);
-    }
-  };
-
-  // Batch Approve Selected Past Work Photos
-  const handleBatchApproveWork = async () => {
-    if (selectedWorkIds.length === 0) return;
-    setBatchApproving(true);
-    try {
-      const targetIds = [...selectedWorkIds];
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          portfolio_verified: true,
-          portfolio_reject_reason: null,
-        })
-        .in('id', targetIds);
-
-      if (error) {
-        const { error: fallbackErr } = await supabase
-          .from('profiles')
-          .update({ portfolio_verified: true })
-          .in('id', targetIds);
-        if (fallbackErr) throw fallbackErr;
-      }
-
-      const idSet = new Set(targetIds);
-      setUsers((prev) =>
-        prev.map((p) =>
-          idSet.has(p.id)
-            ? { ...p, portfolio_verified: true, portfolio_reject_reason: null }
-            : p
-        )
-      );
-      setSelectedWorkIds([]);
-      showBanner('success', `✓ Approved Past Work photos for ${targetIds.length} provider(s).`);
-    } catch (err: any) {
-      showBanner('error', `Batch approval failed: ${err.message}`);
-    } finally {
-      setBatchApproving(false);
     }
   };
 
@@ -464,6 +476,7 @@ export default function AdminDashboardScreen() {
             : p
         )
       );
+      setSelectedLicenseMap((prev) => ({ ...prev, [provider.id]: false }));
       showBanner('success', `✓ Approved Business License for ${provider.display_name || 'Provider'}.`);
     } catch (err: any) {
       showBanner('error', `Approval failed: ${err.message}`);
@@ -472,11 +485,22 @@ export default function AdminDashboardScreen() {
     }
   };
 
+  // Open Reject Modal for selected photo(s) or license
   const openRejectDialog = (provider: any, targetType: 'work' | 'license') => {
+    const workImgs = parseJsonArray(provider.portfolio_images);
+    const chosenIndices = selectedPhotoMap[provider.id] || [];
+    const indicesToReject =
+      targetType === 'work'
+        ? chosenIndices.length > 0
+          ? chosenIndices
+          : Array.from({ length: workImgs.length }, (_, i) => i)
+        : [0];
+
     setRejectModal({
       visible: true,
       targetType,
       provider,
+      selectedIndices: indicesToReject,
       selectedReasons: [],
       customNote: '',
     });
@@ -495,7 +519,7 @@ export default function AdminDashboardScreen() {
   };
 
   const confirmRejectSubmission = async () => {
-    const { provider, targetType, selectedReasons, customNote } = rejectModal;
+    const { provider, targetType, selectedIndices, selectedReasons, customNote } = rejectModal;
     if (!provider) return;
 
     const parts = [...selectedReasons];
@@ -505,44 +529,104 @@ export default function AdminDashboardScreen() {
       return;
     }
 
-    const combinedReason = parts.join(' · ');
+    const baseReasonText = parts.join(' · ');
     setRejectModal((prev) => ({ ...prev, visible: false }));
     setProcessingApprovalKey(`${provider.id}_${targetType}`);
 
     try {
       if (targetType === 'work') {
-        const { error } = await supabase
-          .from('profiles')
-          .update({
-            portfolio_verified: false,
-            portfolio_reject_reason: combinedReason,
-          })
-          .eq('id', provider.id);
+        const workImgs = parseJsonArray(provider.portfolio_images);
+        const rejectSet = new Set(selectedIndices);
+        const remainingGoodUrls = workImgs.filter((_, idx) => !rejectSet.has(idx));
+        const rejectedCount = workImgs.length - remainingGoodUrls.length;
+        const photoNumbersLabel = selectedIndices.map((i) => `#${i + 1}`).join(', ');
 
-        if (error) {
-          throw new Error('Please run the SQL to add portfolio_reject_reason column first.');
+        if (remainingGoodUrls.length > 0) {
+          // Partial rejection: keep & auto-approve good photos, remove only the rejected photo(s)
+          const partialReason = `Photo ${photoNumbersLabel} removed: ${baseReasonText}`;
+          const { error } = await supabase
+            .from('profiles')
+            .update({
+              portfolio_images: remainingGoodUrls,
+              portfolio_verified: true,
+              portfolio_reject_reason: partialReason,
+            })
+            .eq('id', provider.id);
+
+          if (error) {
+            const { error: fbErr } = await supabase
+              .from('profiles')
+              .update({
+                portfolio_images: remainingGoodUrls,
+                portfolio_verified: true,
+              })
+              .eq('id', provider.id);
+            if (fbErr) throw fbErr;
+          }
+
+          setUsers((prev) =>
+            prev.map((p) =>
+              p.id === provider.id
+                ? {
+                    ...p,
+                    portfolio_images: remainingGoodUrls,
+                    portfolio_verified: true,
+                    portfolio_reject_reason: partialReason,
+                  }
+                : p
+            )
+          );
+          setSelectedPhotoMap((prev) => ({ ...prev, [provider.id]: [] }));
+
+          await notifyProviderInInbox(
+            provider.id,
+            `⚠️ ${rejectedCount} of your Past Work photo(s) (Photo ${photoNumbersLabel}) was rejected and removed. Reason: ${baseReasonText}. Your remaining ${remainingGoodUrls.length} photo(s) have been approved and published.`
+          );
+          showBanner(
+            'success',
+            `Rejected ${rejectedCount} photo(s) & approved the remaining ${remainingGoodUrls.length} photo(s).`
+          );
+        } else {
+          // All photos rejected
+          const fullReason = `All ${workImgs.length} photo(s) rejected: ${baseReasonText}`;
+          const { error } = await supabase
+            .from('profiles')
+            .update({
+              portfolio_verified: false,
+              portfolio_reject_reason: fullReason,
+            })
+            .eq('id', provider.id);
+
+          if (error) {
+            throw new Error('Please run the SQL to add portfolio_reject_reason column first.');
+          }
+
+          setUsers((prev) =>
+            prev.map((p) =>
+              p.id === provider.id
+                ? {
+                    ...p,
+                    portfolio_verified: false,
+                    portfolio_reject_reason: fullReason,
+                  }
+                : p
+            )
+          );
+          setSelectedPhotoMap((prev) => ({ ...prev, [provider.id]: [] }));
+
+          await notifyProviderInInbox(
+            provider.id,
+            `⚠️ Your Past Work Photos were not approved. Reason: ${baseReasonText}. Please upload clear, valid work photos in Service Provider Profile.`
+          );
+          showBanner('success', 'Rejected Past Work photos & notified provider.');
         }
-
-        setUsers((prev) =>
-          prev.map((p) =>
-            p.id === provider.id
-              ? { ...p, portfolio_verified: false, portfolio_reject_reason: combinedReason }
-              : p
-          )
-        );
-        setSelectedWorkIds((prev) => prev.filter((id) => id !== provider.id));
-
-        await notifyProviderInInbox(
-          provider.id,
-          `⚠️ Your Past Work Photos were not approved. Reason: ${combinedReason}. Please update your photos in Service Provider Profile.`
-        );
-        showBanner('success', 'Rejected Past Work photos & notified provider.');
       } else {
+        // Business License rejection
         const { error } = await supabase
           .from('profiles')
           .update({
             license_verified: false,
-            license_reject_reason: combinedReason,
+            license_reject_reason: baseReasonText,
           })
           .eq('id', provider.id);
 
@@ -553,14 +637,15 @@ export default function AdminDashboardScreen() {
         setUsers((prev) =>
           prev.map((p) =>
             p.id === provider.id
-              ? { ...p, license_verified: false, license_reject_reason: combinedReason }
+              ? { ...p, license_verified: false, license_reject_reason: baseReasonText }
               : p
           )
         );
+        setSelectedLicenseMap((prev) => ({ ...prev, [provider.id]: false }));
 
         await notifyProviderInInbox(
           provider.id,
-          `⚠️ Your Business License verification was not approved. Reason: ${combinedReason}. Please re-upload a clear document in Service Provider Profile.`
+          `⚠️ Your Business License verification was not approved. Reason: ${baseReasonText}. Please re-upload a clear document in Service Provider Profile.`
         );
         showBanner('success', 'Rejected Business License & notified provider.');
       }
@@ -669,7 +754,6 @@ export default function AdminDashboardScreen() {
   const isOwner = adminRole === 'owner';
   const canDeleteServices = adminRole === 'owner' || adminRole === 'manager';
 
-  // Separate Pending Counts for Past Work Photos vs Business License
   const workPendingUsers = users.filter((p) => {
     const hasWork = parseJsonArray(p.portfolio_images).length > 0;
     return hasWork && !p.portfolio_verified && !p.portfolio_reject_reason;
@@ -682,7 +766,6 @@ export default function AdminDashboardScreen() {
 
   const totalPendingCount = workPendingUsers.length + licensePendingUsers.length;
 
-  // Strictly separated lists per category
   const filteredCategoryList = users.filter((p) => {
     if (approvalCategory === 'work') {
       const hasWork = parseJsonArray(p.portfolio_images).length > 0;
@@ -700,25 +783,6 @@ export default function AdminDashboardScreen() {
       return true;
     }
   });
-
-  const allVisibleWorkSelected =
-    approvalCategory === 'work' &&
-    filteredCategoryList.length > 0 &&
-    filteredCategoryList.every((p) => selectedWorkIds.includes(p.id));
-
-  const toggleSelectAllWork = () => {
-    if (allVisibleWorkSelected) {
-      setSelectedWorkIds([]);
-    } else {
-      setSelectedWorkIds(filteredCategoryList.map((p) => p.id));
-    }
-  };
-
-  const toggleSingleWorkSelect = (providerId: string) => {
-    setSelectedWorkIds((prev) =>
-      prev.includes(providerId) ? prev.filter((id) => id !== providerId) : [...prev, providerId]
-    );
-  };
 
   const activeReasonOptions =
     rejectModal.targetType === 'work' ? WORK_REJECT_REASONS : LICENSE_REJECT_REASONS;
@@ -845,7 +909,7 @@ export default function AdminDashboardScreen() {
             />
           )}
 
-          {/* SEPARATED APPROVALS TAB: FIVERR iOS SEGMENTED CONTROL + COMPACT PILLS */}
+          {/* SEPARATED APPROVALS TAB WITH PER-PHOTO CHECKBOX SELECTION */}
           {activeTab === 'approvals' && (
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -854,7 +918,7 @@ export default function AdminDashboardScreen() {
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />
               }
             >
-              {/* Fiverr iOS Pill Segmented Switcher (like Categories | Interests) */}
+              {/* Fiverr iOS Pill Segmented Switcher */}
               <View
                 style={[
                   styles.fiverrSegmentShell,
@@ -872,10 +936,7 @@ export default function AdminDashboardScreen() {
                       backgroundColor: isDark ? '#27272C' : '#F1F2F4',
                     },
                   ]}
-                  onPress={() => {
-                    setApprovalCategory('work');
-                    setSelectedWorkIds([]);
-                  }}
+                  onPress={() => setApprovalCategory('work')}
                 >
                   <Text
                     style={[
@@ -897,10 +958,7 @@ export default function AdminDashboardScreen() {
                       backgroundColor: isDark ? '#27272C' : '#F1F2F4',
                     },
                   ]}
-                  onPress={() => {
-                    setApprovalCategory('license');
-                    setSelectedWorkIds([]);
-                  }}
+                  onPress={() => setApprovalCategory('license')}
                 >
                   <Text
                     style={[
@@ -950,10 +1008,7 @@ export default function AdminDashboardScreen() {
                             : colors.border,
                         },
                       ]}
-                      onPress={() => {
-                        setApprovalFilter(pill.id as any);
-                        setSelectedWorkIds([]);
-                      }}
+                      onPress={() => setApprovalFilter(pill.id as any)}
                     >
                       <Text
                         style={[
@@ -974,53 +1029,6 @@ export default function AdminDashboardScreen() {
                   );
                 })}
               </View>
-
-              {/* Select-All & Batch Approve Toolbar for Past Work Photos */}
-              {approvalCategory === 'work' && filteredCategoryList.length > 0 && (
-                <View
-                  style={[
-                    styles.batchBar,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    style={styles.selectAllBtn}
-                    onPress={toggleSelectAllWork}
-                  >
-                    <View
-                      style={[
-                        styles.checkSquare,
-                        { borderColor: allVisibleWorkSelected ? '#18181B' : colors.borderStrong },
-                        allVisibleWorkSelected && { backgroundColor: '#FDCB02' },
-                      ]}
-                    >
-                      {allVisibleWorkSelected && (
-                        <Text style={[styles.checkSquareMark, { color: '#18181B' }]}>✓</Text>
-                      )}
-                    </View>
-                    <Text style={[styles.selectAllTxt, { color: primaryText }]}>
-                      Select All ({filteredCategoryList.length})
-                    </Text>
-                  </TouchableOpacity>
-
-                  {selectedWorkIds.length > 0 && (
-                    <TouchableOpacity
-                      style={styles.batchApproveBtn}
-                      disabled={batchApproving}
-                      onPress={handleBatchApproveWork}
-                    >
-                      {batchApproving ? (
-                        <ActivityIndicator size="small" color="#FFF" />
-                      ) : (
-                        <Text style={styles.batchApproveBtnTxt}>
-                          ✓ Approve Selected ({selectedWorkIds.length})
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
 
               {/* Dedicated Category Cards */}
               {filteredCategoryList.length === 0 ? (
@@ -1045,7 +1053,10 @@ export default function AdminDashboardScreen() {
                 filteredCategoryList.map((prov) => {
                   const pName = prov.display_name || prov.full_name || 'Service Provider';
                   const workImgs = parseJsonArray(prov.portfolio_images);
-                  const isWorkSelected = selectedWorkIds.includes(prov.id);
+                  const chosenIndices = selectedPhotoMap[prov.id] || [];
+                  const hasChosenAnyPhoto = chosenIndices.length > 0;
+                  const allPhotosChosen =
+                    workImgs.length > 0 && chosenIndices.length === workImgs.length;
 
                   if (approvalCategory === 'work') {
                     return (
@@ -1053,32 +1064,11 @@ export default function AdminDashboardScreen() {
                         key={`${prov.id}_work_card`}
                         style={[
                           styles.approvalCard,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: isWorkSelected ? '#FDCB02' : colors.border,
-                            borderWidth: isWorkSelected ? 1.5 : 1,
-                          },
+                          { backgroundColor: colors.surface, borderColor: colors.border },
                           !isDark && styles.cardShadowLight,
                         ]}
                       >
                         <View style={[styles.provHeaderRow, { borderBottomColor: hairline }]}>
-                          <TouchableOpacity
-                            style={styles.cardCheckboxTouch}
-                            onPress={() => toggleSingleWorkSelect(prov.id)}
-                          >
-                            <View
-                              style={[
-                                styles.checkSquare,
-                                { borderColor: isWorkSelected ? '#18181B' : colors.borderStrong },
-                                isWorkSelected && { backgroundColor: '#FDCB02' },
-                              ]}
-                            >
-                              {isWorkSelected && (
-                                <Text style={[styles.checkSquareMark, { color: '#18181B' }]}>✓</Text>
-                              )}
-                            </View>
-                          </TouchableOpacity>
-
                           {prov.avatar_url ? (
                             <Image source={{ uri: prov.avatar_url }} style={styles.provAvatar} />
                           ) : (
@@ -1140,10 +1130,28 @@ export default function AdminDashboardScreen() {
                           </View>
                         </View>
 
+                        {/* Per-Photo Select All & Profile Link */}
                         <View style={styles.subReviewHeader}>
-                          <Text style={[styles.subReviewTitle, { color: primaryText }]}>
-                            Past Work Photos ({workImgs.length})
-                          </Text>
+                          <TouchableOpacity
+                            style={styles.selectPhotosRow}
+                            onPress={() => toggleAllPhotosForProvider(prov.id, workImgs.length)}
+                          >
+                            <View
+                              style={[
+                                styles.checkSquare,
+                                { borderColor: allPhotosChosen ? '#18181B' : colors.borderStrong },
+                                allPhotosChosen && { backgroundColor: '#FDCB02' },
+                              ]}
+                            >
+                              {allPhotosChosen && (
+                                <Text style={[styles.checkSquareMark, { color: '#18181B' }]}>✓</Text>
+                              )}
+                            </View>
+                            <Text style={[styles.subReviewTitle, { color: primaryText }]}>
+                              Select Photos ({chosenIndices.length}/{workImgs.length} selected)
+                            </Text>
+                          </TouchableOpacity>
+
                           <TouchableOpacity
                             onPress={() =>
                               router.push({ pathname: '/public-profile', params: { id: prov.id } })
@@ -1155,6 +1163,10 @@ export default function AdminDashboardScreen() {
                           </TouchableOpacity>
                         </View>
 
+                        <Text style={[styles.helperHintTxt, { color: secondaryText }]}>
+                          Tap photo(s) to select specific ones to approve or reject · Tap 🔍 to zoom
+                        </Text>
+
                         {prov.portfolio_reject_reason ? (
                           <View
                             style={[
@@ -1163,36 +1175,73 @@ export default function AdminDashboardScreen() {
                             ]}
                           >
                             <Text style={[styles.rejectNoteTxt, { color: colors.danger }]}>
-                              Rejected Reason: {prov.portfolio_reject_reason}
+                              {prov.portfolio_reject_reason}
                             </Text>
                           </View>
                         ) : null}
 
+                        {/* Interactive Selectable Photo Grid */}
                         <View style={styles.workGrid}>
-                          {workImgs.map((imgUrl, idx) => (
-                            <TouchableOpacity
-                              key={`${prov.id}_w_${idx}`}
-                              style={[styles.workThumbBox, { borderColor: colors.border }]}
-                              onPress={() =>
-                                openLightboxGallery(
-                                  workImgs,
-                                  idx,
-                                  `${pName} · Past Work (${idx + 1}/${workImgs.length})`
-                                )
-                              }
-                            >
-                              <Image source={{ uri: imgUrl }} style={styles.workThumbImg} />
-                            </TouchableOpacity>
-                          ))}
+                          {workImgs.map((imgUrl, idx) => {
+                            const isSelected = chosenIndices.includes(idx);
+                            return (
+                              <TouchableOpacity
+                                key={`${prov.id}_w_${idx}`}
+                                activeOpacity={0.85}
+                                style={[
+                                  styles.workThumbBox,
+                                  {
+                                    borderColor: isSelected ? '#E11D48' : colors.border,
+                                    borderWidth: isSelected ? 2.5 : 1,
+                                  },
+                                ]}
+                                onPress={() => togglePhotoIndex(prov.id, idx)}
+                              >
+                                <Image source={{ uri: imgUrl }} style={styles.workThumbImg} />
+
+                                {/* Top-Left Selection Checkbox */}
+                                <View
+                                  style={[
+                                    styles.photoCornerCheck,
+                                    isSelected && styles.photoCornerCheckActive,
+                                  ]}
+                                >
+                                  <Text style={styles.photoCornerCheckTxt}>
+                                    {isSelected ? '✓' : `#${idx + 1}`}
+                                  </Text>
+                                </View>
+
+                                {/* Bottom-Right Zoom Button */}
+                                <TouchableOpacity
+                                  style={styles.photoZoomBtn}
+                                  onPress={(e) => {
+                                    e.stopPropagation?.();
+                                    openLightboxGallery(
+                                      workImgs,
+                                      idx,
+                                      `${pName} · Photo #${idx + 1} of ${workImgs.length}`
+                                    );
+                                  }}
+                                >
+                                  <Text style={styles.photoZoomTxt}>🔍</Text>
+                                </TouchableOpacity>
+                              </TouchableOpacity>
+                            );
+                          })}
                         </View>
 
+                        {/* Dynamic Approve Selected / Reject Selected Buttons */}
                         <View style={styles.decisionRow}>
                           <TouchableOpacity
                             style={styles.approveBtn}
                             disabled={processingApprovalKey === `${prov.id}_work`}
-                            onPress={() => handleApproveWork(prov)}
+                            onPress={() => handleApproveWorkPhotos(prov)}
                           >
-                            <Text style={styles.approveBtnTxt}>✓ Approve Work</Text>
+                            <Text style={styles.approveBtnTxt}>
+                              {hasChosenAnyPhoto
+                                ? `✓ Approve Selected (${chosenIndices.length})`
+                                : `✓ Approve All (${workImgs.length})`}
+                            </Text>
                           </TouchableOpacity>
 
                           <TouchableOpacity
@@ -1204,7 +1253,9 @@ export default function AdminDashboardScreen() {
                             onPress={() => openRejectDialog(prov, 'work')}
                           >
                             <Text style={[styles.rejectBtnTxt, { color: colors.danger }]}>
-                              ✕ Reject
+                              {hasChosenAnyPhoto
+                                ? `✕ Reject Selected (${chosenIndices.length})`
+                                : `✕ Reject All (${workImgs.length})`}
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -1213,6 +1264,7 @@ export default function AdminDashboardScreen() {
                   }
 
                   // Business License & Registration Card
+                  const isLicChecked = !!selectedLicenseMap[prov.id];
                   return (
                     <View
                       key={`${prov.id}_license_card`}
@@ -1324,22 +1376,50 @@ export default function AdminDashboardScreen() {
 
                       {prov.license_doc_url ? (
                         <TouchableOpacity
-                          style={[styles.licImgPreviewBox, { borderColor: colors.borderStrong }]}
+                          activeOpacity={0.85}
+                          style={[
+                            styles.licImgPreviewBox,
+                            {
+                              borderColor: isLicChecked ? '#E11D48' : colors.borderStrong,
+                              borderWidth: isLicChecked ? 2.5 : 1,
+                            },
+                          ]}
                           onPress={() =>
-                            openLightboxGallery(
-                              [prov.license_doc_url],
-                              0,
-                              `${pName} · ${prov.license_type || 'Business License'}`
-                            )
+                            setSelectedLicenseMap((prev) => ({
+                              ...prev,
+                              [prov.id]: !prev[prov.id],
+                            }))
                           }
                         >
                           <Image
                             source={{ uri: prov.license_doc_url }}
                             style={styles.licImgPreview}
                           />
-                          <View style={styles.tapEnlargeBadge}>
-                            <Text style={styles.tapEnlargeTxt}>Tap to inspect document</Text>
+
+                          <View
+                            style={[
+                              styles.photoCornerCheck,
+                              isLicChecked && styles.photoCornerCheckActive,
+                            ]}
+                          >
+                            <Text style={styles.photoCornerCheckTxt}>
+                              {isLicChecked ? '✓ Selected' : 'Select'}
+                            </Text>
                           </View>
+
+                          <TouchableOpacity
+                            style={styles.photoZoomBtn}
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              openLightboxGallery(
+                                [prov.license_doc_url],
+                                0,
+                                `${pName} · ${prov.license_type || 'Business License'}`
+                              );
+                            }}
+                          >
+                            <Text style={styles.photoZoomTxt}>🔍</Text>
+                          </TouchableOpacity>
                         </TouchableOpacity>
                       ) : null}
 
@@ -1361,7 +1441,7 @@ export default function AdminDashboardScreen() {
                           onPress={() => openRejectDialog(prov, 'license')}
                         >
                           <Text style={[styles.rejectBtnTxt, { color: colors.danger }]}>
-                            ✕ Reject
+                            ✕ Reject License
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -1411,7 +1491,7 @@ export default function AdminDashboardScreen() {
 
           {activeTab === 'chat' && <AdminChatTab users={users} showBanner={showBanner} />}
 
-          {/* HOME SCREEN LOGO (ADD TO HOME SCREEN) MANAGER TAB */}
+          {/* HOME SCREEN LOGO MANAGER TAB */}
           {activeTab === 'app_icon' && (
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -1538,11 +1618,19 @@ export default function AdminDashboardScreen() {
           >
             <Text style={[styles.rejectModalTitle, { color: primaryText }]}>
               {rejectModal.targetType === 'work'
-                ? 'Reject Past Work Photos'
+                ? `Reject ${rejectModal.selectedIndices.length} Selected Photo(s)`
                 : 'Reject Business License'}
             </Text>
             <Text style={[styles.rejectModalSub, { color: secondaryText }]}>
-              Select the reason(s) so {rejectModal.provider?.display_name || 'the provider'} knows what to fix and re-upload:
+              {rejectModal.targetType === 'work'
+                ? `Selected photo(s): ${rejectModal.selectedIndices
+                    .map((i) => `#${i + 1}`)
+                    .join(', ')}. Choose the reason(s) to notify ${
+                    rejectModal.provider?.display_name || 'the provider'
+                  }:`
+                : `Select the reason(s) so ${
+                    rejectModal.provider?.display_name || 'the provider'
+                  } knows what to fix and re-upload:`}
             </Text>
 
             <View style={{ gap: 8, marginBottom: 14 }}>
@@ -1687,7 +1775,6 @@ const styles = StyleSheet.create({
   backHomeBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 12 },
   backHomeTxt: { fontSize: 14, fontWeight: '800', color: '#18181B' },
 
-  // Fiverr iOS Clean Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1715,7 +1802,6 @@ const styles = StyleSheet.create({
   bannerError: { backgroundColor: '#FFF1F2', borderColor: '#F43F5E' },
   bannerTxt: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
 
-  // Fiverr iOS Underline Top Tabs
   tabBarWrapper: { borderBottomWidth: 1 },
   tabBarScroll: { paddingHorizontal: 16, gap: 20 },
   tabItem: {
@@ -1728,7 +1814,6 @@ const styles = StyleSheet.create({
 
   adminScrollBody: { padding: 18, paddingBottom: 130, flexGrow: 1 },
 
-  // Fiverr iOS Pill Segmented Control (Categories | Interests style)
   fiverrSegmentShell: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1754,7 +1839,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // Compact Non-Stretching Filter Pills
   subPillsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1772,39 +1856,6 @@ const styles = StyleSheet.create({
   filterPillTxt: {
     fontSize: 13,
     fontWeight: '500',
-  },
-
-  // Batch Review Toolbar
-  batchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  selectAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 4,
-  },
-  selectAllTxt: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  batchApproveBtn: {
-    backgroundColor: '#15803D',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  batchApproveBtnTxt: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
   },
 
   emptyStateCard: {
@@ -1847,10 +1898,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     gap: 10,
   },
-  cardCheckboxTouch: {
-    paddingRight: 2,
-    paddingVertical: 4,
-  },
   provAvatar: { width: 42, height: 42, borderRadius: 21 },
   provAvatarFallback: {
     width: 42,
@@ -1866,9 +1913,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 4,
+  },
+  selectPhotosRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
   },
   subReviewTitle: { fontSize: 14, fontWeight: '700' },
+  helperHintTxt: { fontSize: 12, marginBottom: 12 },
   linkActionTxt: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   statusTag: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6 },
   statusTagTxt: { fontSize: 11, fontWeight: '600' },
@@ -1883,13 +1937,45 @@ const styles = StyleSheet.create({
 
   workGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   workThumbBox: {
-    width: 108,
-    height: 108,
+    width: 112,
+    height: 112,
     borderRadius: 10,
-    borderWidth: 1,
     overflow: 'hidden',
+    position: 'relative',
   },
-  workThumbImg: { width: 108, height: 108, resizeMode: 'cover' },
+  workThumbImg: { width: 112, height: 112, resizeMode: 'cover' },
+
+  photoCornerCheck: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: 'rgba(24,24,27,0.72)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  photoCornerCheckActive: {
+    backgroundColor: '#E11D48',
+  },
+  photoCornerCheckTxt: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  photoZoomBtn: {
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoZoomTxt: {
+    fontSize: 13,
+  },
 
   licInfoTxt: { fontSize: 13, lineHeight: 20, marginBottom: 2 },
   licImgPreviewBox: {
@@ -1898,21 +1984,10 @@ const styles = StyleSheet.create({
     width: 260,
     height: 150,
     borderRadius: 10,
-    borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
   },
   licImgPreview: { width: 260, height: 150, resizeMode: 'cover' },
-  tapEnlargeBadge: {
-    position: 'absolute',
-    bottom: 6,
-    left: 6,
-    backgroundColor: 'rgba(24,24,27,0.72)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 5,
-  },
-  tapEnlargeTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '600' },
 
   decisionRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
   approveBtn: {

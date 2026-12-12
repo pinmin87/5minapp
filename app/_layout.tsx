@@ -1,4 +1,4 @@
-// app/_layout.tsx
+// app/_layout.tsx (Global Anti-Save Media Protection for All Photos & Videos + PWA App Icon Sync)
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
@@ -16,6 +16,77 @@ export default function RootLayout() {
       return;
     }
 
+    // 1. Inject Global Anti-Save / Anti-Download CSS across the entire 5minute website
+    const styleId = '5min-global-media-protection';
+    if (!document.getElementById(styleId)) {
+      const styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      styleEl.textContent = `
+        img, video, picture, canvas, [data-protected-media="true"] {
+          -webkit-user-select: none !important;
+          -moz-user-select: none !important;
+          -ms-user-select: none !important;
+          user-select: none !important;
+          -webkit-touch-callout: none !important;
+          -webkit-user-drag: none !important;
+          user-drag: none !important;
+        }
+        video::-internal-media-controls-download-button {
+          display: none !important;
+        }
+        video::-webkit-media-controls-enclosure {
+          overflow: hidden !important;
+        }
+      `;
+      document.head.appendChild(styleEl);
+    }
+
+    // 2. Block right-click / long-press context menu on all images, videos, and media shields
+    const handleContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const tag = target.tagName?.toUpperCase();
+      if (
+        tag === 'IMG' ||
+        tag === 'VIDEO' ||
+        tag === 'CANVAS' ||
+        tag === 'PICTURE' ||
+        target.closest('[data-protected-media="true"]') ||
+        target.closest('img') ||
+        target.closest('video')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    // 3. Block drag-to-desktop / drag-to-new-tab saving for all photos & videos
+    const handleDragStart = (e: DragEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const tag = target.tagName?.toUpperCase();
+      if (
+        tag === 'IMG' ||
+        tag === 'VIDEO' ||
+        tag === 'CANVAS' ||
+        target.closest('[data-protected-media="true"]')
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    // 4. Block Ctrl+S / Cmd+S page & media saving shortcut
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu, true);
+    document.addEventListener('dragstart', handleDragStart, true);
+    document.addEventListener('keydown', handleKeyDown, true);
+
+    // 5. Sync Custom Home Screen Logo Icon
     const applyIcon = (iconUrl: string) => {
       if (!iconUrl) return;
       try {
@@ -74,6 +145,12 @@ export default function RootLayout() {
       .then(({ data }) => {
         if (data?.value) applyIcon(data.value);
       });
+
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu, true);
+      document.removeEventListener('dragstart', handleDragStart, true);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, []);
 
   return <Stack screenOptions={{ headerShown: false }} />;
