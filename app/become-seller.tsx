@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Separated About & Services Offered + Admin Approval Status + Fixed Multi-Photo Upload + Zero-Delay)
+// app/become-seller.tsx (Per-Photo Independent State: Adding New Photos Never Resets Approved Photos)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -289,7 +289,7 @@ export const SINGAPORE_LOCATIONS: Record<string, string[]> = {
   'All Singapore': ['Islandwide / Remote Service'],
 };
 
-const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v2';
+const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v4';
 const g = global as any;
 if (!g.CatDoesStore) g.CatDoesStore = {};
 
@@ -331,6 +331,90 @@ const parseJsonArray = (val: any): string[] => {
   return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
+export interface RejectedPhotoItem {
+  url: string;
+  reason: string;
+}
+
+// Parse per-photo status directly from portfolio_images (no extra DB columns required)
+export const parsePortfolioBuckets = (profile: any): {
+  approved: string[];
+  pending: string[];
+  rejected: RejectedPhotoItem[];
+} => {
+  const rawList = parseJsonArray(profile?.portfolio_images);
+  const approved: string[] = [];
+  const pending: string[] = [];
+  const rejected: RejectedPhotoItem[] = [];
+  let hasExplicitTags = false;
+
+  rawList.forEach((entry) => {
+    if (entry.startsWith('pending::')) {
+      hasExplicitTags = true;
+      const url = entry.slice('pending::'.length).trim();
+      if (url) pending.push(url);
+    } else if (entry.startsWith('rejected::')) {
+      hasExplicitTags = true;
+      const rest = entry.slice('rejected::'.length);
+      const sepIdx = rest.indexOf('::');
+      if (sepIdx !== -1) {
+        const reason = decodeURIComponent(rest.slice(0, sepIdx));
+        const url = rest.slice(sepIdx + 2).trim();
+        if (url) rejected.push({ url, reason: reason || 'Rejected by Admin' });
+      }
+    } else if (entry.startsWith('approved::')) {
+      hasExplicitTags = true;
+      const url = entry.slice('approved::'.length).trim();
+      if (url) approved.push(url);
+    } else {
+      // Plain URL: approved if portfolio_verified is true or if mixed with explicit tags
+      if (profile?.portfolio_verified || hasExplicitTags) {
+        approved.push(entry);
+      } else {
+        pending.push(entry);
+      }
+    }
+  });
+
+  // Legacy fallback: if portfolio_verified is false and there are plain URLs
+  if (!profile?.portfolio_verified && !hasExplicitTags && rawList.length > 0) {
+    if (profile?.portfolio_reject_reason) {
+      return {
+        approved: [],
+        pending: [],
+        rejected: rawList.map((u) => ({ url: u, reason: profile.portfolio_reject_reason })),
+      };
+    }
+    return { approved: [], pending: rawList, rejected: [] };
+  }
+
+  return { approved, pending, rejected };
+};
+
+export const serializePortfolioBuckets = (
+  approved: string[],
+  pending: string[],
+  rejected: RejectedPhotoItem[]
+): string[] => {
+  const cleanApproved = Array.from(new Set(approved.map((u) => u.trim()).filter(Boolean)));
+  const approvedSet = new Set(cleanApproved);
+
+  const cleanPending = Array.from(
+    new Set(pending.map((u) => u.trim()).filter((u) => u && !approvedSet.has(u)))
+  );
+  const pendingSet = new Set(cleanPending);
+
+  const cleanRejected = rejected.filter(
+    (r) => r.url && !approvedSet.has(r.url) && !pendingSet.has(r.url)
+  );
+
+  return [
+    ...cleanApproved,
+    ...cleanPending.map((u) => `pending::${u}`),
+    ...cleanRejected.map((r) => `rejected::${encodeURIComponent(r.reason || 'Rejected by Admin')}::${r.url}`),
+  ];
+};
+
 const parseLinksList = (val: any): string[] => {
   if (!val) return [''];
   if (Array.isArray(val)) {
@@ -352,7 +436,6 @@ const parseLinksList = (val: any): string[] => {
   return split.length > 0 ? split : [''];
 };
 
-// Reliable multi-browser image compressor supporting native File objects & URIs
 const optimizeImageAsset = async (asset: ImagePicker.ImagePickerAsset, maxWidth = 800): Promise<Blob> => {
   if (Platform.OS === 'web') {
     const webFile = (asset as any).file as File | undefined;
@@ -426,19 +509,14 @@ export default function BecomeSellerScreen() {
   const [customArea, setCustomArea] = useState('');
 
   const [title, setTitle] = useState('');
-  // Separated: About the provider vs Services Offered
   const [about, setAbout] = useState('');
   const [servicesOffered, setServicesOffered] = useState('');
 
-  // Structured Tap-to-Select Service Hours (Working Days + Start Time + End Time)
   const [workingDays, setWorkingDays] = useState('Mon – Sat');
   const [startTime, setStartTime] = useState('9:00 AM');
   const [endTime, setEndTime] = useState('6:00 PM');
 
-  // Free-text Main Skills
   const [skills, setSkills] = useState('');
-
-  // Tap-to-select Years of Experience
   const [workExp, setWorkExp] = useState('3 – 5 years');
   const [education, setEducation] = useState('');
 
@@ -446,9 +524,13 @@ export default function BecomeSellerScreen() {
   const [certifications, setCertifications] = useState('');
   const [licenseDocUrl, setLicenseDocUrl] = useState('');
   const [licenseVerified, setLicenseVerified] = useState(false);
+  const [licenseRejectReason, setLicenseRejectReason] = useState('');
 
-  const [portfolioImages, setPortfolioImages] = useState<string[]>([]);
-  const [portfolioVerified, setPortfolioVerified] = useState(false);
+  // Independent Photo Buckets (Approved vs Pending vs Rejected)
+  const [approvedImages, setApprovedImages] = useState<string[]>([]);
+  const [pendingImages, setPendingImages] = useState<string[]>([]);
+  const [rejectedItems, setRejectedItems] = useState<RejectedPhotoItem[]>([]);
+
   const [portfolioLinks, setPortfolioLinks] = useState<string[]>(['']);
   const [videoLinks, setVideoLinks] = useState<string[]>(['']);
 
@@ -532,8 +614,14 @@ export default function BecomeSellerScreen() {
     setCertifications(data.certifications || '');
     setLicenseDocUrl(data.license_doc_url || '');
     setLicenseVerified(!!data.license_verified);
-    setPortfolioImages(parseJsonArray(data.portfolio_images));
-    setPortfolioVerified(!!data.portfolio_verified);
+    setLicenseRejectReason(data.license_reject_reason || '');
+
+    // Hydrate independent photo buckets directly from profile
+    const buckets = parsePortfolioBuckets(data);
+    setApprovedImages(buckets.approved);
+    setPendingImages(buckets.pending);
+    setRejectedItems(buckets.rejected);
+
     setPortfolioLinks(parseLinksList(data.portfolio_website));
     setVideoLinks(parseLinksList(data.intro_video));
 
@@ -585,9 +673,10 @@ export default function BecomeSellerScreen() {
       ? '24/7 Emergency Service'
       : `${workingDays} · ${startTime} – ${endTime}`;
 
+  const totalPortfolioCount = approvedImages.length + pendingImages.length + rejectedItems.length;
   const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
   const validVideoLinks = videoLinks.map((v) => v.trim()).filter(Boolean);
-  const hasPortfolioEvidence = portfolioImages.length > 0 || validLinks.length > 0;
+  const hasPortfolioEvidence = approvedImages.length + pendingImages.length > 0 || validLinks.length > 0;
 
   const strengthFields = [
     displayName,
@@ -643,9 +732,9 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  // Multi-photo upload with unique collision-proof filenames & pending admin approval status
+  // Newly added photos ONLY append to pendingImages — approvedImages remain untouched!
   const pickPortfolioPhotos = async () => {
-    if (portfolioImages.length >= 6) {
+    if (totalPortfolioCount >= 6) {
       showBanner('error', 'Max 6 photos allowed. Remove one photo first.');
       return;
     }
@@ -653,14 +742,14 @@ export default function BecomeSellerScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
-      selectionLimit: 6 - portfolioImages.length,
+      selectionLimit: 6 - totalPortfolioCount,
       quality: 0.5,
     });
 
     if (!result.canceled && result.assets.length > 0) {
       setUploadingPortfolio(true);
       try {
-        const allowedSlots = 6 - portfolioImages.length;
+        const allowedSlots = 6 - totalPortfolioCount;
         const selectedSlice = result.assets.slice(0, allowedSlots);
         let skippedLargeCount = 0;
 
@@ -692,8 +781,7 @@ export default function BecomeSellerScreen() {
         );
 
         if (uploadedUrls.length > 0) {
-          setPortfolioImages((prev) => [...prev, ...uploadedUrls]);
-          setPortfolioVerified(false);
+          setPendingImages((prev) => [...prev, ...uploadedUrls]);
         }
 
         if (skippedLargeCount > 0) {
@@ -701,7 +789,9 @@ export default function BecomeSellerScreen() {
         } else if (uploadedUrls.length > 0) {
           showBanner(
             'pending',
-            `⏳ ${uploadedUrls.length} photo(s) attached and queued for Admin approval. Tap Save below to submit.`
+            approvedImages.length > 0
+              ? `⏳ ${uploadedUrls.length} new photo(s) queued for Admin review. Your ${approvedImages.length} approved photo(s) stay live!`
+              : `⏳ ${uploadedUrls.length} photo(s) attached and queued for Admin approval. Tap Save below to submit.`
           );
         }
       } catch (err: any) {
@@ -712,8 +802,16 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  const removePortfolioPhoto = (idx: number) => {
-    setPortfolioImages((prev) => prev.filter((_, i) => i !== idx));
+  const removeApprovedPhoto = (idx: number) => {
+    setApprovedImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const removePendingPhoto = (idx: number) => {
+    setPendingImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const removeRejectedPhoto = (idx: number) => {
+    setRejectedItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateLinkAt = (index: number, value: string) => {
@@ -783,6 +881,7 @@ export default function BecomeSellerScreen() {
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setLicenseDocUrl(data.publicUrl);
         setLicenseVerified(false);
+        setLicenseRejectReason('');
         showBanner(
           'pending',
           '⏳ License photo attached and queued for Admin verification. Tap Save below to submit.'
@@ -872,6 +971,14 @@ export default function BecomeSellerScreen() {
       const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
       const serializedVideos = validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
 
+      // Encode each photo's exact status directly inside portfolio_images
+      const serializedPortfolio = serializePortfolioBuckets(
+        approvedImages,
+        pendingImages,
+        rejectedItems
+      );
+      const hasAnyApproved = approvedImages.length > 0;
+
       const baseUpdates: Record<string, any> = {
         id: session.user.id,
         avatar_url: avatarUrl,
@@ -895,8 +1002,8 @@ export default function BecomeSellerScreen() {
         certifications: certifications.trim(),
         license_doc_url: licenseDocUrl.trim(),
         license_verified: licenseVerified,
-        portfolio_images: portfolioImages,
-        portfolio_verified: portfolioVerified,
+        portfolio_images: serializedPortfolio,
+        portfolio_verified: hasAnyApproved,
         intro_video: serializedVideos,
         portfolio_website: serializedLinks,
         is_seller: true,
@@ -904,8 +1011,11 @@ export default function BecomeSellerScreen() {
 
       const { error } = await supabase.from('profiles').upsert(baseUpdates);
       if (error) {
-        // Fallback if optional new columns haven't been added via SQL yet
-        const { service_hours, services_offered, portfolio_verified, ...safeUpdates } = baseUpdates;
+        const {
+          service_hours,
+          services_offered,
+          ...safeUpdates
+        } = baseUpdates;
         const { error: retryErr } = await supabase.from('profiles').upsert(safeUpdates);
         if (retryErr) throw retryErr;
       }
@@ -1317,7 +1427,6 @@ export default function BecomeSellerScreen() {
               onChangeText={setTitle}
             />
 
-            {/* Item A: About {Provider Name} */}
             <Text style={[styles.label, { color: secondaryText }]}>
               About {providerLabelName} <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
@@ -1331,7 +1440,6 @@ export default function BecomeSellerScreen() {
               textAlignVertical="top"
             />
 
-            {/* Item B: Separate Services Offered */}
             <Text style={[styles.label, { color: secondaryText }]}>
               Services Offered <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
@@ -1345,7 +1453,6 @@ export default function BecomeSellerScreen() {
               textAlignVertical="top"
             />
 
-            {/* Clear 2-Step Service Hours Selector */}
             <Text style={[styles.label, { color: secondaryText }]}>
               Service Hours <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
@@ -1494,7 +1601,6 @@ export default function BecomeSellerScreen() {
               </Text>
             </View>
 
-            {/* Free-Text Main Skills */}
             <Text style={[styles.label, { color: secondaryText }]}>
               Main Skills (separate with commas) <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
@@ -1506,7 +1612,6 @@ export default function BecomeSellerScreen() {
               onChangeText={setSkills}
             />
 
-            {/* Tap-to-Select Years of Experience */}
             <Text style={[styles.label, { color: secondaryText }]}>Years of Experience</Text>
             <View style={styles.chipsContainer}>
               {EXPERIENCE_OPTIONS.map((expOpt) => {
@@ -1547,55 +1652,97 @@ export default function BecomeSellerScreen() {
               onChangeText={setEducation}
             />
 
-            {/* Photos of Past Work (Requires Backend Admin Approval) */}
+            {/* Photos of Past Work: Approved photos stay LIVE; new photos go to PENDING */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
               <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Photos of Your Past Work ({portfolioImages.length} / 6)
+                Photos of Your Past Work ({totalPortfolioCount} / 6)
               </Text>
-              {portfolioImages.length > 0 && (
-                <View
-                  style={[
-                    styles.verifyBadge,
-                    { backgroundColor: portfolioVerified ? colors.successSoft : colors.brandSoft },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.verifyBadgeTxt,
-                      { color: portfolioVerified ? colors.success : (isDark ? colors.brand : '#854D0E') },
-                    ]}
-                  >
-                    {portfolioVerified ? 'APPROVED' : 'PENDING ADMIN APPROVAL'}
+              {approvedImages.length > 0 && (
+                <View style={[styles.verifyBadge, { backgroundColor: colors.successSoft }]}>
+                  <Text style={[styles.verifyBadgeTxt, { color: colors.success }]}>
+                    {approvedImages.length} APPROVED
                   </Text>
                 </View>
               )}
             </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Up to 6 photos · Max 5 MB each. All uploaded work photos require Admin approval before appearing publicly.
+              Up to 6 photos · Max 5 MB each. Approved photos stay live when you add new ones.
             </Text>
 
+            {rejectedItems.length > 0 && (
+              <View
+                style={[
+                  styles.rejectNoticeBox,
+                  { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                ]}
+              >
+                {rejectedItems.map((item, idx) => (
+                  <Text key={`rej_msg_${idx}`} style={[styles.rejectNoticeTxt, { color: colors.danger }]}>
+                    ⚠️ Rejected Photo: {item.reason} (Tap ✕ on the red-bordered photo below to remove it)
+                  </Text>
+                ))}
+              </View>
+            )}
+
             <View style={styles.portfolioGrid}>
-              {portfolioImages.map((imgUrl, idx) => (
+              {/* 1. Approved Photos (Stay Live) */}
+              {approvedImages.map((imgUrl, idx) => (
                 <View
-                  key={`${imgUrl}_${idx}`}
+                  key={`app_${imgUrl}_${idx}`}
+                  style={[
+                    styles.portfolioThumbBox,
+                    { borderColor: colors.success, backgroundColor: colors.surfaceMuted },
+                  ]}
+                >
+                  <Image source={{ uri: imgUrl }} style={styles.portfolioThumbImg} />
+                  <View style={styles.approvedPhotoTag}>
+                    <Text style={styles.approvedPhotoTagTxt}>✓ LIVE</Text>
+                  </View>
+                  <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removeApprovedPhoto(idx)}>
+                    <Text style={styles.removePhotoTxt}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              {/* 2. Newly Added / Pending Review Photos */}
+              {pendingImages.map((imgUrl, idx) => (
+                <View
+                  key={`pend_${imgUrl}_${idx}`}
                   style={[
                     styles.portfolioThumbBox,
                     { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
                   ]}
                 >
                   <Image source={{ uri: imgUrl }} style={styles.portfolioThumbImg} />
-                  {!portfolioVerified && (
-                    <View style={styles.pendingPhotoTag}>
-                      <Text style={styles.pendingPhotoTagTxt}>PENDING</Text>
-                    </View>
-                  )}
-                  <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removePortfolioPhoto(idx)}>
+                  <View style={styles.pendingPhotoTag}>
+                    <Text style={styles.pendingPhotoTagTxt}>IN REVIEW</Text>
+                  </View>
+                  <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removePendingPhoto(idx)}>
                     <Text style={styles.removePhotoTxt}>✕</Text>
                   </TouchableOpacity>
                 </View>
               ))}
 
-              {portfolioImages.length < 6 && (
+              {/* 3. Rejected Photos (Shown clearly so provider knows which one to remove/replace) */}
+              {rejectedItems.map((rejItem, idx) => (
+                <View
+                  key={`rej_${rejItem.url}_${idx}`}
+                  style={[
+                    styles.portfolioThumbBox,
+                    { borderColor: colors.danger, backgroundColor: colors.surfaceMuted },
+                  ]}
+                >
+                  <Image source={{ uri: rejItem.url }} style={styles.portfolioThumbImg} />
+                  <View style={styles.rejectedPhotoTag}>
+                    <Text style={styles.rejectedPhotoTagTxt}>REJECTED</Text>
+                  </View>
+                  <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removeRejectedPhoto(idx)}>
+                    <Text style={styles.removePhotoTxt}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              {totalPortfolioCount < 6 && (
                 <TouchableOpacity
                   style={[
                     styles.addPhotoBox,
@@ -1874,7 +2021,7 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 4: Business License (Requires Backend Admin Approval) */}
+          {/* Section 4: Business License (Optional) */}
           <View
             style={[
               styles.formBox,
@@ -1890,22 +2037,53 @@ export default function BecomeSellerScreen() {
               <View
                 style={[
                   styles.verifyBadge,
-                  { backgroundColor: licenseVerified ? colors.successSoft : colors.brandSoft },
+                  {
+                    backgroundColor: licenseVerified
+                      ? colors.successSoft
+                      : licenseRejectReason
+                      ? colors.dangerSoft
+                      : colors.brandSoft,
+                  },
                 ]}
               >
                 <Text
                   style={[
                     styles.verifyBadgeTxt,
-                    { color: licenseVerified ? colors.success : (isDark ? colors.brand : '#854D0E') },
+                    {
+                      color: licenseVerified
+                        ? colors.success
+                        : licenseRejectReason
+                        ? colors.danger
+                        : isDark
+                        ? colors.brand
+                        : '#854D0E',
+                    },
                   ]}
                 >
-                  {licenseVerified ? 'VERIFIED' : 'PENDING ADMIN APPROVAL'}
+                  {licenseVerified
+                    ? 'VERIFIED'
+                    : licenseRejectReason
+                    ? 'NEEDS UPDATE'
+                    : 'PENDING ADMIN APPROVAL'}
                 </Text>
               </View>
             </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
               Upload your {country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license. Our Admin team will review and approve your Verified badge.
             </Text>
+
+            {licenseRejectReason ? (
+              <View
+                style={[
+                  styles.rejectNoticeBox,
+                  { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                ]}
+              >
+                <Text style={[styles.rejectNoticeTxt, { color: colors.danger }]}>
+                  ⚠️ Rejected Reason: {licenseRejectReason}
+                </Text>
+              </View>
+            ) : null}
 
             <Text style={[styles.label, { color: secondaryText }]}>License Type</Text>
             <TouchableOpacity style={triggerThemedStyle} onPress={() => setIsLicTypeOpen(!isLicTypeOpen)}>
@@ -2103,6 +2281,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   hoursPreviewTxt: { fontSize: 13, fontWeight: '700' },
+  rejectNoticeBox: {
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 10,
+    gap: 4,
+  },
+  rejectNoticeTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 17,
+  },
   portfolioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6, marginBottom: 6 },
   portfolioThumbBox: {
     width: 96,
@@ -2110,9 +2300,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
     position: 'relative',
-    borderWidth: 1,
+    borderWidth: 1.5,
   },
   portfolioThumbImg: { width: 96, height: 96, resizeMode: 'cover' },
+  approvedPhotoTag: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    backgroundColor: '#15803D',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  approvedPhotoTagTxt: { fontSize: 8, fontWeight: '800', color: '#FFFFFF' },
   pendingPhotoTag: {
     position: 'absolute',
     bottom: 4,
@@ -2123,6 +2323,16 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   pendingPhotoTagTxt: { fontSize: 8, fontWeight: '800', color: '#FDCB02' },
+  rejectedPhotoTag: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    backgroundColor: '#E11D48',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  rejectedPhotoTagTxt: { fontSize: 8, fontWeight: '800', color: '#FFFFFF' },
   removePhotoBadge: {
     position: 'absolute',
     top: 4,

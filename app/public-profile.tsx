@@ -1,4 +1,4 @@
-// app/public-profile.tsx (完整版：已通过与新增待审核作品独立展示 + Fiverr iOS 风格 + 轻量化 5minute. 浮水印 + 全图防保存保护)
+// app/public-profile.tsx (Reads Per-Photo Status: Approved Photos Stay Live + New Photos Show Owner-Only In Review)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
+import { parsePortfolioBuckets } from './become-seller';
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
@@ -321,17 +322,9 @@ export default function PublicProfileScreen() {
     ? profile.skills_and_expertise.split(',').map((s: string) => s.trim()).filter(Boolean)
     : [];
   const coverageDistricts = parseJsonArray(profile.service_areas);
-  const workGallery = parseJsonArray(profile.portfolio_images);
 
-  // Separate Approved Photos (shown publicly) vs Newly Uploaded Pending Photos (owner-only)
-  const isWorkGalleryApproved = !!profile.portfolio_verified;
-  const approvedWorkGallery = isWorkGalleryApproved ? workGallery : [];
-  const rawPendingGallery = parseJsonArray(profile.portfolio_pending_images);
-  const pendingWorkGallery = isWorkGalleryApproved
-    ? rawPendingGallery.filter((u) => !approvedWorkGallery.includes(u))
-    : !profile.portfolio_reject_reason
-    ? Array.from(new Set([...rawPendingGallery, ...workGallery]))
-    : [];
+  // Extract Approved vs Pending work photos directly from per-photo buckets
+  const { approved: approvedWorkGallery, pending: pendingWorkGallery } = parsePortfolioBuckets(profile);
 
   const isLicenseVerified = !!profile.license_verified;
   const socialLinks = parseLinksList(profile.portfolio_website);
@@ -351,7 +344,6 @@ export default function PublicProfileScreen() {
 
   const renderHeader = () => (
     <View style={[styles.headerSection, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
-      {/* Hero Profile Banner */}
       <View
         style={[
           styles.profileCard,
@@ -428,7 +420,6 @@ export default function PublicProfileScreen() {
           </Text>
         </View>
 
-        {/* Owner vs Visitor Action Controls */}
         {isOwner ? (
           <View style={{ width: '100%', gap: 10 }}>
             <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
@@ -523,7 +514,6 @@ export default function PublicProfileScreen() {
         )}
       </View>
 
-      {/* Fiverr iOS Underline Section Tabs (Overview & Packages) */}
       <View
         style={[
           styles.sectionTabsBar,
@@ -561,10 +551,8 @@ export default function PublicProfileScreen() {
         })}
       </View>
 
-      {/* Overview Content */}
       {activeSectionTab === 'all' && (
         <>
-          {/* 2x2 Key Facts Strip */}
           <View
             style={[
               styles.statsGrid,
@@ -595,7 +583,7 @@ export default function PublicProfileScreen() {
             </View>
           </View>
 
-          {/* Public Approved Past Work Gallery with Subtle 5minute. Watermark */}
+          {/* Public Approved Past Work Gallery */}
           {approvedWorkGallery.length > 0 && (
             <View
               style={[
@@ -648,7 +636,7 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* Owner-Only Newly Added Pending Work Photos Card (Hidden from visitors) */}
+          {/* Owner-Only Newly Added Pending Work Photos Card */}
           {isOwner && pendingWorkGallery.length > 0 && (
             <View
               style={[
@@ -719,7 +707,6 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* Separate Item 1: About {Provider Name} */}
           <View
             style={[
               styles.aboutSection,
@@ -736,7 +723,6 @@ export default function PublicProfileScreen() {
             </Text>
           </View>
 
-          {/* Separate Item 2: Services Offered, Skills, Hours, Languages & Links */}
           <View
             style={[
               styles.aboutSection,
@@ -830,7 +816,6 @@ export default function PublicProfileScreen() {
             )}
           </View>
 
-          {/* Areas Covered */}
           {coverageDistricts.length > 0 && (
             <View
               style={[
@@ -861,7 +846,6 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* Business License & Training */}
           {showLicenseSection && (
             <View
               style={[
@@ -1070,7 +1054,6 @@ export default function PublicProfileScreen() {
         }}
       />
 
-      {/* Fullscreen Watermarked + Protected Lightbox Modal */}
       <Modal visible={lightboxState.visible} transparent animationType="fade">
         <View
           style={styles.lightboxOverlay}
