@@ -1,4 +1,4 @@
-// app/admin.tsx (三态独立照片审核 Pending / Approved / Rejected + 单张多选 + 5级权限总控台 + Home Screen Logo)
+// app/admin.tsx (Per-Photo Independent State Sync + Selective Approve/Reject + Fiverr iOS UI/UX + Home Screen Logo)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -26,6 +26,7 @@ import AdminServicesTab from '../components/admin/AdminServicesTab';
 import AdminUsersTab from '../components/admin/AdminUsersTab';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
+import { parsePortfolioBuckets, RejectedPhotoItem, serializePortfolioBuckets } from './become-seller';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   owner: ['overview', 'approvals', 'monetization', 'reports', 'services', 'users', 'orders', 'chat', 'app_icon', 'roles'],
@@ -65,133 +66,6 @@ const LICENSE_REJECT_REASONS = [
 ];
 
 const APP_ICON_CACHE_KEY = '5min_custom_app_icon_v1';
-const PHOTO_ARCHIVE_CACHE_KEY = '5min_admin_photo_review_archive_v1';
-
-interface RejectedPhotoEntry {
-  url: string;
-  reason: string;
-  rejected_at?: string;
-}
-
-const parseJsonArray = (val: any): string[] => {
-  if (!val) return [];
-  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
-  const str = String(val).trim();
-  if (!str) return [];
-  if (str.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(str);
-      if (Array.isArray(parsed)) return parsed.map((v) => String(v || '').trim()).filter(Boolean);
-    } catch {}
-  }
-  return str.split(',').map((s) => s.trim()).filter(Boolean);
-};
-
-const parseRejectedPhotoList = (val: any, fallbackReason = ''): RejectedPhotoEntry[] => {
-  if (!val) return [];
-  let arr: any[] = [];
-  if (Array.isArray(val)) {
-    arr = val;
-  } else if (typeof val === 'string' && val.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(val);
-      if (Array.isArray(parsed)) arr = parsed;
-    } catch {}
-  }
-  return arr
-    .map((item) => {
-      if (typeof item === 'string') {
-        return { url: item.trim(), reason: fallbackReason || 'Rejected by Admin' };
-      }
-      if (item && typeof item === 'object' && item.url) {
-        return {
-          url: String(item.url).trim(),
-          reason: String(item.reason || fallbackReason || 'Rejected by Admin'),
-          rejected_at: item.rejected_at,
-        };
-      }
-      return null;
-    })
-    .filter((x): x is RejectedPhotoEntry => !!x && !!x.url);
-};
-
-const readLocalPhotoArchive = (): Record<
-  string,
-  { pending: string[]; rejected: RejectedPhotoEntry[] }
-> => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(PHOTO_ARCHIVE_CACHE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return {};
-};
-
-const writeLocalPhotoArchive = (
-  providerId: string,
-  pending: string[],
-  rejected: RejectedPhotoEntry[]
-) => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-  try {
-    const current = readLocalPhotoArchive();
-    current[providerId] = { pending, rejected };
-    window.localStorage.setItem(PHOTO_ARCHIVE_CACHE_KEY, JSON.stringify(current));
-  } catch {}
-};
-
-// Resolve pending, approved, and rejected photo lists cleanly for any provider record
-const getProviderWorkBuckets = (
-  prov: any,
-  localArchive: Record<string, { pending: string[]; rejected: RejectedPhotoEntry[] }>
-) => {
-  const mainImgs = parseJsonArray(prov.portfolio_images);
-  const dbPending = parseJsonArray(prov.portfolio_pending_images);
-  const dbRejected = parseRejectedPhotoList(
-    prov.portfolio_rejected_images,
-    prov.portfolio_reject_reason || ''
-  );
-
-  const localEntry = localArchive[prov.id];
-  const pendingImgs = dbPending.length > 0 ? dbPending : localEntry?.pending || [];
-  const rejectedItems = dbRejected.length > 0 ? dbRejected : localEntry?.rejected || [];
-
-  // Exclude any URL already in rejectedItems from active/pending lists
-  const rejectedUrlSet = new Set(rejectedItems.map((r) => r.url));
-
-  if (prov.portfolio_verified) {
-    const approved = mainImgs.filter((u) => !rejectedUrlSet.has(u));
-    const pending = pendingImgs.filter((u) => !rejectedUrlSet.has(u) && !approved.includes(u));
-    return { pending, approved, rejected: rejectedItems };
-  }
-
-  // If not yet verified: check if the whole batch was rejected vs pending review
-  const hasWholeBatchRejected =
-    !prov.portfolio_verified &&
-    !!prov.portfolio_reject_reason &&
-    rejectedItems.length === 0 &&
-    mainImgs.length > 0;
-
-  if (hasWholeBatchRejected) {
-    return {
-      pending: [],
-      approved: [],
-      rejected: mainImgs.map((u) => ({
-        url: u,
-        reason: prov.portfolio_reject_reason || 'Rejected by Admin',
-      })),
-    };
-  }
-
-  const combinedPending = Array.from(new Set([...pendingImgs, ...mainImgs])).filter(
-    (u) => !rejectedUrlSet.has(u)
-  );
-  return {
-    pending: combinedPending,
-    approved: [],
-    rejected: rejectedItems,
-  };
-};
 
 const optimizeSquareIconAsset = async (asset: ImagePicker.ImagePickerAsset): Promise<Blob> => {
   if (Platform.OS === 'web') {
@@ -293,20 +167,12 @@ export default function AdminDashboardScreen() {
   const [services, setServices] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
 
-  // Separated Approvals Category & Filters
   const [approvalCategory, setApprovalCategory] = useState<'work' | 'license'>('work');
   const [approvalFilter, setApprovalFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
 
-  // Local mirror archive for immediate Rejected/Pending photo persistence
-  const [localPhotoArchive, setLocalPhotoArchive] = useState<
-    Record<string, { pending: string[]; rejected: RejectedPhotoEntry[] }>
-  >(() => readLocalPhotoArchive());
-
-  // Per-provider selected photo indices: Record<providerId, number[]>
   const [selectedPhotoMap, setSelectedPhotoMap] = useState<Record<string, number[]>>({});
   const [processingApprovalKey, setProcessingApprovalKey] = useState<string | null>(null);
 
-  // Lightbox Gallery Preview State
   const [lightboxState, setLightboxState] = useState<{
     visible: boolean;
     images: string[];
@@ -319,7 +185,6 @@ export default function AdminDashboardScreen() {
     caption: '',
   });
 
-  // Reject Reason Modal State
   const [rejectModal, setRejectModal] = useState<{
     visible: boolean;
     targetType: 'work' | 'license';
@@ -338,7 +203,6 @@ export default function AdminDashboardScreen() {
     customNote: '',
   });
 
-  // Home Screen Logo Tab State
   const [appIconUrl, setAppIconUrl] = useState('');
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const [savingIcon, setSavingIcon] = useState(false);
@@ -484,57 +348,35 @@ export default function AdminDashboardScreen() {
     } catch {}
   };
 
-  // Persist photo buckets to Supabase + local archive fallback
-  const persistProviderPhotoBuckets = async (
+  // Persist per-photo state directly to portfolio_images & portfolio_verified
+  const saveProviderWorkBuckets = async (
     providerId: string,
     nextApproved: string[],
     nextPending: string[],
-    nextRejected: RejectedPhotoEntry[],
+    nextRejected: RejectedPhotoItem[],
     rejectSummaryText: string | null
   ) => {
-    writeLocalPhotoArchive(providerId, nextPending, nextRejected);
-    setLocalPhotoArchive((prev) => ({
-      ...prev,
-      [providerId]: { pending: nextPending, rejected: nextRejected },
-    }));
-
+    const serializedPortfolio = serializePortfolioBuckets(nextApproved, nextPending, nextRejected);
     const isVerifiedNow = nextApproved.length > 0;
-    const dbPortfolioImages = isVerifiedNow ? nextApproved : nextPending;
-
-    const fullPayload: Record<string, any> = {
-      portfolio_images: dbPortfolioImages,
-      portfolio_verified: isVerifiedNow,
-      portfolio_reject_reason: rejectSummaryText,
-      portfolio_pending_images: nextPending,
-      portfolio_rejected_images: nextRejected,
-    };
 
     const { error } = await supabase
       .from('profiles')
-      .update(fullPayload)
+      .update({
+        portfolio_images: serializedPortfolio,
+        portfolio_verified: isVerifiedNow,
+        portfolio_reject_reason: rejectSummaryText,
+      })
       .eq('id', providerId);
 
     if (error) {
-      // Fallback if optional JSONB columns haven't been added via SQL yet
       const { error: fbErr } = await supabase
         .from('profiles')
         .update({
-          portfolio_images: dbPortfolioImages,
+          portfolio_images: serializedPortfolio,
           portfolio_verified: isVerifiedNow,
-          portfolio_reject_reason: rejectSummaryText,
         })
         .eq('id', providerId);
-
-      if (fbErr) {
-        const { error: minErr } = await supabase
-          .from('profiles')
-          .update({
-            portfolio_images: dbPortfolioImages,
-            portfolio_verified: isVerifiedNow,
-          })
-          .eq('id', providerId);
-        if (minErr) throw minErr;
-      }
+      if (fbErr) throw fbErr;
     }
 
     setUsers((prev) =>
@@ -542,7 +384,9 @@ export default function AdminDashboardScreen() {
         p.id === providerId
           ? {
               ...p,
-              ...fullPayload,
+              portfolio_images: serializedPortfolio,
+              portfolio_verified: isVerifiedNow,
+              portfolio_reject_reason: rejectSummaryText,
             }
           : p
       )
@@ -573,10 +417,10 @@ export default function AdminDashboardScreen() {
     });
   };
 
-  // Approve Selected (or All) Pending Photos -> moves chosen photos to Approved, keeps unselected in Pending
+  // Approve Selected (or All) Pending Photos -> keeps existing Approved photos & leaves unselected in Pending
   const handleApproveWorkPhotos = async (provider: any, activeList: string[]) => {
     if (activeList.length === 0) return;
-    const buckets = getProviderWorkBuckets(provider, localPhotoArchive);
+    const buckets = parsePortfolioBuckets(provider);
     const chosenIndices = selectedPhotoMap[provider.id] || [];
 
     const toApproveUrls =
@@ -593,7 +437,7 @@ export default function AdminDashboardScreen() {
 
     setProcessingApprovalKey(`${provider.id}_work`);
     try {
-      await persistProviderPhotoBuckets(
+      await saveProviderWorkBuckets(
         provider.id,
         nextApproved,
         remainingPendingUrls,
@@ -617,7 +461,7 @@ export default function AdminDashboardScreen() {
 
   // Re-Approve previously Rejected photo(s) from the Rejected tab
   const handleReApproveRejectedWork = async (provider: any) => {
-    const buckets = getProviderWorkBuckets(provider, localPhotoArchive);
+    const buckets = parsePortfolioBuckets(provider);
     if (buckets.rejected.length === 0) return;
 
     const chosenIndices = selectedPhotoMap[provider.id] || [];
@@ -637,7 +481,7 @@ export default function AdminDashboardScreen() {
 
     setProcessingApprovalKey(`${provider.id}_work`);
     try {
-      await persistProviderPhotoBuckets(
+      await saveProviderWorkBuckets(
         provider.id,
         nextApproved,
         buckets.pending,
@@ -654,7 +498,6 @@ export default function AdminDashboardScreen() {
     }
   };
 
-  // Open Reject Modal for selected photo(s) or license
   const openRejectDialog = (
     provider: any,
     targetType: 'work' | 'license',
@@ -709,16 +552,15 @@ export default function AdminDashboardScreen() {
 
     try {
       if (targetType === 'work') {
-        const buckets = getProviderWorkBuckets(provider, localPhotoArchive);
+        const buckets = parsePortfolioBuckets(provider);
         const rejectSet = new Set(selectedIndices);
 
         const newlyRejectedUrls = sourceList.filter((_, idx) => rejectSet.has(idx));
         const newlyRejectedSet = new Set(newlyRejectedUrls);
 
-        const newRejectedEntries: RejectedPhotoEntry[] = newlyRejectedUrls.map((u) => ({
+        const newRejectedEntries: RejectedPhotoItem[] = newlyRejectedUrls.map((u) => ({
           url: u,
           reason: baseReasonText,
-          rejected_at: new Date().toISOString(),
         }));
 
         const nextRejected = [
@@ -730,7 +572,7 @@ export default function AdminDashboardScreen() {
 
         const summaryMsg = `${newlyRejectedUrls.length} photo(s) rejected: ${baseReasonText}`;
 
-        await persistProviderPhotoBuckets(
+        await saveProviderWorkBuckets(
           provider.id,
           nextApproved,
           nextPending,
@@ -749,7 +591,6 @@ export default function AdminDashboardScreen() {
           `Moved ${newlyRejectedUrls.length} photo(s) to Rejected & notified provider.`
         );
       } else {
-        // Business License rejection
         const { error } = await supabase
           .from('profiles')
           .update({
@@ -759,7 +600,11 @@ export default function AdminDashboardScreen() {
           .eq('id', provider.id);
 
         if (error) {
-          throw new Error('Please run the SQL to add license_reject_reason column first.');
+          const { error: fbErr } = await supabase
+            .from('profiles')
+            .update({ license_verified: false })
+            .eq('id', provider.id);
+          if (fbErr) throw fbErr;
         }
 
         setUsers((prev) =>
@@ -783,7 +628,6 @@ export default function AdminDashboardScreen() {
     }
   };
 
-  // Approve Business License
   const handleApproveLicense = async (provider: any) => {
     setProcessingApprovalKey(`${provider.id}_license`);
     try {
@@ -818,7 +662,6 @@ export default function AdminDashboardScreen() {
     }
   };
 
-  // Pick & Upload Home Screen Square Logo
   const handlePickHomeScreenIcon = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -916,16 +759,9 @@ export default function AdminDashboardScreen() {
   const isOwner = adminRole === 'owner';
   const canDeleteServices = adminRole === 'owner' || adminRole === 'manager';
 
-  // Compute accurate counts across Pending / Approved / Rejected
-  const workPendingUsers = users.filter(
-    (p) => getProviderWorkBuckets(p, localPhotoArchive).pending.length > 0
-  );
-  const workApprovedUsers = users.filter(
-    (p) => getProviderWorkBuckets(p, localPhotoArchive).approved.length > 0
-  );
-  const workRejectedUsers = users.filter(
-    (p) => getProviderWorkBuckets(p, localPhotoArchive).rejected.length > 0
-  );
+  const workPendingUsers = users.filter((p) => parsePortfolioBuckets(p).pending.length > 0);
+  const workApprovedUsers = users.filter((p) => parsePortfolioBuckets(p).approved.length > 0);
+  const workRejectedUsers = users.filter((p) => parsePortfolioBuckets(p).rejected.length > 0);
 
   const licensePendingUsers = users.filter((p) => {
     const hasLic = !!(p.license_doc_url || p.certifications);
@@ -944,7 +780,7 @@ export default function AdminDashboardScreen() {
 
   const filteredCategoryList = users.filter((p) => {
     if (approvalCategory === 'work') {
-      const b = getProviderWorkBuckets(p, localPhotoArchive);
+      const b = parsePortfolioBuckets(p);
       if (approvalFilter === 'pending') return b.pending.length > 0;
       if (approvalFilter === 'approved') return b.approved.length > 0;
       if (approvalFilter === 'rejected') return b.rejected.length > 0;
@@ -1090,7 +926,6 @@ export default function AdminDashboardScreen() {
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />
               }
             >
-              {/* Fiverr iOS Pill Segmented Switcher */}
               <View
                 style={[
                   styles.fiverrSegmentShell,
@@ -1151,7 +986,6 @@ export default function AdminDashboardScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* Compact Filter Pills with Live Counts */}
               <View style={styles.subPillsWrap}>
                 {[
                   {
@@ -1248,9 +1082,8 @@ export default function AdminDashboardScreen() {
                   const pName = prov.display_name || prov.full_name || 'Service Provider';
 
                   if (approvalCategory === 'work') {
-                    const buckets = getProviderWorkBuckets(prov, localPhotoArchive);
+                    const buckets = parsePortfolioBuckets(prov);
 
-                    // Determine which bucket of photos to display for the active filter pill
                     const activePhotoList: string[] =
                       approvalFilter === 'rejected'
                         ? buckets.rejected.map((r) => r.url)
@@ -1380,7 +1213,6 @@ export default function AdminDashboardScreen() {
                           </TouchableOpacity>
                         </View>
 
-                        {/* Show Rejection Reason when viewing Rejected Photos */}
                         {isRejectedView && buckets.rejected.length > 0 && (
                           <View
                             style={[
@@ -1399,7 +1231,6 @@ export default function AdminDashboardScreen() {
                           </View>
                         )}
 
-                        {/* Interactive Photo Grid */}
                         <View style={styles.workGrid}>
                           {activePhotoList.map((imgUrl, idx) => {
                             const isSelected = chosenIndices.includes(idx);
@@ -1451,7 +1282,6 @@ export default function AdminDashboardScreen() {
                           })}
                         </View>
 
-                        {/* Contextual Action Buttons per Filter State */}
                         {isRejectedView ? (
                           <View style={styles.decisionRow}>
                             <TouchableOpacity
@@ -1502,7 +1332,6 @@ export default function AdminDashboardScreen() {
                     );
                   }
 
-                  // Business License & Registration Card
                   return (
                     <View
                       key={`${prov.id}_license_card`}
@@ -1702,7 +1531,6 @@ export default function AdminDashboardScreen() {
 
           {activeTab === 'chat' && <AdminChatTab users={users} showBanner={showBanner} />}
 
-          {/* HOME SCREEN LOGO MANAGER TAB */}
           {activeTab === 'app_icon' && (
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -1818,7 +1646,6 @@ export default function AdminDashboardScreen() {
         </View>
       )}
 
-      {/* REJECTION REASON SELECTION MODAL */}
       <Modal visible={rejectModal.visible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View
@@ -1922,7 +1749,6 @@ export default function AdminDashboardScreen() {
         </View>
       </Modal>
 
-      {/* MULTI-PHOTO LIGHTBOX INSPECTION MODAL */}
       <Modal visible={lightboxState.visible} transparent animationType="fade">
         <View style={styles.lightboxOverlay}>
           <View style={styles.lightboxTopBar}>
