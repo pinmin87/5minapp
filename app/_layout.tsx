@@ -1,62 +1,80 @@
-// 在 app/_layout.tsx 顶部确保已引入：
+// app/_layout.tsx
+import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 
-// 在 RootLayout 组件内部加入：
-useEffect(() => {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+const APP_ICON_CACHE_KEY = '5min_custom_app_icon_v1';
 
-  const applyIcon = (iconUrl: string) => {
-    if (!iconUrl) return;
-    try {
-      localStorage.setItem('5min_custom_app_icon_v1', iconUrl);
-      const updateLink = (rel: string, sizes?: string) => {
-        let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
-        if (!el) {
-          el = document.createElement('link');
-          el.rel = rel;
-          if (sizes) el.setAttribute('sizes', sizes);
-          document.head.appendChild(el);
+export default function RootLayout() {
+  useEffect(() => {
+    if (
+      Platform.OS !== 'web' ||
+      typeof window === 'undefined' ||
+      typeof document === 'undefined'
+    ) {
+      return;
+    }
+
+    const applyIcon = (iconUrl: string) => {
+      if (!iconUrl) return;
+      try {
+        window.localStorage.setItem(APP_ICON_CACHE_KEY, iconUrl);
+
+        const updateLink = (rel: string, sizes?: string) => {
+          let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+          if (!el) {
+            el = document.createElement('link');
+            el.rel = rel;
+            if (sizes) el.setAttribute('sizes', sizes);
+            document.head.appendChild(el);
+          }
+          el.href = iconUrl;
+        };
+
+        updateLink('apple-touch-icon', '180x180');
+        updateLink('icon', '512x512');
+        updateLink('shortcut icon');
+
+        const manifest = {
+          name: '5minute.',
+          short_name: '5minute.',
+          start_url: '/',
+          display: 'standalone',
+          background_color: '#FFFFFF',
+          theme_color: '#FDCB02',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          ],
+        };
+        const blob = new Blob([JSON.stringify(manifest)], {
+          type: 'application/manifest+json',
+        });
+        let mLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+        if (!mLink) {
+          mLink = document.createElement('link');
+          mLink.rel = 'manifest';
+          document.head.appendChild(mLink);
         }
-        el.href = iconUrl;
-      };
-      updateLink('apple-touch-icon', '180x180');
-      updateLink('icon', '512x512');
-      updateLink('shortcut icon');
+        mLink.href = URL.createObjectURL(blob);
+      } catch {}
+    };
 
-      const manifest = {
-        name: '5minute.',
-        short_name: '5minute.',
-        start_url: '/',
-        display: 'standalone',
-        background_color: '#FFFFFF',
-        theme_color: '#FDCB02',
-        icons: [
-          { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-          { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-        ],
-      };
-      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-      let mLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
-      if (!mLink) {
-        mLink = document.createElement('link');
-        mLink.rel = 'manifest';
-        document.head.appendChild(mLink);
-      }
-      mLink.href = URL.createObjectURL(blob);
+    try {
+      const cached = window.localStorage.getItem(APP_ICON_CACHE_KEY);
+      if (cached) applyIcon(cached);
     } catch {}
-  };
 
-  const cached = localStorage.getItem('5min_custom_app_icon_v1');
-  if (cached) applyIcon(cached);
+    supabase
+      .from('platform_settings')
+      .select('value')
+      .eq('key', 'app_icon_url')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.value) applyIcon(data.value);
+      });
+  }, []);
 
-  supabase
-    .from('platform_settings')
-    .select('value')
-    .eq('key', 'app_icon_url')
-    .maybeSingle()
-    .then(({ data }) => {
-      if (data?.value) applyIcon(data.value);
-    });
-}, []);
+  return <Stack screenOptions={{ headerShown: false }} />;
+}
