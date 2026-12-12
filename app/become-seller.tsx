@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Full-Width Edge-to-Edge + Intuitive Service Hours Picker + Free-Text Skills + Zero-Delay Cache & Parallel Upload)
+// app/become-seller.tsx (Separated About & Services Offered + Admin Approval Status + Fixed Multi-Photo Upload + Zero-Delay)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -289,7 +289,7 @@ export const SINGAPORE_LOCATIONS: Record<string, string[]> = {
   'All Singapore': ['Islandwide / Remote Service'],
 };
 
-const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v1';
+const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v2';
 const g = global as any;
 if (!g.CatDoesStore) g.CatDoesStore = {};
 
@@ -319,8 +319,16 @@ const writeCachedProfile = (data: any) => {
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
-  if (Array.isArray(val)) return val;
-  try { return JSON.parse(val); } catch { return []; }
+  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
 const parseLinksList = (val: any): string[] => {
@@ -344,38 +352,46 @@ const parseLinksList = (val: any): string[] => {
   return split.length > 0 ? split : [''];
 };
 
-// Fast client-side image compression for near-instant uploads
-const optimizeImageBlob = async (uri: string, maxWidth = 800): Promise<Blob> => {
+// Reliable multi-browser image compressor supporting native File objects & URIs
+const optimizeImageAsset = async (asset: ImagePicker.ImagePickerAsset, maxWidth = 800): Promise<Blob> => {
   if (Platform.OS === 'web') {
+    const webFile = (asset as any).file as File | undefined;
+    let objectUrl: string | null = null;
     try {
-      const compressedDataUrl: string = await new Promise((resolve) => {
+      const srcUri = webFile ? (objectUrl = URL.createObjectURL(webFile)) : asset.uri;
+      const compressedBlob: Blob | null = await new Promise((resolve) => {
         const img = new (window as any).Image();
-        img.crossOrigin = 'anonymous';
         img.onload = () => {
-          let targetW = img.width || maxWidth;
-          let targetH = img.height || Math.round(maxWidth * 0.75);
-          if (targetW > maxWidth) {
-            targetH = Math.round((targetH * maxWidth) / targetW);
-            targetW = maxWidth;
+          try {
+            let targetW = img.width || maxWidth;
+            let targetH = img.height || Math.round(maxWidth * 0.75);
+            if (targetW > maxWidth) {
+              targetH = Math.round((targetH * maxWidth) / targetW);
+              targetW = maxWidth;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.75);
+          } catch {
+            resolve(null);
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = targetW;
-          canvas.height = targetH;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return resolve(uri);
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'medium';
-          ctx.drawImage(img, 0, 0, targetW, targetH);
-          resolve(canvas.toDataURL('image/jpeg', 0.72));
         };
-        img.onerror = () => resolve(uri);
-        img.src = uri;
+        img.onerror = () => resolve(null);
+        img.src = srcUri;
       });
-      const res = await fetch(compressedDataUrl);
-      return await res.blob();
-    } catch {}
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (compressedBlob && compressedBlob.size > 0) return compressedBlob;
+      if (webFile && webFile.size > 0) return webFile;
+    } catch {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (webFile && webFile.size > 0) return webFile;
+    }
   }
-  const fallbackRes = await fetch(uri);
+  const fallbackRes = await fetch(asset.uri);
   return await fallbackRes.blob();
 };
 
@@ -391,7 +407,7 @@ export default function BecomeSellerScreen() {
   const [uploadingLicense, setUploadingLicense] = useState(false);
   const [uploadingPortfolio, setUploadingPortfolio] = useState(false);
   const [initLoading, setInitLoading] = useState(!initialCached);
-  const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'error' | 'success' | 'pending'; text: string } | null>(null);
 
   const [avatarUrl, setAvatarUrl] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -410,7 +426,9 @@ export default function BecomeSellerScreen() {
   const [customArea, setCustomArea] = useState('');
 
   const [title, setTitle] = useState('');
+  // Separated: About the provider vs Services Offered
   const [about, setAbout] = useState('');
+  const [servicesOffered, setServicesOffered] = useState('');
 
   // Structured Tap-to-Select Service Hours (Working Days + Start Time + End Time)
   const [workingDays, setWorkingDays] = useState('Mon – Sat');
@@ -430,6 +448,7 @@ export default function BecomeSellerScreen() {
   const [licenseVerified, setLicenseVerified] = useState(false);
 
   const [portfolioImages, setPortfolioImages] = useState<string[]>([]);
+  const [portfolioVerified, setPortfolioVerified] = useState(false);
   const [portfolioLinks, setPortfolioLinks] = useState<string[]>(['']);
   const [videoLinks, setVideoLinks] = useState<string[]>(['']);
 
@@ -442,7 +461,7 @@ export default function BecomeSellerScreen() {
   const [isStateOpen, setIsStateOpen] = useState(false);
   const [isLicTypeOpen, setIsLicTypeOpen] = useState(false);
 
-  const showBanner = (type: 'error' | 'success', text: string) => {
+  const showBanner = (type: 'error' | 'success' | 'pending', text: string) => {
     setFeedback({ type, text });
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
@@ -487,8 +506,8 @@ export default function BecomeSellerScreen() {
 
     setTitle(data.title || '');
     setAbout(data.about || '');
+    setServicesOffered(data.services_offered || '');
 
-    // Parse saved service_hours cleanly
     if (data.service_hours) {
       const rawHrs = String(data.service_hours).trim();
       if (rawHrs.toLowerCase().includes('24/7')) {
@@ -514,6 +533,7 @@ export default function BecomeSellerScreen() {
     setLicenseDocUrl(data.license_doc_url || '');
     setLicenseVerified(!!data.license_verified);
     setPortfolioImages(parseJsonArray(data.portfolio_images));
+    setPortfolioVerified(!!data.portfolio_verified);
     setPortfolioLinks(parseLinksList(data.portfolio_website));
     setVideoLinks(parseLinksList(data.intro_video));
 
@@ -575,11 +595,11 @@ export default function BecomeSellerScreen() {
     title,
     finalAreasPreview.length > 0 ? 'ok' : '',
     about,
+    servicesOffered,
     formattedServiceHours,
     skills,
     workExp,
     certifications,
-    validVideoLinks.length > 0 ? 'ok' : '',
     hasPortfolioEvidence ? 'ok' : '',
   ];
   const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
@@ -603,8 +623,9 @@ export default function BecomeSellerScreen() {
           setUploadingAvatar(false);
           return;
         }
-        const fileName = `avatar_${Date.now()}.jpg`;
-        const blob = await optimizeImageBlob(img.uri, 480);
+        const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const fileName = `avatar_${uniqueSuffix}.jpg`;
+        const blob = await optimizeImageAsset(img, 480);
 
         const { error: uploadError } = await supabase.storage
           .from('avatars')
@@ -613,7 +634,7 @@ export default function BecomeSellerScreen() {
 
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setAvatarUrl(data.publicUrl);
-        showBanner('success', 'Logo uploaded!');
+        showBanner('success', 'Logo photo updated!');
       } catch (err: any) {
         showBanner('error', `Upload failed: ${err.message || 'Please try again'}`);
       } finally {
@@ -622,7 +643,7 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  // Parallel multi-photo upload for maximum speed
+  // Multi-photo upload with unique collision-proof filenames & pending admin approval status
   const pickPortfolioPhotos = async () => {
     if (portfolioImages.length >= 6) {
       showBanner('error', 'Max 6 photos allowed. Remove one photo first.');
@@ -633,7 +654,7 @@ export default function BecomeSellerScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: 6 - portfolioImages.length,
-      quality: 0.45,
+      quality: 0.5,
     });
 
     if (!result.canceled && result.assets.length > 0) {
@@ -651,28 +672,37 @@ export default function BecomeSellerScreen() {
           return true;
         });
 
-        const uploadedResults = await Promise.all(
+        const uploadedUrls: string[] = [];
+        const batchSeed = Date.now();
+
+        await Promise.all(
           validAssets.map(async (asset, idx) => {
-            const fileName = `work_${Date.now()}_${idx}.jpg`;
-            const blob = await optimizeImageBlob(asset.uri, 800);
+            const randKey = Math.random().toString(36).slice(2, 9);
+            const fileName = `work_${batchSeed}_${idx}_${randKey}.jpg`;
+            const blob = await optimizeImageAsset(asset, 800);
             const { error: upErr } = await supabase.storage
               .from('avatars')
               .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
             if (upErr) throw upErr;
             const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
-            return data?.publicUrl || null;
+            if (data?.publicUrl) {
+              uploadedUrls.push(data.publicUrl);
+            }
           })
         );
 
-        const uploadedUrls = uploadedResults.filter((u): u is string => !!u);
         if (uploadedUrls.length > 0) {
           setPortfolioImages((prev) => [...prev, ...uploadedUrls]);
+          setPortfolioVerified(false);
         }
 
         if (skippedLargeCount > 0) {
           showBanner('error', `${skippedLargeCount} photo(s) exceeded 5 MB and were skipped.`);
         } else if (uploadedUrls.length > 0) {
-          showBanner('success', `${uploadedUrls.length} photo(s) uploaded!`);
+          showBanner(
+            'pending',
+            `⏳ ${uploadedUrls.length} photo(s) attached and queued for Admin approval. Tap Save below to submit.`
+          );
         }
       } catch (err: any) {
         showBanner('error', `Photo upload failed: ${err.message}`);
@@ -683,7 +713,7 @@ export default function BecomeSellerScreen() {
   };
 
   const removePortfolioPhoto = (idx: number) => {
-    setPortfolioImages(portfolioImages.filter((_, i) => i !== idx));
+    setPortfolioImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateLinkAt = (index: number, value: string) => {
@@ -729,7 +759,7 @@ export default function BecomeSellerScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
-      quality: 0.45,
+      quality: 0.5,
     });
 
     if (!result.canceled) {
@@ -741,8 +771,9 @@ export default function BecomeSellerScreen() {
           setUploadingLicense(false);
           return;
         }
-        const fileName = `license_${Date.now()}.jpg`;
-        const blob = await optimizeImageBlob(img.uri, 960);
+        const randKey = Math.random().toString(36).slice(2, 9);
+        const fileName = `license_${Date.now()}_${randKey}.jpg`;
+        const blob = await optimizeImageAsset(img, 960);
 
         const { error: uploadError } = await supabase.storage
           .from('avatars')
@@ -752,7 +783,10 @@ export default function BecomeSellerScreen() {
         const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
         setLicenseDocUrl(data.publicUrl);
         setLicenseVerified(false);
-        showBanner('success', 'License photo uploaded!');
+        showBanner(
+          'pending',
+          '⏳ License photo attached and queued for Admin verification. Tap Save below to submit.'
+        );
       } catch (err: any) {
         showBanner('error', `Upload failed: ${err.message}`);
       } finally {
@@ -785,7 +819,6 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  // Instant save & immediate redirect without artificial delay
   const handleSubmit = async () => {
     setFeedback(null);
     if (!displayName.trim()) {
@@ -806,7 +839,12 @@ export default function BecomeSellerScreen() {
     }
 
     if (!about.trim()) {
-      showBanner('error', 'Please describe the services you offer.');
+      showBanner('error', `Please fill in About ${displayName.trim() || 'your business'}.`);
+      return;
+    }
+
+    if (!servicesOffered.trim()) {
+      showBanner('error', 'Please fill in Services Offered.');
       return;
     }
 
@@ -848,6 +886,7 @@ export default function BecomeSellerScreen() {
         service_state: serviceState,
         service_areas: finalAreasPreview,
         about: about.trim(),
+        services_offered: servicesOffered.trim(),
         service_hours: formattedServiceHours,
         skills_and_expertise: skills.trim(),
         work_experience: workExp,
@@ -857,6 +896,7 @@ export default function BecomeSellerScreen() {
         license_doc_url: licenseDocUrl.trim(),
         license_verified: licenseVerified,
         portfolio_images: portfolioImages,
+        portfolio_verified: portfolioVerified,
         intro_video: serializedVideos,
         portfolio_website: serializedLinks,
         is_seller: true,
@@ -864,13 +904,10 @@ export default function BecomeSellerScreen() {
 
       const { error } = await supabase.from('profiles').upsert(baseUpdates);
       if (error) {
-        if (error.message && error.message.includes('service_hours')) {
-          const { service_hours, ...fallbackUpdates } = baseUpdates;
-          const { error: retryErr } = await supabase.from('profiles').upsert(fallbackUpdates);
-          if (retryErr) throw retryErr;
-        } else {
-          throw error;
-        }
+        // Fallback if optional new columns haven't been added via SQL yet
+        const { service_hours, services_offered, portfolio_verified, ...safeUpdates } = baseUpdates;
+        const { error: retryErr } = await supabase.from('profiles').upsert(safeUpdates);
+        if (retryErr) throw retryErr;
       }
 
       writeCachedProfile({ ...(initialCached || {}), ...baseUpdates });
@@ -892,6 +929,7 @@ export default function BecomeSellerScreen() {
   const hairline = isDark ? colors.border : '#EFEFEF';
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const providerLabelName = displayName.trim() || 'Provider';
 
   const inputThemedStyle = [
     styles.input,
@@ -928,7 +966,6 @@ export default function BecomeSellerScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
-      {/* Full-Width Fiverr iOS Header (White in Light Mode, No Theme Toggle) */}
       <View
         style={[
           styles.header,
@@ -950,8 +987,18 @@ export default function BecomeSellerScreen() {
           {feedback && (
             <View
               style={{
-                backgroundColor: feedback.type === 'success' ? colors.successSoft : colors.dangerSoft,
-                borderColor: feedback.type === 'success' ? colors.success : colors.danger,
+                backgroundColor:
+                  feedback.type === 'success'
+                    ? colors.successSoft
+                    : feedback.type === 'pending'
+                    ? colors.brandSoft
+                    : colors.dangerSoft,
+                borderColor:
+                  feedback.type === 'success'
+                    ? colors.success
+                    : feedback.type === 'pending'
+                    ? colors.brand
+                    : colors.danger,
                 borderWidth: 1,
                 borderRadius: 10,
                 padding: 14,
@@ -960,7 +1007,14 @@ export default function BecomeSellerScreen() {
             >
               <Text
                 style={{
-                  color: feedback.type === 'success' ? colors.success : colors.danger,
+                  color:
+                    feedback.type === 'success'
+                      ? colors.success
+                      : feedback.type === 'pending'
+                      ? isDark
+                        ? colors.brand
+                        : '#854D0E'
+                      : colors.danger,
                   fontSize: 13,
                   fontWeight: '700',
                   lineHeight: 19,
@@ -988,7 +1042,7 @@ export default function BecomeSellerScreen() {
               <View style={[styles.progressFill, { width: `${strengthPct}%`, backgroundColor: colors.brand }]} />
             </View>
             <Text style={[styles.strengthHint, { color: secondaryText }]}>
-              {finalAreasPreview.length > 0 && about.trim() && skills.trim()
+              {finalAreasPreview.length > 0 && about.trim() && servicesOffered.trim() && skills.trim()
                 ? 'Your profile is ready! Customers can view your work and contact you.'
                 : 'Select your categories, working hours, areas & work photos to attract customers.'}
             </Text>
@@ -1245,17 +1299,14 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 2: What You Do, Service Hours, Skills & Work Photos */}
+          {/* Section 2: Separated About & Services Offered, Hours & Work Photos */}
           <View
             style={[
               styles.formBox,
               { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>2. What You Do, Hours & Work Photos</Text>
-            <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Describe your services, select your working hours, and show photos of past jobs.
-            </Text>
+            <Text style={styles.sectionHeader}>2. About, Services, Hours & Photos</Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>Short Headline</Text>
             <TextInput
@@ -1266,12 +1317,13 @@ export default function BecomeSellerScreen() {
               onChangeText={setTitle}
             />
 
+            {/* Item A: About {Provider Name} */}
             <Text style={[styles.label, { color: secondaryText }]}>
-              Services You Offer <Text style={{ color: '#EF4444' }}>*</Text>
+              About {providerLabelName} <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
             <TextInput
-              style={[...inputThemedStyle, { height: 110 }]}
-              placeholder="Write what work you do, warranty provided, and how customers can book you..."
+              style={[...inputThemedStyle, { height: 95 }]}
+              placeholder={`Introduce ${providerLabelName} — your background, team, and work standards...`}
               placeholderTextColor={colors.textMuted}
               value={about}
               onChangeText={setAbout}
@@ -1279,7 +1331,21 @@ export default function BecomeSellerScreen() {
               textAlignVertical="top"
             />
 
-            {/* Clear 2-Step Service Hours Selector (Working Days + Open/Close Time) */}
+            {/* Item B: Separate Services Offered */}
+            <Text style={[styles.label, { color: secondaryText }]}>
+              Services Offered <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TextInput
+              style={[...inputThemedStyle, { height: 105 }]}
+              placeholder="List the specific services you offer, package scope, and workmanship warranty..."
+              placeholderTextColor={colors.textMuted}
+              value={servicesOffered}
+              onChangeText={setServicesOffered}
+              multiline
+              textAlignVertical="top"
+            />
+
+            {/* Clear 2-Step Service Hours Selector */}
             <Text style={[styles.label, { color: secondaryText }]}>
               Service Hours <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
@@ -1481,24 +1547,48 @@ export default function BecomeSellerScreen() {
               onChangeText={setEducation}
             />
 
-            {/* Photos of Past Work with Parallel Fast Upload */}
-            <Text style={[styles.label, { color: secondaryText }]}>
-              Photos of Your Past Work ({portfolioImages.length} / 6)
-            </Text>
+            {/* Photos of Past Work (Requires Backend Admin Approval) */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                Photos of Your Past Work ({portfolioImages.length} / 6)
+              </Text>
+              {portfolioImages.length > 0 && (
+                <View
+                  style={[
+                    styles.verifyBadge,
+                    { backgroundColor: portfolioVerified ? colors.successSoft : colors.brandSoft },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.verifyBadgeTxt,
+                      { color: portfolioVerified ? colors.success : (isDark ? colors.brand : '#854D0E') },
+                    ]}
+                  >
+                    {portfolioVerified ? 'APPROVED' : 'PENDING ADMIN APPROVAL'}
+                  </Text>
+                </View>
+              )}
+            </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Up to 6 photos · Max 5 MB each (auto-optimized for fast loading).
+              Up to 6 photos · Max 5 MB each. All uploaded work photos require Admin approval before appearing publicly.
             </Text>
 
             <View style={styles.portfolioGrid}>
               {portfolioImages.map((imgUrl, idx) => (
                 <View
-                  key={idx}
+                  key={`${imgUrl}_${idx}`}
                   style={[
                     styles.portfolioThumbBox,
                     { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
                   ]}
                 >
                   <Image source={{ uri: imgUrl }} style={styles.portfolioThumbImg} />
+                  {!portfolioVerified && (
+                    <View style={styles.pendingPhotoTag}>
+                      <Text style={styles.pendingPhotoTagTxt}>PENDING</Text>
+                    </View>
+                  )}
                   <TouchableOpacity style={styles.removePhotoBadge} onPress={() => removePortfolioPhoto(idx)}>
                     <Text style={styles.removePhotoTxt}>✕</Text>
                   </TouchableOpacity>
@@ -1784,7 +1874,7 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 4: Business License (Optional) */}
+          {/* Section 4: Business License (Requires Backend Admin Approval) */}
           <View
             style={[
               styles.formBox,
@@ -1809,12 +1899,12 @@ export default function BecomeSellerScreen() {
                     { color: licenseVerified ? colors.success : (isDark ? colors.brand : '#854D0E') },
                   ]}
                 >
-                  {licenseVerified ? 'VERIFIED' : 'NOT VERIFIED YET'}
+                  {licenseVerified ? 'VERIFIED' : 'PENDING ADMIN APPROVAL'}
                 </Text>
               </View>
             </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Add your {country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license to get a Verified badge on your page.
+              Upload your {country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license. Our Admin team will review and approve your Verified badge.
             </Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>License Type</Text>
@@ -1889,8 +1979,14 @@ export default function BecomeSellerScreen() {
                 )}
               </TouchableOpacity>
               {licenseDocUrl ? (
-                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.success }}>
-                  Photo Attached
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '800',
+                    color: licenseVerified ? colors.success : (isDark ? colors.brand : '#854D0E'),
+                  }}
+                >
+                  {licenseVerified ? '✓ Verified by Admin' : '⏳ Pending Admin Approval'}
                 </Text>
               ) : null}
             </View>
@@ -1955,7 +2051,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     overflow: 'hidden',
   },
-  avatarImg: { width: '100%', height: '100%' },
+  avatarImg: { width: 96, height: 96 },
   avatarPlaceholderBox: { alignItems: 'center', justifyContent: 'center' },
   avatarEmoji: { fontSize: 26, marginBottom: 4 },
   avatarPlaceholderTxt: { fontSize: 12, fontWeight: '700' },
@@ -2016,7 +2112,17 @@ const styles = StyleSheet.create({
     position: 'relative',
     borderWidth: 1,
   },
-  portfolioThumbImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+  portfolioThumbImg: { width: 96, height: 96, resizeMode: 'cover' },
+  pendingPhotoTag: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    backgroundColor: 'rgba(24,24,27,0.85)',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  pendingPhotoTagTxt: { fontSize: 8, fontWeight: '800', color: '#FDCB02' },
   removePhotoBadge: {
     position: 'absolute',
     top: 4,
@@ -2024,7 +2130,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(15,23,42,0.8)',
+    backgroundColor: 'rgba(15,23,42,0.85)',
     justifyContent: 'center',
     alignItems: 'center',
   },

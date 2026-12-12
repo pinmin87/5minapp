@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Displays Service Hours + Clean Category Strip + Light/Dark Theme Sync)
+// app/public-profile.tsx (Separated About {Provider} & Services Offered + Admin-Gated Past Work Gallery)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -21,8 +21,16 @@ import { useTheme } from '../theme';
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
-  if (Array.isArray(val)) return val;
-  try { return JSON.parse(val); } catch { return []; }
+  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
 const parseLinksList = (val: any): string[] => {
@@ -81,9 +89,7 @@ export default function PublicProfileScreen() {
   const { colors, isDark } = useTheme();
 
   const isDesktop = width >= 768;
-  const containerMaxWidth = 860;
-  const effectiveWidth = Math.min(width, containerMaxWidth);
-  const cardWidth = Math.floor((effectiveWidth - 45) / 2);
+  const cardWidth = Math.floor((width - 45) / 2);
 
   const [profile, setProfile] = useState<any>(null);
   const [services, setServices] = useState<any[]>([]);
@@ -247,10 +253,14 @@ export default function PublicProfileScreen() {
     : [];
   const coverageDistricts = parseJsonArray(profile.service_areas);
   const workGallery = parseJsonArray(profile.portfolio_images);
+  const isWorkGalleryApproved = !!profile.portfolio_verified;
   const socialLinks = parseLinksList(profile.portfolio_website);
   const videoWorkLinks = parseLinksList(profile.intro_video);
 
   const categoryDisplay = [profile.primary_category, profile.sub_category].filter(Boolean).join(' › ');
+  const servicesOfferedText =
+    profile.services_offered ||
+    (categoryDisplay ? `${categoryDisplay}${displaySkills.length > 0 ? ` — ${displaySkills.join(', ')}` : ''}` : '');
 
   const renderHeader = () => (
     <View style={[styles.headerSection, { backgroundColor: colors.bg }]}>
@@ -451,7 +461,8 @@ export default function PublicProfileScreen() {
         </View>
       </View>
 
-      {workGallery.length > 0 && (
+      {/* Past Work Gallery (Shown publicly ONLY when approved by Admin; Owner sees Pending notice) */}
+      {workGallery.length > 0 && isWorkGalleryApproved && (
         <View
           style={[
             styles.aboutSection,
@@ -468,7 +479,7 @@ export default function PublicProfileScreen() {
           <View style={styles.galleryGrid}>
             {workGallery.map((imgUrl: string, idx: number) => (
               <TouchableOpacity
-                key={idx}
+                key={`${imgUrl}_${idx}`}
                 activeOpacity={0.9}
                 style={[
                   styles.galleryItem,
@@ -484,6 +495,27 @@ export default function PublicProfileScreen() {
         </View>
       )}
 
+      {workGallery.length > 0 && !isWorkGalleryApproved && isOwner && (
+        <View
+          style={[
+            styles.aboutSection,
+            {
+              backgroundColor: colors.brandSoft,
+              borderTopColor: colors.brandBorder,
+              borderBottomColor: colors.brandBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: isDark ? colors.brand : '#854D0E', marginBottom: 4 }]}>
+            ⏳ Photos of Past Work ({workGallery.length} photo{workGallery.length > 1 ? 's' : ''}) — Pending Admin Approval
+          </Text>
+          <Text style={[styles.bioText, { color: colors.textSecondary, fontSize: 13 }]}>
+            Your uploaded work photos are currently under review by our Admin team and will be visible to customers once approved.
+          </Text>
+        </View>
+      )}
+
+      {/* Separate Item 1: About {Provider Name} */}
       <View
         style={[
           styles.aboutSection,
@@ -495,10 +527,29 @@ export default function PublicProfileScreen() {
         ]}
       >
         <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          Services Offered & About {sellerName}
+          About {sellerName}
         </Text>
         <Text style={[styles.bioText, { color: colors.textSecondary }]}>
-          {profile.about || profile.bio || 'Message us anytime to discuss your job and get a quote.'}
+          {profile.about || profile.bio || `Trusted local service specialist on 5minute.`}
+        </Text>
+      </View>
+
+      {/* Separate Item 2: Services Offered */}
+      <View
+        style={[
+          styles.aboutSection,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          Services Offered
+        </Text>
+        <Text style={[styles.bioText, { color: colors.textSecondary }]}>
+          {servicesOfferedText || 'Message us anytime to discuss your job and get a quote.'}
         </Text>
 
         {profile.service_hours ? (
@@ -626,16 +677,16 @@ export default function PublicProfileScreen() {
             <View
               style={[
                 styles.statusPill,
-                { backgroundColor: profile.license_verified ? colors.successSoft : colors.surfaceMuted },
+                { backgroundColor: profile.license_verified ? colors.successSoft : colors.brandSoft },
               ]}
             >
               <Text
                 style={[
                   styles.statusPillTxt,
-                  { color: profile.license_verified ? colors.success : colors.textSecondary },
+                  { color: profile.license_verified ? colors.success : (isDark ? colors.brand : '#854D0E') },
                 ]}
               >
-                {profile.license_verified ? 'VERIFIED' : 'SUBMITTED'}
+                {profile.license_verified ? 'VERIFIED' : 'PENDING APPROVAL'}
               </Text>
             </View>
           </View>
@@ -655,7 +706,7 @@ export default function PublicProfileScreen() {
               • Training: {profile.education}
             </Text>
           ) : null}
-          {profile.license_doc_url ? (
+          {profile.license_doc_url && (profile.license_verified || isOwner) ? (
             <TouchableOpacity
               style={[
                 styles.linkBtn,
@@ -715,10 +766,7 @@ export default function PublicProfileScreen() {
         ListHeaderComponent={renderHeader}
         numColumns={2}
         columnWrapperStyle={styles.listRow}
-        contentContainerStyle={[
-          styles.listContent,
-          { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' },
-        ]}
+        contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={null}
         renderItem={({ item }) => {
@@ -788,7 +836,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   topNav: { borderBottomWidth: 1, zIndex: 10 },
-  topNavInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, maxWidth: 860, width: '100%', alignSelf: 'center' },
+  topNavInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 12, width: '100%' },
   backBtn: { paddingVertical: 5 },
   backTxt: { fontSize: 15, fontWeight: '800' },
   shareBtn: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1 },
@@ -801,34 +849,34 @@ const styles = StyleSheet.create({
   avatarPlaceholder: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
   avatarInitial: { fontSize: 34, fontWeight: '900' },
   onlineDot: { position: 'absolute', bottom: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#10B981', borderWidth: 3 },
-  name: { fontSize: 22, fontWeight: '900', marginBottom: 4, textAlign: 'center' },
-  tagline: { fontSize: 14, fontWeight: '600', marginBottom: 10, textAlign: 'center' },
+  name: { fontSize: 22, fontWeight: '800', marginBottom: 4, textAlign: 'center' },
+  tagline: { fontSize: 14, fontWeight: '500', marginBottom: 10, textAlign: 'center' },
   badgesWrap: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginBottom: 10 },
   proPill: { backgroundColor: '#1E1E1E', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: '#FDCB02' },
-  proPillTxt: { fontSize: 10, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.4 },
+  proPillTxt: { fontSize: 10, fontWeight: '800', color: '#FDCB02', letterSpacing: 0.4 },
   verifiedPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
-  verifiedPillTxt: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
+  verifiedPillTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
   categoryQuoteStrip: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8, borderWidth: 1, marginBottom: 10 },
-  catStripTxt: { fontSize: 12, fontWeight: '800' },
+  catStripTxt: { fontSize: 12, fontWeight: '700' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
   star: { color: '#F59E0B', fontSize: 16, marginRight: 4, marginTop: -2 },
-  ratingScore: { fontSize: 15, fontWeight: '900', marginRight: 6 },
-  ratingCount: { fontSize: 13, fontWeight: '600' },
+  ratingScore: { fontSize: 15, fontWeight: '800', marginRight: 6 },
+  ratingCount: { fontSize: 13, fontWeight: '500' },
   whatsappDirectBtn: { backgroundColor: '#25D366', paddingVertical: 15, paddingHorizontal: 20, borderRadius: 10, width: '100%', alignItems: 'center' },
-  whatsappDirectTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
+  whatsappDirectTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   contactBtn: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 10, width: '100%', alignItems: 'center' },
-  contactBtnTxt: { fontSize: 15, fontWeight: '900' },
+  contactBtnTxt: { fontSize: 15, fontWeight: '800' },
   lockedWaNote: { fontSize: 11, textAlign: 'center', marginTop: 2 },
   editBtn: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', borderWidth: 1 },
-  editBtnTxt: { fontSize: 13, fontWeight: '800' },
+  editBtnTxt: { fontSize: 13, fontWeight: '700' },
   ownerUpgradeBanner: { backgroundColor: '#1E1E1E', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: '#FDCB02', alignItems: 'center' },
-  ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '900', textAlign: 'center' },
+  ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '800', textAlign: 'center' },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 20, marginBottom: 10, borderBottomWidth: 1 },
   statBox: { width: '50%', marginBottom: 14, paddingRight: 8 },
-  statLabel: { fontSize: 11, fontWeight: '700', marginBottom: 4 },
-  statValue: { fontSize: 13, fontWeight: '800' },
+  statLabel: { fontSize: 11, fontWeight: '600', marginBottom: 4 },
+  statValue: { fontSize: 13, fontWeight: '700' },
   aboutSection: { padding: 20, marginBottom: 10, borderTopWidth: 1, borderBottomWidth: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: '900', marginBottom: 12 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', marginBottom: 10 },
   bioText: { fontSize: 14, lineHeight: 22 },
   divider: { height: 1, marginVertical: 18 },
   galleryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -837,27 +885,27 @@ const styles = StyleSheet.create({
   galleryImg: { width: '100%', height: '100%', resizeMode: 'cover' },
   skillsWrapper: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   skillChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
-  skillTxt: { fontSize: 13, fontWeight: '700' },
+  skillTxt: { fontSize: 13, fontWeight: '600' },
   areaBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
-  areaBadgeTxt: { fontSize: 12, fontWeight: '700' },
+  areaBadgeTxt: { fontSize: 12, fontWeight: '600' },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusPillTxt: { fontSize: 10, fontWeight: '900' },
+  statusPillTxt: { fontSize: 10, fontWeight: '800' },
   linkBtn: { padding: 12, borderRadius: 8, borderWidth: 1 },
-  linkBtnTxt: { fontSize: 13, fontWeight: '800' },
-  listContent: { paddingBottom: 140 },
+  linkBtnTxt: { fontSize: 13, fontWeight: '700' },
+  listContent: { paddingBottom: 140, width: '100%' },
   listRow: { paddingHorizontal: 15, justifyContent: 'space-between', marginBottom: 15 },
   productCard: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
   productCoverImg: { width: '100%', height: 115, resizeMode: 'cover' },
   productCardContent: { padding: 12 },
-  productTitleText: { fontSize: 12, fontWeight: '700', lineHeight: 18, height: 36, marginBottom: 8 },
+  productTitleText: { fontSize: 13, fontWeight: '600', lineHeight: 18, height: 36, marginBottom: 8 },
   ratingRowCard: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   starIconCard: { color: '#F59E0B', fontSize: 11, marginRight: 2, marginTop: -2 },
-  ratingScoreCard: { fontSize: 11, fontWeight: '800' },
+  ratingScoreCard: { fontSize: 11, fontWeight: '700' },
   priceRowCard: { borderTopWidth: 1, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fromTxtCard: { fontSize: 8, fontWeight: '800' },
-  actualPriceCard: { fontSize: 13, fontWeight: '900' },
+  fromTxtCard: { fontSize: 9, fontWeight: '700' },
+  actualPriceCard: { fontSize: 14, fontWeight: '800' },
   lightboxOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   lightboxCloseBtn: { position: 'absolute', top: 50, right: 24, backgroundColor: '#FDCB02', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, zIndex: 20 },
-  lightboxCloseTxt: { fontSize: 13, fontWeight: '900', color: '#1E1E1E' },
+  lightboxCloseTxt: { fontSize: 13, fontWeight: '800', color: '#1E1E1E' },
   lightboxImg: { width: '100%', height: '75%' },
 });
