@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Fiverr iOS Clean UI/UX + Overview & Packages Tabs + Subtle 5minute. Watermark + Anti-Save Protection)
+// app/public-profile.tsx (完整版：已通过与新增待审核作品独立展示 + Fiverr iOS 风格 + 轻量化 5minute. 浮水印 + 全图防保存保护)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -87,7 +87,6 @@ const blockContextMenu = (e: any) => {
   e?.stopPropagation?.();
 };
 
-// Transparent Anti-Save Shield (blocks right-click & mobile long-press save while allowing tap-to-open)
 function AntiSaveMediaShield() {
   return (
     <View
@@ -99,7 +98,6 @@ function AntiSaveMediaShield() {
   );
 }
 
-// Light, non-intrusive 5minute. Watermark + Anti-Save Protection Overlay
 function FiveMinuteWatermark({ large = false }: { large?: boolean }) {
   return (
     <View
@@ -324,7 +322,17 @@ export default function PublicProfileScreen() {
     : [];
   const coverageDistricts = parseJsonArray(profile.service_areas);
   const workGallery = parseJsonArray(profile.portfolio_images);
+
+  // Separate Approved Photos (shown publicly) vs Newly Uploaded Pending Photos (owner-only)
   const isWorkGalleryApproved = !!profile.portfolio_verified;
+  const approvedWorkGallery = isWorkGalleryApproved ? workGallery : [];
+  const rawPendingGallery = parseJsonArray(profile.portfolio_pending_images);
+  const pendingWorkGallery = isWorkGalleryApproved
+    ? rawPendingGallery.filter((u) => !approvedWorkGallery.includes(u))
+    : !profile.portfolio_reject_reason
+    ? Array.from(new Set([...rawPendingGallery, ...workGallery]))
+    : [];
+
   const isLicenseVerified = !!profile.license_verified;
   const socialLinks = parseLinksList(profile.portfolio_website);
   const videoWorkLinks = parseLinksList(profile.intro_video);
@@ -515,7 +523,7 @@ export default function PublicProfileScreen() {
         )}
       </View>
 
-      {/* Fiverr iOS Underline Section Tabs (Overview & Packages only) */}
+      {/* Fiverr iOS Underline Section Tabs (Overview & Packages) */}
       <View
         style={[
           styles.sectionTabsBar,
@@ -587,8 +595,8 @@ export default function PublicProfileScreen() {
             </View>
           </View>
 
-          {/* Fiverr iOS Styled Owner-Only Pending Work Photos Card (Clean white/surface, soft neutral pill) */}
-          {isOwner && workGallery.length > 0 && !isWorkGalleryApproved && (
+          {/* Public Approved Past Work Gallery with Subtle 5minute. Watermark */}
+          {approvedWorkGallery.length > 0 && (
             <View
               style={[
                 styles.aboutSection,
@@ -601,7 +609,60 @@ export default function PublicProfileScreen() {
             >
               <View style={styles.sectionHeaderInline}>
                 <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-                  Photos of Past Work ({workGallery.length})
+                  Photos of Past Work ({approvedWorkGallery.length})
+                </Text>
+                <Text style={[styles.tapHintTxt, { color: colors.textMuted }]}>Tap to enlarge</Text>
+              </View>
+
+              <View style={[styles.galleryGrid, { marginTop: 14 }]}>
+                {approvedWorkGallery.map((imgUrl: string, idx: number) => (
+                  <TouchableOpacity
+                    key={`pub_work_${idx}`}
+                    activeOpacity={0.9}
+                    style={[
+                      styles.galleryItem,
+                      {
+                        width: cardWidth,
+                        height: galleryCardHeight,
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    onPress={() =>
+                      openWatermarkedLightbox(
+                        approvedWorkGallery,
+                        idx,
+                        `${sellerName} · Past Work (${idx + 1}/${approvedWorkGallery.length})`
+                      )
+                    }
+                  >
+                    <Image
+                      source={{ uri: imgUrl }}
+                      style={{ width: cardWidth, height: galleryCardHeight }}
+                      resizeMode="cover"
+                    />
+                    <FiveMinuteWatermark />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Owner-Only Newly Added Pending Work Photos Card (Hidden from visitors) */}
+          {isOwner && pendingWorkGallery.length > 0 && (
+            <View
+              style={[
+                styles.aboutSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: hairline,
+                  borderBottomColor: hairline,
+                },
+              ]}
+            >
+              <View style={styles.sectionHeaderInline}>
+                <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
+                  New Photos ({pendingWorkGallery.length})
                 </Text>
                 <View
                   style={[
@@ -621,11 +682,11 @@ export default function PublicProfileScreen() {
               </View>
 
               <Text style={[styles.ownerReviewSubTxt, { color: secondaryText }]}>
-                Visible only to you while our team reviews your photos.
+                Visible only to you while our team reviews your new uploads.
               </Text>
 
               <View style={[styles.galleryGrid, { marginTop: 14 }]}>
-                {workGallery.map((imgUrl: string, idx: number) => (
+                {pendingWorkGallery.map((imgUrl: string, idx: number) => (
                   <TouchableOpacity
                     key={`owner_pending_${idx}`}
                     activeOpacity={0.9}
@@ -640,62 +701,9 @@ export default function PublicProfileScreen() {
                     ]}
                     onPress={() =>
                       openWatermarkedLightbox(
-                        workGallery,
+                        pendingWorkGallery,
                         idx,
-                        `${sellerName} · Past Work (${idx + 1}/${workGallery.length})`
-                      )
-                    }
-                  >
-                    <Image
-                      source={{ uri: imgUrl }}
-                      style={{ width: cardWidth, height: galleryCardHeight }}
-                      resizeMode="cover"
-                    />
-                    <FiveMinuteWatermark />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
-
-          {/* Public Approved Past Work Gallery with Subtle 5minute. Watermark */}
-          {workGallery.length > 0 && isWorkGalleryApproved && (
-            <View
-              style={[
-                styles.aboutSection,
-                {
-                  backgroundColor: colors.surface,
-                  borderTopColor: hairline,
-                  borderBottomColor: hairline,
-                },
-              ]}
-            >
-              <View style={styles.sectionHeaderInline}>
-                <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-                  Photos of Past Work ({workGallery.length})
-                </Text>
-                <Text style={[styles.tapHintTxt, { color: colors.textMuted }]}>Tap to enlarge</Text>
-              </View>
-
-              <View style={[styles.galleryGrid, { marginTop: 14 }]}>
-                {workGallery.map((imgUrl: string, idx: number) => (
-                  <TouchableOpacity
-                    key={`pub_work_${idx}`}
-                    activeOpacity={0.9}
-                    style={[
-                      styles.galleryItem,
-                      {
-                        width: cardWidth,
-                        height: galleryCardHeight,
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                    onPress={() =>
-                      openWatermarkedLightbox(
-                        workGallery,
-                        idx,
-                        `${sellerName} · Past Work (${idx + 1}/${workGallery.length})`
+                        `${sellerName} · New Photo (${idx + 1}/${pendingWorkGallery.length})`
                       )
                     }
                   >
@@ -1298,7 +1306,6 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4, marginBottom: 3 },
   statValue: { fontSize: 14, fontWeight: '700' },
 
-  // Fiverr iOS Neutral Review Pill
   fiverrReviewPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -1339,14 +1346,12 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
 
-  // Anti-Save Transparent Shield
   antiSaveShield: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'transparent',
     zIndex: 4,
   },
 
-  // Subtle, Non-Intrusive 5minute. Watermark + Anti-Save Layer
   watermarkLayer: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
