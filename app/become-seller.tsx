@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Free vs Pro Tier Clarity + Dismissing Rejected Photo via ✕ Hides It Immediately While Preserving Admin Audit Record)
+// app/become-seller.tsx (Free vs Pro Tier Clarity + Manage/Cancel Pro Shortcut + Dismissing Rejected Photo via ✕)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -640,7 +640,7 @@ export default function BecomeSellerScreen() {
     setLicenseType(data.license_type || OFFICIAL_LICENSE_TYPES[resolvedCountry][0]);
     setCertifications(data.certifications || '');
     setLicenseDocUrl(data.license_doc_url || '');
-    setLicenseVerified(!!data.license_verified);
+    setLicenseVerified(!!data.is_subscribed && !!data.license_verified);
     setLicenseRejectReason(data.license_reject_reason || '');
 
     const buckets = parsePortfolioBuckets(data);
@@ -837,7 +837,6 @@ export default function BecomeSellerScreen() {
     setPendingImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // Dismiss rejected photo for Provider immediately + archive permanently in DB for Admin audit log
   const removeRejectedPhoto = async (idx: number) => {
     const target = rejectedItems[idx];
     if (!target) return;
@@ -1218,8 +1217,8 @@ export default function BecomeSellerScreen() {
             </Text>
           </View>
 
-          {/* Free Plan vs Pro Plan Feature Clarity Banner */}
-          {!isSubscribed && (
+          {/* Free Plan Upgrade Banner OR Pro Plan Manage / Cancel Subscription Card */}
+          {!isSubscribed ? (
             <TouchableOpacity
               activeOpacity={0.9}
               onPress={() => router.push('/upgrade-pro')}
@@ -1230,6 +1229,33 @@ export default function BecomeSellerScreen() {
               </Text>
               <Text style={styles.freePlanUpgradeDesc}>
                 Your profile details and fixed packages are live with in-app chat. Upgrade to Pro to display your WhatsApp button, Past Work Photos, Social & Video Links, and get License Verified →
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => router.push('/upgrade-pro')}
+              style={[
+                styles.strengthCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: '#FDCB02',
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                },
+              ]}
+            >
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: primaryText }}>
+                  👑 Pro Plan Active
+                </Text>
+                <Text style={{ fontSize: 12, color: secondaryText, marginTop: 2 }}>
+                  WhatsApp Direct, Past Work Gallery, Links & Verification unlocked
+                </Text>
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: isDark ? '#FDCB02' : '#222325' }}>
+                Manage / Cancel ›
               </Text>
             </TouchableOpacity>
           )}

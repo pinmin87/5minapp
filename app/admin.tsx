@@ -1237,7 +1237,6 @@ export default function AdminDashboardScreen() {
                           </TouchableOpacity>
                         </View>
 
-                        {/* Show Permanent Rejection Audit Reasons */}
                         {isRejectedView && allRejected.length > 0 && (
                           <View
                             style={[
