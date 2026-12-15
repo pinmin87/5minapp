@@ -1,3 +1,4 @@
+// components/ads/AdPlacements.tsx (Restored Multi-Slide Regional Hero Banner Carousel + Arrows + Dots + Featured & Urgent Ads)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -26,12 +27,39 @@ const openWhatsApp = (phone: string, sellerName: string) => {
 const navigateToAdDestination = (ad: any) => {
   if (ad.target_service_id) {
     router.push({ pathname: '/service-detail', params: { id: ad.target_service_id } });
-  } else {
+  } else if (ad.seller_id) {
     router.push({ pathname: '/public-profile', params: { id: ad.seller_id } });
+  } else if (ad.fallback_route) {
+    router.push(ad.fallback_route);
   }
 };
 
-// 1. Regional Home Hero Banner (CARSOME-style full-width panoramic banner carousel)
+const PLATFORM_DEFAULT_HERO_SLIDES = [
+  {
+    id: 'platform_slot_advertise',
+    isPlatformSlide: true,
+    badge: 'FEATURED SPOTLIGHT · AVAILABLE',
+    title: 'GROW YOUR BUSINESS\nACROSS MALAYSIA & SG',
+    headline: 'Showcase your brand on the 5minute Home screen and connect directly with local customers.',
+    ctaText: 'Advertise Here →',
+    emblemEmoji: '⚡️',
+    emblemLabel: '5MINUTE PRO',
+    fallback_route: '/upgrade-pro',
+  },
+  {
+    id: 'platform_slot_explore',
+    isPlatformSlide: true,
+    badge: '5MINUTE LOCAL MARKETPLACE',
+    title: 'VERIFIED SKILLED WORKERS\nREADY IN MINUTES',
+    headline: 'Compare transparent fixed packages or connect directly with Pro specialists near you.',
+    ctaText: 'Explore Services →',
+    emblemEmoji: '🛠️',
+    emblemLabel: '5MINUTE. APP',
+    fallback_route: '/(tabs)/search',
+  },
+];
+
+// 1. Regional Home Hero Banner (Multi-slide full-width panoramic banner carousel)
 export function RegionalHeroBannerCarousel({
   ads,
   selectedState,
@@ -50,7 +78,7 @@ export function RegionalHeroBannerCarousel({
 
   const heroAds = ads.filter((a) => {
     if (a.ad_slot !== 'hero_banner' || !a.is_active) return false;
-    if (new Date(a.expires_at).getTime() < Date.now()) return false;
+    if (a.expires_at && new Date(a.expires_at).getTime() < Date.now()) return false;
     if (!selectedState || selectedState === 'All') return true;
     return (
       !a.target_state ||
@@ -60,75 +88,51 @@ export function RegionalHeroBannerCarousel({
     );
   });
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [heroAds.length]);
+  // Always combine active sponsor banners with platform spotlight slides so carousel rotates smoothly
+  const carouselSlides =
+    heroAds.length === 0
+      ? PLATFORM_DEFAULT_HERO_SLIDES
+      : heroAds.length === 1
+      ? [...heroAds, ...PLATFORM_DEFAULT_HERO_SLIDES]
+      : [...heroAds, PLATFORM_DEFAULT_HERO_SLIDES[0]];
 
   useEffect(() => {
-    if (heroAds.length <= 1) return;
+    if (activeIndex >= carouselSlides.length) {
+      setActiveIndex(0);
+    }
+  }, [carouselSlides.length, activeIndex]);
+
+  useEffect(() => {
+    if (carouselSlides.length <= 1) return;
     const timer = setInterval(() => {
-      const next = (activeIndex + 1) % heroAds.length;
+      const next = (activeIndex + 1) % carouselSlides.length;
       setActiveIndex(next);
       scrollRef.current?.scrollTo({ x: next * width, animated: true });
     }, 5000);
     return () => clearInterval(timer);
-  }, [activeIndex, heroAds.length, width]);
+  }, [activeIndex, carouselSlides.length, width]);
 
   const goToSlide = (index: number) => {
-    if (heroAds.length === 0) return;
-    const target = (index + heroAds.length) % heroAds.length;
+    if (carouselSlides.length === 0) return;
+    const target = (index + carouselSlides.length) % carouselSlides.length;
     setActiveIndex(target);
     scrollRef.current?.scrollTo({ x: target * width, animated: true });
   };
 
   const handleScroll = (e: any) => {
     const offsetX = e.nativeEvent.contentOffset.x;
-    if (width > 0 && heroAds.length > 0) {
+    if (width > 0 && carouselSlides.length > 0) {
       const idx = Math.round(offsetX / width);
-      if (idx !== activeIndex && idx >= 0 && idx < heroAds.length) {
+      if (idx !== activeIndex && idx >= 0 && idx < carouselSlides.length) {
         setActiveIndex(idx);
       }
     }
   };
 
-  if (loading && heroAds.length === 0) {
+  if (loading && ads.length === 0) {
     return (
       <View style={[styles.fullHeroContainer, styles.skeletonCenter, { width, height: bannerHeight }]}>
         <ActivityIndicator size="small" color="#FDCB02" />
-      </View>
-    );
-  }
-
-  if (heroAds.length === 0) {
-    return (
-      <View style={[styles.fullHeroContainer, { width, height: bannerHeight }]}>
-        <TouchableOpacity
-          style={styles.fullHeroDefaultBg}
-          activeOpacity={0.95}
-          onPress={() => router.push('/upgrade-pro')}
-        >
-          <View style={[styles.heroInnerGrid, isDesktop && styles.heroInnerGridDesktop]}>
-            <View style={{ flex: 1, paddingRight: isDesktop ? 32 : 12 }}>
-              <View style={styles.goldTagPill}>
-                <Text style={styles.goldTagPillTxt}>FEATURED SPOTLIGHT · AVAILABLE</Text>
-              </View>
-              <Text style={[styles.bigHeroHeading, isDesktop && styles.bigHeroHeadingDesktop]} numberOfLines={2}>
-                GROW YOUR BUSINESS{'\n'}ACROSS MALAYSIA & SG
-              </Text>
-              <Text style={[styles.bigHeroSub, isDesktop && styles.bigHeroSubDesktop]} numberOfLines={2}>
-                Showcase your brand on the 5minute Home screen and connect directly with local customers.
-              </Text>
-              <View style={styles.floatingDarkCta}>
-                <Text style={styles.floatingDarkCtaTxt}>Advertise Here →</Text>
-              </View>
-            </View>
-
-            <View style={[styles.heroEmblemCard, isDesktop && styles.heroEmblemCardDesktop]}>
-              <Text style={{ fontSize: isDesktop ? 54 : 32 }}>⚡️</Text>
-              <Text style={styles.emblemLabel}>5MINUTE PRO</Text>
-            </View>
-          </View>
-        </TouchableOpacity>
       </View>
     );
   }
@@ -144,29 +148,68 @@ export function RegionalHeroBannerCarousel({
         scrollEventThrottle={16}
         style={{ width, height: bannerHeight }}
       >
-        {heroAds.map((ad) => {
-          if (ad.has_custom_banner && ad.banner_image_url) {
+        {carouselSlides.map((slide: any) => {
+          if (slide.isPlatformSlide) {
             return (
               <TouchableOpacity
-                key={ad.id}
+                key={slide.id}
+                style={[styles.fullHeroDefaultBg, { width, height: bannerHeight }]}
+                activeOpacity={0.95}
+                onPress={() => navigateToAdDestination(slide)}
+              >
+                <View style={[styles.heroInnerGrid, isDesktop && styles.heroInnerGridDesktop]}>
+                  <View style={{ flex: 1, paddingRight: isDesktop ? 32 : 12 }}>
+                    <View style={styles.goldTagPill}>
+                      <Text style={styles.goldTagPillTxt}>{slide.badge}</Text>
+                    </View>
+                    <Text
+                      style={[styles.bigHeroHeading, isDesktop && styles.bigHeroHeadingDesktop]}
+                      numberOfLines={2}
+                    >
+                      {slide.title}
+                    </Text>
+                    <Text
+                      style={[styles.bigHeroSub, isDesktop && styles.bigHeroSubDesktop]}
+                      numberOfLines={2}
+                    >
+                      {slide.headline}
+                    </Text>
+                    <View style={styles.floatingDarkCta}>
+                      <Text style={styles.floatingDarkCtaTxt}>{slide.ctaText}</Text>
+                    </View>
+                  </View>
+
+                  <View style={[styles.heroEmblemCard, isDesktop && styles.heroEmblemCardDesktop]}>
+                    <Text style={{ fontSize: isDesktop ? 54 : 32 }}>{slide.emblemEmoji}</Text>
+                    <Text style={styles.emblemLabel}>{slide.emblemLabel}</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          }
+
+          if (slide.has_custom_banner && slide.banner_image_url) {
+            return (
+              <TouchableOpacity
+                key={slide.id}
                 style={{ width, height: bannerHeight, position: 'relative', backgroundColor: '#18181B' }}
                 activeOpacity={0.95}
-                onPress={() => navigateToAdDestination(ad)}
+                onPress={() => navigateToAdDestination(slide)}
               >
                 <Image
-                  source={{ uri: ad.banner_image_url }}
+                  source={{ uri: slide.banner_image_url }}
                   style={{ width: '100%', height: '100%', resizeMode: 'cover' }}
                 />
 
                 <View style={styles.topLeftSponsored}>
                   <Text style={styles.topLeftSponsoredTxt}>
-                    SPONSORED · {ad.target_state || 'FEATURED'}
+                    SPONSORED · {slide.target_state || 'FEATURED'}
                   </Text>
                 </View>
 
                 <View style={[styles.bottomRightFloatingCta, isDesktop && { bottom: 24, right: 76 }]}>
                   <Text style={styles.bottomRightFloatingCtaTxt}>
-                    {ad.target_service_id ? 'Book Now →' : 'View Profile →'}
+                    {slide.target_service_id ? 'Book Now →' : 'View Profile →'}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -175,40 +218,40 @@ export function RegionalHeroBannerCarousel({
 
           return (
             <TouchableOpacity
-              key={ad.id}
+              key={slide.id}
               style={[styles.fullHeroDefaultBg, { width, height: bannerHeight }]}
               activeOpacity={0.95}
-              onPress={() => navigateToAdDestination(ad)}
+              onPress={() => navigateToAdDestination(slide)}
             >
               <View style={[styles.heroInnerGrid, isDesktop && styles.heroInnerGridDesktop]}>
                 <View style={{ flex: 1, paddingRight: isDesktop ? 32 : 12 }}>
                   <View style={styles.goldTagPill}>
                     <Text style={styles.goldTagPillTxt}>
-                      SPONSORED · {ad.target_state || 'ALL MALAYSIA'}
+                      SPONSORED · {slide.target_state || 'ALL MALAYSIA'}
                     </Text>
                   </View>
                   <Text
                     style={[styles.bigHeroHeading, isDesktop && styles.bigHeroHeadingDesktop]}
                     numberOfLines={1}
                   >
-                    {ad.seller_name}
+                    {slide.seller_name}
                   </Text>
                   <Text
                     style={[styles.bigHeroSub, isDesktop && styles.bigHeroSubDesktop]}
                     numberOfLines={2}
                   >
-                    {ad.headline || 'Trusted Local Specialist · Fast Response & Guaranteed Quality'}
+                    {slide.headline || 'Trusted Local Specialist · Fast Response & Guaranteed Quality'}
                   </Text>
                   <View style={styles.floatingDarkCta}>
                     <Text style={styles.floatingDarkCtaTxt}>
-                      {ad.target_service_id ? 'Book Service →' : 'View Profile →'}
+                      {slide.target_service_id ? 'Book Service →' : 'View Profile →'}
                     </Text>
                   </View>
                 </View>
 
-                {ad.banner_image_url ? (
+                {slide.banner_image_url ? (
                   <Image
-                    source={{ uri: ad.banner_image_url }}
+                    source={{ uri: slide.banner_image_url }}
                     style={[styles.heroShowcasePhoto, isDesktop && styles.heroShowcasePhotoDesktop]}
                   />
                 ) : (
@@ -223,7 +266,7 @@ export function RegionalHeroBannerCarousel({
         })}
       </ScrollView>
 
-      {heroAds.length > 1 && (
+      {carouselSlides.length > 1 && (
         <>
           <TouchableOpacity
             style={[
@@ -249,13 +292,13 @@ export function RegionalHeroBannerCarousel({
         </>
       )}
 
-      {heroAds.length > 1 && (
+      {carouselSlides.length > 1 && (
         <View style={styles.dotsRow}>
-          {heroAds.map((ad, idx) => {
+          {carouselSlides.map((slide: any, idx: number) => {
             const isCurrent = idx === activeIndex;
             return (
               <TouchableOpacity
-                key={ad.id}
+                key={slide.id}
                 onPress={() => goToSlide(idx)}
                 style={[styles.dotBase, isCurrent ? styles.dotActive : styles.dotInactive]}
               />
@@ -273,7 +316,7 @@ export function LocalFeaturedProvidersCarousel({ ads, selectedState }: { ads: an
 
   const featuredAds = ads.filter((a) => {
     if (a.ad_slot !== 'featured_strip' || !a.is_active) return false;
-    if (new Date(a.expires_at).getTime() < Date.now()) return false;
+    if (a.expires_at && new Date(a.expires_at).getTime() < Date.now()) return false;
     if (!selectedState || selectedState === 'All') return true;
     return !a.target_state || a.target_state === 'All Malaysia' || a.target_state === 'All Singapore' || a.target_state === selectedState;
   });
@@ -382,7 +425,7 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
   const { colors, isDark } = useTheme();
 
   const urgentAds = ads.filter(
-    (a) => a.ad_slot === 'urgent_lead' && a.is_active && new Date(a.expires_at).getTime() >= Date.now()
+    (a) => a.ad_slot === 'urgent_lead' && a.is_active && (!a.expires_at || new Date(a.expires_at).getTime() >= Date.now())
   );
 
   return (
