@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Dismissing Rejected Photo via ✕ Hides It Immediately for Provider While Preserving Admin Audit Record)
+// app/become-seller.tsx (Free vs Pro Tier Clarity + Dismissing Rejected Photo via ✕ Hides It Immediately While Preserving Admin Audit Record)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -337,11 +337,6 @@ export interface RejectedPhotoItem {
   dismissed?: boolean;
 }
 
-// Parse per-photo status directly from portfolio_images:
-// - approved: live on public profile & provider profile
-// - pending: awaiting Admin approval
-// - rejected: rejected by Admin, still visible to provider until they click ✕
-// - archivedRejected: provider clicked ✕ (hidden from provider), preserved permanently for Admin audit log
 export const parsePortfolioBuckets = (profile: any): {
   approved: string[];
   pending: string[];
@@ -557,7 +552,6 @@ export default function BecomeSellerScreen() {
   const [licenseVerified, setLicenseVerified] = useState(false);
   const [licenseRejectReason, setLicenseRejectReason] = useState('');
 
-  // Independent Photo Buckets (Approved vs Pending vs Active Rejected vs Archived Rejected for Admin)
   const [approvedImages, setApprovedImages] = useState<string[]>([]);
   const [pendingImages, setPendingImages] = useState<string[]>([]);
   const [rejectedItems, setRejectedItems] = useState<RejectedPhotoItem[]>([]);
@@ -707,7 +701,6 @@ export default function BecomeSellerScreen() {
       ? '24/7 Emergency Service'
       : `${workingDays} · ${startTime} – ${endTime}`;
 
-  // Archived rejected photos do not count against the provider's 6-photo limit
   const totalPortfolioCount = approvedImages.length + pendingImages.length + rejectedItems.length;
   const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
   const validVideoLinks = videoLinks.map((v) => v.trim()).filter(Boolean);
@@ -949,7 +942,9 @@ export default function BecomeSellerScreen() {
         setLicenseRejectReason('');
         showBanner(
           'pending',
-          '⏳ License photo attached and queued for Admin verification. Tap Save below to submit.'
+          isSubscribed
+            ? '⏳ License photo attached and queued for Admin verification. Tap Save below to submit.'
+            : '⏳ License photo saved. Upgrade to a Pro Plan to submit for official verification.'
         );
       } catch (err: any) {
         showBanner('error', `Upload failed: ${err.message}`);
@@ -1066,7 +1061,7 @@ export default function BecomeSellerScreen() {
         license_type: licenseType,
         certifications: certifications.trim(),
         license_doc_url: licenseDocUrl.trim(),
-        license_verified: licenseVerified,
+        license_verified: isSubscribed ? licenseVerified : false,
         portfolio_images: serializedPortfolio,
         portfolio_verified: hasAnyApproved,
         intro_video: serializedVideos,
@@ -1223,6 +1218,22 @@ export default function BecomeSellerScreen() {
             </Text>
           </View>
 
+          {/* Free Plan vs Pro Plan Feature Clarity Banner */}
+          {!isSubscribed && (
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => router.push('/upgrade-pro')}
+              style={styles.freePlanUpgradeCard}
+            >
+              <Text style={styles.freePlanUpgradeTitle}>
+                👑 Free Plan Active — In-App Chat & Packages Enabled
+              </Text>
+              <Text style={styles.freePlanUpgradeDesc}>
+                Your profile details and fixed packages are live with in-app chat. Upgrade to Pro to display your WhatsApp button, Past Work Photos, Social & Video Links, and get License Verified →
+              </Text>
+            </TouchableOpacity>
+          )}
+
           {/* Logo / Avatar Upload */}
           <View style={styles.avatarSection}>
             <TouchableOpacity
@@ -1376,9 +1387,16 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <Text style={[styles.label, { color: secondaryText }]}>
-              WhatsApp Number (with 60 or 65, no extra 0)
-            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                WhatsApp Number (with 60 or 65, no extra 0)
+              </Text>
+              {!isSubscribed && (
+                <View style={styles.proMiniTag}>
+                  <Text style={styles.proMiniTagTxt}>PRO</Text>
+                </View>
+              )}
+            </View>
             <TextInput
               style={inputThemedStyle}
               placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
@@ -1390,7 +1408,7 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.subHelper, { color: secondaryText, marginTop: 4 }]}>
               {isSubscribed
                 ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
-                : 'Note: Upgrade to a Pro Plan to show your WhatsApp button to customers.'}
+                : 'Hidden on Free Plan (customers message you via in-app chat). Upgrade to Pro to show WhatsApp.'}
             </Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>
@@ -1717,11 +1735,18 @@ export default function BecomeSellerScreen() {
               onChangeText={setEducation}
             />
 
-            {/* Photos of Past Work */}
+            {/* Photos of Past Work (Pro Feature) */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Photos of Your Past Work ({totalPortfolioCount} / 6)
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                  Photos of Your Past Work ({totalPortfolioCount} / 6)
+                </Text>
+                {!isSubscribed && (
+                  <View style={styles.proMiniTag}>
+                    <Text style={styles.proMiniTagTxt}>PRO</Text>
+                  </View>
+                )}
+              </View>
               {approvedImages.length > 0 && (
                 <View style={[styles.verifyBadge, { backgroundColor: colors.successSoft }]}>
                   <Text style={[styles.verifyBadgeTxt, { color: colors.success }]}>
@@ -1731,7 +1756,9 @@ export default function BecomeSellerScreen() {
               )}
             </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Up to 6 photos · Max 5 MB each. Approved photos stay live when you add new ones.
+              {isSubscribed
+                ? 'Up to 6 photos · Max 5 MB each. Approved photos stay live when you add new ones.'
+                : 'Pro Plan required to display Past Work photos on your public profile.'}
             </Text>
 
             {rejectedItems.length > 0 && (
@@ -1829,11 +1856,18 @@ export default function BecomeSellerScreen() {
               )}
             </View>
 
-            {/* Multiple Website / Social Links */}
+            {/* Multiple Website / Social Links (Pro Feature) */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Website, Facebook, Instagram or TikTok Links ({portfolioLinks.length} / 5)
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                  Website, Facebook, Instagram or TikTok Links ({portfolioLinks.length} / 5)
+                </Text>
+                {!isSubscribed && (
+                  <View style={styles.proMiniTag}>
+                    <Text style={styles.proMiniTagTxt}>PRO</Text>
+                  </View>
+                )}
+              </View>
               {portfolioLinks.length < 5 && (
                 <TouchableOpacity onPress={addLinkField}>
                   <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#222325' }]}>
@@ -1875,11 +1909,18 @@ export default function BecomeSellerScreen() {
               ))}
             </View>
 
-            {/* Multiple Work Video Links */}
+            {/* Multiple Work Video Links (Pro Feature) */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Work Video Links — YouTube, TikTok or Drive ({videoLinks.length} / 5)
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                  Work Video Links — YouTube, TikTok or Drive ({videoLinks.length} / 5)
+                </Text>
+                {!isSubscribed && (
+                  <View style={styles.proMiniTag}>
+                    <Text style={styles.proMiniTagTxt}>PRO</Text>
+                  </View>
+                )}
+              </View>
               {videoLinks.length < 5 && (
                 <TouchableOpacity onPress={addVideoLinkField}>
                   <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#222325' }]}>
@@ -2083,28 +2124,29 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 4: Business License (Optional) */}
+          {/* Section 4: Business License (Verification Requires Pro Plan) */}
           <View
             style={[
               styles.formBox,
               {
                 marginTop: 16,
                 backgroundColor: colors.surface,
-                borderColor: licenseVerified ? colors.success : colors.border,
+                borderColor: isSubscribed && licenseVerified ? colors.success : colors.border,
               },
             ]}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Business License (Optional)</Text>
+              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Business License (Pro Verify)</Text>
               <View
                 style={[
                   styles.verifyBadge,
                   {
-                    backgroundColor: licenseVerified
-                      ? colors.successSoft
-                      : licenseRejectReason
-                      ? colors.dangerSoft
-                      : colors.brandSoft,
+                    backgroundColor:
+                      isSubscribed && licenseVerified
+                        ? colors.successSoft
+                        : licenseRejectReason
+                        ? colors.dangerSoft
+                        : colors.brandSoft,
                   },
                 ]}
               >
@@ -2112,17 +2154,20 @@ export default function BecomeSellerScreen() {
                   style={[
                     styles.verifyBadgeTxt,
                     {
-                      color: licenseVerified
-                        ? colors.success
-                        : licenseRejectReason
-                        ? colors.danger
-                        : isDark
-                        ? colors.brand
-                        : '#854D0E',
+                      color:
+                        isSubscribed && licenseVerified
+                          ? colors.success
+                          : licenseRejectReason
+                          ? colors.danger
+                          : isDark
+                          ? colors.brand
+                          : '#854D0E',
                     },
                   ]}
                 >
-                  {licenseVerified
+                  {!isSubscribed
+                    ? 'PRO REQUIRED TO VERIFY'
+                    : licenseVerified
                     ? 'VERIFIED'
                     : licenseRejectReason
                     ? 'NEEDS UPDATE'
@@ -2131,7 +2176,9 @@ export default function BecomeSellerScreen() {
               </View>
             </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Upload your {country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license. Our Admin team will review and approve your Verified badge.
+              {isSubscribed
+                ? `Upload your ${country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license. Our Admin team will review and approve your Verified badge.`
+                : `Verification is exclusively available to Pro Plan subscribers. Upgrade to Pro to verify your ${country === 'Malaysia' ? 'SSM / CIDB' : 'ACRA / BCA'} license.`}
             </Text>
 
             {licenseRejectReason ? (
@@ -2223,10 +2270,19 @@ export default function BecomeSellerScreen() {
                   style={{
                     fontSize: 12,
                     fontWeight: '800',
-                    color: licenseVerified ? colors.success : (isDark ? colors.brand : '#854D0E'),
+                    color:
+                      isSubscribed && licenseVerified
+                        ? colors.success
+                        : isDark
+                        ? colors.brand
+                        : '#854D0E',
                   }}
                 >
-                  {licenseVerified ? '✓ Verified by Admin' : '⏳ Pending Admin Approval'}
+                  {isSubscribed && licenseVerified
+                    ? '✓ Verified by Admin'
+                    : isSubscribed
+                    ? '⏳ Pending Admin Approval'
+                    : '🔒 Upgrade to Pro to Verify'}
                 </Text>
               ) : null}
             </View>
@@ -2280,6 +2336,40 @@ const styles = StyleSheet.create({
   progressBg: { height: 6, borderRadius: 3, overflow: 'hidden', marginBottom: 6 },
   progressFill: { height: 6, borderRadius: 3 },
   strengthHint: { fontSize: 12, fontWeight: '400' },
+
+  freePlanUpgradeCard: {
+    backgroundColor: '#18181B',
+    borderColor: '#FDCB02',
+    borderWidth: 1.5,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+  },
+  freePlanUpgradeTitle: {
+    color: '#FDCB02',
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  freePlanUpgradeDesc: {
+    color: '#E4E4E7',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  proMiniTag: {
+    backgroundColor: '#18181B',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#FDCB02',
+  },
+  proMiniTagTxt: {
+    color: '#FDCB02',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+
   avatarSection: { alignItems: 'center', marginBottom: 20, marginTop: 4 },
   avatarBox: {
     width: 96,

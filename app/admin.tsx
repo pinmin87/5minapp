@@ -1,4 +1,4 @@
-// app/admin.tsx (Permanent Rejected Photo Audit Log Even After Provider Dismisses ✕ + Per-Photo Selective Approve/Reject)
+// app/admin.tsx (Permanent Rejected Photo Audit Log + Per-Photo Selective Approve/Reject + Pro Subscription Gate for License Verification)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -645,7 +645,12 @@ export default function AdminDashboardScreen() {
     }
   };
 
+  // Unsubscribed providers cannot be verified
   const handleApproveLicense = async (provider: any) => {
+    if (!provider.is_subscribed) {
+      showBanner('error', 'Cannot verify: Provider must subscribe to a Pro Plan first.');
+      return;
+    }
     setProcessingApprovalKey(`${provider.id}_license`);
     try {
       const { error } = await supabase
@@ -778,7 +783,6 @@ export default function AdminDashboardScreen() {
 
   const workPendingUsers = users.filter((p) => parsePortfolioBuckets(p).pending.length > 0);
   const workApprovedUsers = users.filter((p) => parsePortfolioBuckets(p).approved.length > 0);
-  // Includes BOTH active rejected & provider-dismissed archived rejected records so Admin never loses history
   const workRejectedUsers = users.filter((p) => getAllAdminRejectedEntries(p).length > 0);
 
   const licensePendingUsers = users.filter((p) => {
@@ -1361,6 +1365,7 @@ export default function AdminDashboardScreen() {
                     );
                   }
 
+                  const isProvSubscribed = !!prov.is_subscribed;
                   return (
                     <View
                       key={`${prov.id}_license_card`}
@@ -1394,40 +1399,49 @@ export default function AdminDashboardScreen() {
                           </Text>
                         </View>
 
-                        <View
-                          style={[
-                            styles.statusTag,
-                            {
-                              backgroundColor: prov.license_verified
-                                ? colors.successSoft
-                                : prov.license_reject_reason
-                                ? colors.dangerSoft
-                                : isDark
-                                ? '#27272C'
-                                : '#F1F2F4',
-                            },
-                          ]}
-                        >
-                          <Text
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          {!isProvSubscribed && (
+                            <View style={[styles.statusTag, { backgroundColor: colors.dangerSoft }]}>
+                              <Text style={[styles.statusTagTxt, { color: colors.danger }]}>
+                                FREE PLAN
+                              </Text>
+                            </View>
+                          )}
+                          <View
                             style={[
-                              styles.statusTagTxt,
+                              styles.statusTag,
                               {
-                                color: prov.license_verified
-                                  ? colors.success
+                                backgroundColor: prov.license_verified
+                                  ? colors.successSoft
                                   : prov.license_reject_reason
-                                  ? colors.danger
+                                  ? colors.dangerSoft
                                   : isDark
-                                  ? '#A1A1AA'
-                                  : '#404145',
+                                  ? '#27272C'
+                                  : '#F1F2F4',
                               },
                             ]}
                           >
-                            {prov.license_verified
-                              ? 'VERIFIED'
-                              : prov.license_reject_reason
-                              ? 'REJECTED'
-                              : 'In review'}
-                          </Text>
+                            <Text
+                              style={[
+                                styles.statusTagTxt,
+                                {
+                                  color: prov.license_verified
+                                    ? colors.success
+                                    : prov.license_reject_reason
+                                    ? colors.danger
+                                    : isDark
+                                    ? '#A1A1AA'
+                                    : '#404145',
+                                },
+                              ]}
+                            >
+                              {prov.license_verified
+                                ? 'VERIFIED'
+                                : prov.license_reject_reason
+                                ? 'REJECTED'
+                                : 'In review'}
+                            </Text>
+                          </View>
                         </View>
                       </View>
 
@@ -1494,11 +1508,16 @@ export default function AdminDashboardScreen() {
 
                       <View style={styles.decisionRow}>
                         <TouchableOpacity
-                          style={styles.approveBtn}
-                          disabled={processingApprovalKey === `${prov.id}_license`}
+                          style={[
+                            styles.approveBtn,
+                            !isProvSubscribed && { backgroundColor: '#94A3B8', opacity: 0.7 },
+                          ]}
+                          disabled={!isProvSubscribed || processingApprovalKey === `${prov.id}_license`}
                           onPress={() => handleApproveLicense(prov)}
                         >
-                          <Text style={styles.approveBtnTxt}>✓ Approve License</Text>
+                          <Text style={styles.approveBtnTxt}>
+                            {isProvSubscribed ? '✓ Approve License' : '🔒 Requires Pro Plan'}
+                          </Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
