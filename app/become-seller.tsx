@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Free vs Pro Tier Clarity + Manage/Cancel Pro Shortcut + Dismissing Rejected Photo via ✕)
+// app/become-seller.tsx (Clean Service Provider Profile Editor — Subscription & Billing Moved to Pro Plans & Billing)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -943,7 +943,7 @@ export default function BecomeSellerScreen() {
           'pending',
           isSubscribed
             ? '⏳ License photo attached and queued for Admin verification. Tap Save below to submit.'
-            : '⏳ License photo saved. Upgrade to a Pro Plan to submit for official verification.'
+            : '⏳ License photo saved. Subscribe in Pro Plans & Ads Boost to submit for official verification.'
         );
       } catch (err: any) {
         showBanner('error', `Upload failed: ${err.message}`);
@@ -1217,49 +1217,6 @@ export default function BecomeSellerScreen() {
             </Text>
           </View>
 
-          {/* Free Plan Upgrade Banner OR Pro Plan Manage / Cancel Subscription Card */}
-          {!isSubscribed ? (
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPress={() => router.push('/upgrade-pro')}
-              style={styles.freePlanUpgradeCard}
-            >
-              <Text style={styles.freePlanUpgradeTitle}>
-                👑 Free Plan Active — In-App Chat & Packages Enabled
-              </Text>
-              <Text style={styles.freePlanUpgradeDesc}>
-                Your profile details and fixed packages are live with in-app chat. Upgrade to Pro to display your WhatsApp button, Past Work Photos, Social & Video Links, and get License Verified →
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPress={() => router.push('/upgrade-pro')}
-              style={[
-                styles.strengthCard,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: '#FDCB02',
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                },
-              ]}
-            >
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: primaryText }}>
-                  👑 Pro Plan Active
-                </Text>
-                <Text style={{ fontSize: 12, color: secondaryText, marginTop: 2 }}>
-                  WhatsApp Direct, Past Work Gallery, Links & Verification unlocked
-                </Text>
-              </View>
-              <Text style={{ fontSize: 12, fontWeight: '800', color: isDark ? '#FDCB02' : '#222325' }}>
-                Manage / Cancel ›
-              </Text>
-            </TouchableOpacity>
-          )}
-
           {/* Logo / Avatar Upload */}
           <View style={styles.avatarSection}>
             <TouchableOpacity
@@ -1434,7 +1391,7 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.subHelper, { color: secondaryText, marginTop: 4 }]}>
               {isSubscribed
                 ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
-                : 'Hidden on Free Plan (customers message you via in-app chat). Upgrade to Pro to show WhatsApp.'}
+                : 'Hidden on Free Plan. Subscribe in Pro Plans & Ads Boost to show your WhatsApp button.'}
             </Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>
@@ -2204,7 +2161,7 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.subHelper, { color: secondaryText }]}>
               {isSubscribed
                 ? `Upload your ${country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license. Our Admin team will review and approve your Verified badge.`
-                : `Verification is exclusively available to Pro Plan subscribers. Upgrade to Pro to verify your ${country === 'Malaysia' ? 'SSM / CIDB' : 'ACRA / BCA'} license.`}
+                : `Verification is exclusively available to Pro Plan subscribers. Subscribe in Pro Plans & Ads Boost to verify your ${country === 'Malaysia' ? 'SSM / CIDB' : 'ACRA / BCA'} license.`}
             </Text>
 
             {licenseRejectReason ? (
@@ -2308,7 +2265,7 @@ export default function BecomeSellerScreen() {
                     ? '✓ Verified by Admin'
                     : isSubscribed
                     ? '⏳ Pending Admin Approval'
-                    : '🔒 Upgrade to Pro to Verify'}
+                    : '🔒 Requires Pro Plan to Verify'}
                 </Text>
               ) : null}
             </View>
@@ -2363,25 +2320,6 @@ const styles = StyleSheet.create({
   progressFill: { height: 6, borderRadius: 3 },
   strengthHint: { fontSize: 12, fontWeight: '400' },
 
-  freePlanUpgradeCard: {
-    backgroundColor: '#18181B',
-    borderColor: '#FDCB02',
-    borderWidth: 1.5,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 16,
-  },
-  freePlanUpgradeTitle: {
-    color: '#FDCB02',
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  freePlanUpgradeDesc: {
-    color: '#E4E4E7',
-    fontSize: 12,
-    lineHeight: 18,
-  },
   proMiniTag: {
     backgroundColor: '#18181B',
     paddingHorizontal: 6,
