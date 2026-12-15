@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Per-Photo Independent State: Adding New Photos Never Resets Approved Photos)
+// app/become-seller.tsx (Dismissing Rejected Photo via ✕ Hides It Immediately for Provider While Preserving Admin Audit Record)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -289,7 +289,7 @@ export const SINGAPORE_LOCATIONS: Record<string, string[]> = {
   'All Singapore': ['Islandwide / Remote Service'],
 };
 
-const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v4';
+const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v5';
 const g = global as any;
 if (!g.CatDoesStore) g.CatDoesStore = {};
 
@@ -334,18 +334,25 @@ const parseJsonArray = (val: any): string[] => {
 export interface RejectedPhotoItem {
   url: string;
   reason: string;
+  dismissed?: boolean;
 }
 
-// Parse per-photo status directly from portfolio_images (no extra DB columns required)
+// Parse per-photo status directly from portfolio_images:
+// - approved: live on public profile & provider profile
+// - pending: awaiting Admin approval
+// - rejected: rejected by Admin, still visible to provider until they click ✕
+// - archivedRejected: provider clicked ✕ (hidden from provider), preserved permanently for Admin audit log
 export const parsePortfolioBuckets = (profile: any): {
   approved: string[];
   pending: string[];
   rejected: RejectedPhotoItem[];
+  archivedRejected: RejectedPhotoItem[];
 } => {
   const rawList = parseJsonArray(profile?.portfolio_images);
   const approved: string[] = [];
   const pending: string[] = [];
   const rejected: RejectedPhotoItem[] = [];
+  const archivedRejected: RejectedPhotoItem[] = [];
   let hasExplicitTags = false;
 
   rawList.forEach((entry) => {
@@ -353,6 +360,15 @@ export const parsePortfolioBuckets = (profile: any): {
       hasExplicitTags = true;
       const url = entry.slice('pending::'.length).trim();
       if (url) pending.push(url);
+    } else if (entry.startsWith('archived_rejected::')) {
+      hasExplicitTags = true;
+      const rest = entry.slice('archived_rejected::'.length);
+      const sepIdx = rest.indexOf('::');
+      if (sepIdx !== -1) {
+        const reason = decodeURIComponent(rest.slice(0, sepIdx));
+        const url = rest.slice(sepIdx + 2).trim();
+        if (url) archivedRejected.push({ url, reason: reason || 'Rejected by Admin', dismissed: true });
+      }
     } else if (entry.startsWith('rejected::')) {
       hasExplicitTags = true;
       const rest = entry.slice('rejected::'.length);
@@ -360,14 +376,13 @@ export const parsePortfolioBuckets = (profile: any): {
       if (sepIdx !== -1) {
         const reason = decodeURIComponent(rest.slice(0, sepIdx));
         const url = rest.slice(sepIdx + 2).trim();
-        if (url) rejected.push({ url, reason: reason || 'Rejected by Admin' });
+        if (url) rejected.push({ url, reason: reason || 'Rejected by Admin', dismissed: false });
       }
     } else if (entry.startsWith('approved::')) {
       hasExplicitTags = true;
       const url = entry.slice('approved::'.length).trim();
       if (url) approved.push(url);
     } else {
-      // Plain URL: approved if portfolio_verified is true or if mixed with explicit tags
       if (profile?.portfolio_verified || hasExplicitTags) {
         approved.push(entry);
       } else {
@@ -376,25 +391,26 @@ export const parsePortfolioBuckets = (profile: any): {
     }
   });
 
-  // Legacy fallback: if portfolio_verified is false and there are plain URLs
   if (!profile?.portfolio_verified && !hasExplicitTags && rawList.length > 0) {
     if (profile?.portfolio_reject_reason) {
       return {
         approved: [],
         pending: [],
-        rejected: rawList.map((u) => ({ url: u, reason: profile.portfolio_reject_reason })),
+        rejected: rawList.map((u) => ({ url: u, reason: profile.portfolio_reject_reason, dismissed: false })),
+        archivedRejected: [],
       };
     }
-    return { approved: [], pending: rawList, rejected: [] };
+    return { approved: [], pending: rawList, rejected: [], archivedRejected: [] };
   }
 
-  return { approved, pending, rejected };
+  return { approved, pending, rejected, archivedRejected };
 };
 
 export const serializePortfolioBuckets = (
   approved: string[],
   pending: string[],
-  rejected: RejectedPhotoItem[]
+  rejected: RejectedPhotoItem[],
+  archivedRejected: RejectedPhotoItem[] = []
 ): string[] => {
   const cleanApproved = Array.from(new Set(approved.map((u) => u.trim()).filter(Boolean)));
   const approvedSet = new Set(cleanApproved);
@@ -407,11 +423,25 @@ export const serializePortfolioBuckets = (
   const cleanRejected = rejected.filter(
     (r) => r.url && !approvedSet.has(r.url) && !pendingSet.has(r.url)
   );
+  const activeRejectedSet = new Set(cleanRejected.map((r) => r.url));
+
+  const cleanArchived = archivedRejected.filter(
+    (r) =>
+      r.url &&
+      !approvedSet.has(r.url) &&
+      !pendingSet.has(r.url) &&
+      !activeRejectedSet.has(r.url)
+  );
 
   return [
     ...cleanApproved,
     ...cleanPending.map((u) => `pending::${u}`),
-    ...cleanRejected.map((r) => `rejected::${encodeURIComponent(r.reason || 'Rejected by Admin')}::${r.url}`),
+    ...cleanRejected.map(
+      (r) => `rejected::${encodeURIComponent(r.reason || 'Rejected by Admin')}::${r.url}`
+    ),
+    ...cleanArchived.map(
+      (r) => `archived_rejected::${encodeURIComponent(r.reason || 'Rejected by Admin')}::${r.url}`
+    ),
   ];
 };
 
@@ -485,6 +515,7 @@ export default function BecomeSellerScreen() {
 
   const initialCached = readCachedProfile();
 
+  const [userId, setUserId] = useState<string | null>(initialCached?.id || null);
   const [loading, setLoading] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingLicense, setUploadingLicense] = useState(false);
@@ -526,10 +557,11 @@ export default function BecomeSellerScreen() {
   const [licenseVerified, setLicenseVerified] = useState(false);
   const [licenseRejectReason, setLicenseRejectReason] = useState('');
 
-  // Independent Photo Buckets (Approved vs Pending vs Rejected)
+  // Independent Photo Buckets (Approved vs Pending vs Active Rejected vs Archived Rejected for Admin)
   const [approvedImages, setApprovedImages] = useState<string[]>([]);
   const [pendingImages, setPendingImages] = useState<string[]>([]);
   const [rejectedItems, setRejectedItems] = useState<RejectedPhotoItem[]>([]);
+  const [archivedRejectedItems, setArchivedRejectedItems] = useState<RejectedPhotoItem[]>([]);
 
   const [portfolioLinks, setPortfolioLinks] = useState<string[]>(['']);
   const [videoLinks, setVideoLinks] = useState<string[]>(['']);
@@ -550,6 +582,7 @@ export default function BecomeSellerScreen() {
 
   const hydrateFromProfile = (data: any) => {
     if (!data) return;
+    if (data.id) setUserId(data.id);
     setAvatarUrl(data.avatar_url || '');
     setDisplayName(data.display_name || data.full_name || '');
     setWhatsappNumber(data.whatsapp_number || '');
@@ -616,11 +649,11 @@ export default function BecomeSellerScreen() {
     setLicenseVerified(!!data.license_verified);
     setLicenseRejectReason(data.license_reject_reason || '');
 
-    // Hydrate independent photo buckets directly from profile
     const buckets = parsePortfolioBuckets(data);
     setApprovedImages(buckets.approved);
     setPendingImages(buckets.pending);
     setRejectedItems(buckets.rejected);
+    setArchivedRejectedItems(buckets.archivedRejected);
 
     setPortfolioLinks(parseLinksList(data.portfolio_website));
     setVideoLinks(parseLinksList(data.intro_video));
@@ -642,6 +675,7 @@ export default function BecomeSellerScreen() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
+          setUserId(session.user.id);
           const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
           if (data) {
             hydrateFromProfile(data);
@@ -673,6 +707,7 @@ export default function BecomeSellerScreen() {
       ? '24/7 Emergency Service'
       : `${workingDays} · ${startTime} – ${endTime}`;
 
+  // Archived rejected photos do not count against the provider's 6-photo limit
   const totalPortfolioCount = approvedImages.length + pendingImages.length + rejectedItems.length;
   const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
   const validVideoLinks = videoLinks.map((v) => v.trim()).filter(Boolean);
@@ -732,7 +767,6 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  // Newly added photos ONLY append to pendingImages — approvedImages remain untouched!
   const pickPortfolioPhotos = async () => {
     if (totalPortfolioCount >= 6) {
       showBanner('error', 'Max 6 photos allowed. Remove one photo first.');
@@ -810,8 +844,39 @@ export default function BecomeSellerScreen() {
     setPendingImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const removeRejectedPhoto = (idx: number) => {
-    setRejectedItems((prev) => prev.filter((_, i) => i !== idx));
+  // Dismiss rejected photo for Provider immediately + archive permanently in DB for Admin audit log
+  const removeRejectedPhoto = async (idx: number) => {
+    const target = rejectedItems[idx];
+    if (!target) return;
+
+    const nextRejected = rejectedItems.filter((_, i) => i !== idx);
+    const nextArchived = [
+      ...archivedRejectedItems.filter((item) => item.url !== target.url),
+      { ...target, dismissed: true },
+    ];
+
+    setRejectedItems(nextRejected);
+    setArchivedRejectedItems(nextArchived);
+
+    const nextSerialized = serializePortfolioBuckets(
+      approvedImages,
+      pendingImages,
+      nextRejected,
+      nextArchived
+    );
+
+    if (initialCached) {
+      writeCachedProfile({ ...initialCached, portfolio_images: nextSerialized });
+    }
+
+    if (userId) {
+      try {
+        await supabase
+          .from('profiles')
+          .update({ portfolio_images: nextSerialized })
+          .eq('id', userId);
+      } catch {}
+    }
   };
 
   const updateLinkAt = (index: number, value: string) => {
@@ -971,11 +1036,11 @@ export default function BecomeSellerScreen() {
       const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
       const serializedVideos = validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
 
-      // Encode each photo's exact status directly inside portfolio_images
       const serializedPortfolio = serializePortfolioBuckets(
         approvedImages,
         pendingImages,
-        rejectedItems
+        rejectedItems,
+        archivedRejectedItems
       );
       const hasAnyApproved = approvedImages.length > 0;
 
@@ -1652,7 +1717,7 @@ export default function BecomeSellerScreen() {
               onChangeText={setEducation}
             />
 
-            {/* Photos of Past Work: Approved photos stay LIVE; new photos go to PENDING */}
+            {/* Photos of Past Work */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
               <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
                 Photos of Your Past Work ({totalPortfolioCount} / 6)
@@ -1678,14 +1743,13 @@ export default function BecomeSellerScreen() {
               >
                 {rejectedItems.map((item, idx) => (
                   <Text key={`rej_msg_${idx}`} style={[styles.rejectNoticeTxt, { color: colors.danger }]}>
-                    ⚠️ Rejected Photo: {item.reason} (Tap ✕ on the red-bordered photo below to remove it)
+                    ⚠️ Rejected Photo: {item.reason} (Tap ✕ on the red-bordered photo below to dismiss)
                   </Text>
                 ))}
               </View>
             )}
 
             <View style={styles.portfolioGrid}>
-              {/* 1. Approved Photos (Stay Live) */}
               {approvedImages.map((imgUrl, idx) => (
                 <View
                   key={`app_${imgUrl}_${idx}`}
@@ -1704,7 +1768,6 @@ export default function BecomeSellerScreen() {
                 </View>
               ))}
 
-              {/* 2. Newly Added / Pending Review Photos */}
               {pendingImages.map((imgUrl, idx) => (
                 <View
                   key={`pend_${imgUrl}_${idx}`}
@@ -1723,7 +1786,6 @@ export default function BecomeSellerScreen() {
                 </View>
               ))}
 
-              {/* 3. Rejected Photos (Shown clearly so provider knows which one to remove/replace) */}
               {rejectedItems.map((rejItem, idx) => (
                 <View
                   key={`rej_${rejItem.url}_${idx}`}
