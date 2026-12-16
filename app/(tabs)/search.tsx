@@ -1,510 +1,437 @@
-// app/(tabs)/search.tsx (Fiverr iOS Categories Directory + Direct Browse for Main, Mid & Sub Categories + Light/Dark Sync)
+// app/(tabs)/search.tsx (Direct Browse: Top Horizontal 15 Main Categories + Sub-Categories + Filters + Pro Provider Cards & Packages)
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useResponsiveUI, useTheme } from '../../theme';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import SubscribedProviderCard from '../../components/SubscribedProviderCard';
+import { supabase } from '../../lib/supabase';
+import { FiverrServiceCard, useResponsiveUI, useTheme } from '../../theme';
 
-const POPULAR_SEARCHES = [
-  'house cleaning',
-  'aircond servicing',
-  'plumbing repair',
-  'house moving',
-  'car wash',
-  'logo design',
-  'cctv installation',
-  'tuition',
-  'accounting',
-];
-
-const COMPLETE_CATEGORY_ARCH = [
+const MAIN_CATEGORIES = [
+  { name: 'All', icon: '✨', subs: [] },
   {
-    mainTitle: 'Home Services & Cleaning',
+    name: 'Home Services & Cleaning',
     icon: '🏠',
-    summary: 'House Cleaning, Air Conditioning, Plumbing, Electrical & Handyman',
-    midCats: [
-      {
-        title: 'House Cleaning',
-        subs: ['Regular House Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning', 'Post-Renovation Cleaning', 'Kitchen Cleaning', 'Bathroom Cleaning'],
-      },
-      {
-        title: 'Air Conditioning',
-        subs: ['General Aircond Servicing', 'Chemical Cleaning', 'Aircond Repair', 'Aircond Installation', 'Gas Refill'],
-      },
-      {
-        title: 'Plumbing',
-        subs: ['Pipe Repair', 'Water Leakage Repair', 'Toilet Repair', 'Water Heater Installation', 'Water Pump Repair'],
-      },
-      {
-        title: 'Electrical',
-        subs: ['Electrical Wiring', 'Lighting Installation', 'Ceiling Fan Installation', 'Socket Installation', 'Electrical Repair'],
-      },
-      {
-        title: 'Handyman',
-        subs: ['Furniture Assembly', 'Door & Lock Repair', 'Wall Mounting', 'Minor Home Repairs'],
-      },
-      {
-        title: 'Pest Control',
-        subs: ['Termite Control', 'Cockroach Control', 'Mosquito Control', 'Rat Control', 'General Pest Control'],
-      },
-      {
-        title: 'Appliance Repair',
-        subs: ['Washing Machine Repair', 'Refrigerator Repair', 'Microwave Repair', 'Oven Repair'],
-      },
-    ],
+    subs: ['House Cleaning', 'Air Conditioning', 'Plumbing', 'Electrical', 'Handyman', 'Pest Control', 'Appliance Repair'],
   },
   {
-    mainTitle: 'Construction & Renovation',
+    name: 'Construction & Renovation',
     icon: '🏗️',
-    summary: 'House Renovation, Painting, Carpentry, Roofing & Flooring',
-    midCats: [
-      {
-        title: 'House Renovation',
-        subs: ['Full House Renovation', 'Kitchen Renovation', 'Bathroom Renovation', 'Office Renovation', 'Shop Renovation'],
-      },
-      {
-        title: 'Painting',
-        subs: ['Interior Painting', 'Exterior Painting', 'Roof Painting', 'Wall Repainting'],
-      },
-      {
-        title: 'Carpentry & Cabinet',
-        subs: ['Kitchen Cabinet', 'Wardrobe', 'Custom Furniture', 'Wooden Door'],
-      },
-      {
-        title: 'Roofing & Waterproofing',
-        subs: ['Roof Repair', 'Roof Replacement', 'Roof Leakage Repair', 'Waterproofing'],
-      },
-      {
-        title: 'Flooring & Tiling',
-        subs: ['Tile Installation', 'Vinyl Flooring', 'Wooden Flooring', 'Floor Polishing'],
-      },
-      {
-        title: 'Ceiling & Partition',
-        subs: ['Plaster Ceiling', 'Gypsum Board', 'Glass Partition', 'Office Partition'],
-      },
-      {
-        title: 'Metal & Glass Works',
-        subs: ['Welding', 'Metal Gate', 'Window Grill', 'Aluminium Window', 'Glass Door'],
-      },
-    ],
+    subs: ['House Renovation', 'Painting', 'Carpentry & Cabinet', 'Roofing & Waterproofing', 'Flooring & Tiling', 'Ceiling & Partition', 'Metal & Glass Works'],
   },
   {
-    mainTitle: 'Automotive Services',
+    name: 'Automotive Services',
     icon: '🚗',
-    summary: 'Car Repair, Car Aircond, Detailing, Tyre & Towing',
-    midCats: [
-      {
-        title: 'Car Repair & Maintenance',
-        subs: ['Engine Repair', 'General Servicing', 'Brake Repair', 'Battery Replacement', 'Car Diagnostics'],
-      },
-      {
-        title: 'Car Aircond',
-        subs: ['Aircond Servicing', 'Aircond Repair', 'Gas Refill'],
-      },
-      {
-        title: 'Car Wash & Detailing',
-        subs: ['Basic Car Wash', 'Interior Detailing', 'Exterior Detailing', 'Ceramic Coating', 'Car Polishing'],
-      },
-      {
-        title: 'Tyre & Wheel',
-        subs: ['Tyre Replacement', 'Puncture Repair', 'Wheel Alignment', 'Wheel Balancing'],
-      },
-      {
-        title: 'Car Accessories',
-        subs: ['Dashcam Installation', 'Car Audio Installation', 'Window Tinting', 'Android Player Installation'],
-      },
-      {
-        title: 'Roadside Assistance',
-        subs: ['Car Towing', 'Jump Start', 'Emergency Tyre Change', 'Fuel Delivery'],
-      },
-      {
-        title: 'Motorcycle Services',
-        subs: ['Motorcycle Repair', 'Motorcycle Servicing', 'Motorcycle Tyre Replacement'],
-      },
-    ],
+    subs: ['Car Repair & Maintenance', 'Car Aircond', 'Car Wash & Detailing', 'Tyre & Wheel', 'Car Accessories', 'Roadside Assistance', 'Motorcycle Services'],
   },
   {
-    mainTitle: 'Moving & Logistics',
+    name: 'Moving & Logistics',
     icon: '🚚',
-    summary: 'House Moving, Lorry Rental, Delivery, Packing & Storage',
-    midCats: [
-      {
-        title: 'Moving Services',
-        subs: ['House Moving', 'Office Moving', 'Apartment Moving', 'International Moving'],
-      },
-      {
-        title: 'Lorry & Transportation',
-        subs: ['1-Ton Lorry', '3-Ton Lorry', '5-Ton Lorry', '10-Ton Lorry', 'Van Rental with Driver'],
-      },
-      {
-        title: 'Delivery Services',
-        subs: ['Same-Day Delivery', 'Furniture Delivery', 'Parcel Delivery', 'Document Delivery'],
-      },
-      {
-        title: 'Packing Services',
-        subs: ['House Packing', 'Office Packing', 'Unpacking', 'Furniture Wrapping'],
-      },
-      {
-        title: 'Storage',
-        subs: ['Self Storage', 'Warehouse Storage', 'Furniture Storage'],
-      },
-    ],
+    subs: ['Moving Services', 'Lorry & Transportation', 'Delivery Services', 'Packing Services', 'Storage'],
   },
   {
-    mainTitle: 'Business & Professional Services',
+    name: 'Business & Professional Services',
     icon: '💼',
-    summary: 'Accounting, Secretarial, Consulting, HR, Legal & Insurance',
-    midCats: [
-      {
-        title: 'Accounting & Bookkeeping',
-        subs: ['Bookkeeping', 'Tax Filing', 'Payroll', 'Financial Reporting', 'SST Services'],
-      },
-      {
-        title: 'Company Secretarial',
-        subs: ['Company Registration', 'SSM Registration Assistance', 'Annual Return Filing', 'Corporate Compliance'],
-      },
-      {
-        title: 'Business Consulting',
-        subs: ['Business Strategy', 'Business Planning', 'Market Research', 'Business Development'],
-      },
-      {
-        title: 'Human Resources',
-        subs: ['Recruitment', 'HR Consulting', 'Payroll Management', 'Employee Training'],
-      },
-      {
-        title: 'Legal Services',
-        subs: ['Legal Consultation', 'Contract Drafting', 'Conveyancing', 'Corporate Legal Services'],
-      },
-      {
-        title: 'Insurance Services',
-        subs: ['Motor Insurance', 'Business Insurance', 'General Insurance', 'Insurance Advisory'],
-      },
-      {
-        title: 'Real Estate',
-        subs: ['Property Agent', 'Property Rental', 'Property Management', 'Property Photography'],
-      },
-    ],
+    subs: ['Accounting & Bookkeeping', 'Company Secretarial', 'Business Consulting', 'Human Resources', 'Legal Services', 'Insurance Services', 'Real Estate'],
   },
   {
-    mainTitle: 'IT & Digital Technology',
+    name: 'IT & Digital Technology',
     icon: '💻',
-    summary: 'PC/Laptop Support, Networking, Web & App Dev, AI & CCTV',
-    midCats: [
-      {
-        title: 'Computer & IT Support',
-        subs: ['Computer Repair', 'Laptop Repair', 'Data Recovery', 'Software Installation', 'IT Support'],
-      },
-      {
-        title: 'Networking',
-        subs: ['WiFi Installation', 'Network Cabling', 'Router Configuration', 'Server Setup'],
-      },
-      {
-        title: 'Website & App Development',
-        subs: ['Website Development', 'E-Commerce Website', 'Mobile App Development', 'Web Application', 'Website Maintenance'],
-      },
-      {
-        title: 'Software & Automation',
-        subs: ['Business Software', 'CRM Development', 'Workflow Automation', 'API Integration'],
-      },
-      {
-        title: 'AI Services',
-        subs: ['AI Chatbot', 'AI Automation', 'AI Application Development', 'AI Consulting'],
-      },
-      {
-        title: 'Smart Home & Security Technology',
-        subs: ['CCTV Installation', 'Smart Door Lock', 'Smart Home Automation', 'Alarm System'],
-      },
-    ],
+    subs: ['Computer & IT Support', 'Networking', 'Website & App Development', 'Software & Automation', 'AI Services', 'Smart Home & Security Technology'],
   },
   {
-    mainTitle: 'Design, Marketing & Creative',
+    name: 'Design, Marketing & Creative',
     icon: '🎨',
-    summary: 'Logo & Brand Identity, Digital Ads, Video, Photo & Printing',
-    midCats: [
-      {
-        title: 'Graphic Design',
-        subs: ['Logo Design', 'Business Card Design', 'Poster Design', 'Brochure Design', 'Packaging Design', 'Branding'],
-      },
-      {
-        title: 'Digital Marketing',
-        subs: ['SEO', 'Google Ads', 'Facebook Ads', 'TikTok Ads', 'Social Media Marketing', 'Email Marketing'],
-      },
-      {
-        title: 'Website & UI Design',
-        subs: ['Website Design', 'UI/UX Design', 'E-Commerce Design'],
-      },
-      {
-        title: 'Writing & Translation',
-        subs: ['Content Writing', 'Copywriting', 'Translation', 'Proofreading', 'Resume Writing'],
-      },
-      {
-        title: 'Video Production',
-        subs: ['Video Editing', 'Commercial Video', 'Corporate Video', 'Social Media Video', 'Animation'],
-      },
-      {
-        title: 'Photography',
-        subs: ['Product Photography', 'Corporate Photography', 'Portrait Photography', 'Event Photography', 'Drone Photography'],
-      },
-      {
-        title: 'Printing & Signage',
-        subs: ['Banner Printing', 'Sticker Printing', 'Signboard', 'T-Shirt Printing'],
-      },
-    ],
+    subs: ['Graphic Design', 'Digital Marketing', 'Website & UI Design', 'Writing & Translation', 'Video Production', 'Photography', 'Printing & Signage'],
   },
   {
-    mainTitle: 'Events & Entertainment',
+    name: 'Events & Entertainment',
     icon: '🎉',
-    summary: 'Event Planning, Catering, Canopy & Sound Rental, Emcee & Decor',
-    midCats: [
-      {
-        title: 'Event Planning',
-        subs: ['Corporate Events', 'Birthday Parties', 'Wedding Planning', 'Product Launch'],
-      },
-      {
-        title: 'Event Catering',
-        subs: ['Wedding Catering', 'Buffet Catering', 'Corporate Catering', 'Private Chef'],
-      },
-      {
-        title: 'Event Equipment Rental',
-        subs: ['Tables & Chairs', 'Canopy', 'Sound System', 'Lighting System', 'Stage Rental'],
-      },
-      {
-        title: 'Entertainment',
-        subs: ['DJ', 'Live Band', 'Emcee', 'Magician', 'Party Entertainer'],
-      },
-      {
-        title: 'Event Decoration',
-        subs: ['Balloon Decoration', 'Wedding Decoration', 'Flower Arrangement', 'Stage Decoration'],
-      },
-    ],
+    subs: ['Event Planning', 'Event Catering', 'Event Equipment Rental', 'Entertainment', 'Event Decoration'],
   },
   {
-    mainTitle: 'Education & Coaching',
+    name: 'Education & Coaching',
     icon: '🎓',
-    summary: 'Academic Tuition, Languages, Music, Sports & Skills Training',
-    midCats: [
-      {
-        title: 'Academic Tuition',
-        subs: ['Primary Tuition', 'Secondary Tuition', 'Mathematics', 'English', 'Science', 'Chinese'],
-      },
-      {
-        title: 'Language Classes',
-        subs: ['English', 'Mandarin', 'Bahasa Melayu', 'Japanese', 'Korean'],
-      },
-      {
-        title: 'Music Lessons',
-        subs: ['Piano', 'Guitar', 'Violin', 'Drums', 'Vocal Training'],
-      },
-      {
-        title: 'Sports Coaching',
-        subs: ['Basketball', 'Football', 'Badminton', 'Swimming', 'Tennis'],
-      },
-      {
-        title: 'Professional Training',
-        subs: ['Computer Training', 'Digital Marketing Training', 'Business Training', 'Leadership Training'],
-      },
-      {
-        title: 'Arts & Hobbies',
-        subs: ['Drawing', 'Painting', 'Dance', 'Craft Classes'],
-      },
-    ],
+    subs: ['Academic Tuition', 'Language Classes', 'Music Lessons', 'Sports Coaching', 'Professional Training', 'Arts & Hobbies'],
   },
   {
-    mainTitle: 'Beauty & Personal Wellness',
+    name: 'Beauty & Personal Wellness',
     icon: '💅',
-    summary: 'Hair, Facial & Makeup, Nails, Massage & Spa, Personal Styling',
-    midCats: [
-      {
-        title: 'Hair Services',
-        subs: ['Haircut', 'Hair Coloring', 'Hair Treatment', 'Hair Styling'],
-      },
-      {
-        title: 'Beauty Services',
-        subs: ['Facial', 'Skincare', 'Eyebrow Services', 'Eyelash Extension', 'Makeup'],
-      },
-      {
-        title: 'Nail Services',
-        subs: ['Manicure', 'Pedicure', 'Gel Nails', 'Nail Art'],
-      },
-      {
-        title: 'Massage & Spa',
-        subs: ['Body Massage', 'Foot Massage', 'Spa Services'],
-      },
-      {
-        title: 'Personal Styling',
-        subs: ['Personal Stylist', 'Wardrobe Consulting', 'Image Consulting'],
-      },
-    ],
+    subs: ['Hair Services', 'Beauty Services', 'Nail Services', 'Massage & Spa', 'Personal Styling'],
   },
   {
-    mainTitle: 'Healthcare & Caregiving',
+    name: 'Healthcare & Caregiving',
     icon: '🩺',
-    summary: 'Home Nursing, Elderly Caregiver, Physiotherapy, Fitness & Childcare',
-    midCats: [
-      {
-        title: 'Home Nursing',
-        subs: ['Home Nursing', 'Post-Surgery Care', 'Elderly Nursing'],
-      },
-      {
-        title: 'Caregiver',
-        subs: ['Elderly Caregiver', 'Disabled Care Support', 'Respite Care'],
-      },
-      {
-        title: 'Physiotherapy',
-        subs: ['Sports Physiotherapy', 'Rehabilitation', 'Mobility Training'],
-      },
-      {
-        title: 'Fitness & Nutrition',
-        subs: ['Personal Trainer', 'Fitness Coaching', 'Nutrition Consultation', 'Meal Planning'],
-      },
-      {
-        title: 'Childcare',
-        subs: ['Babysitting', 'Childcare Assistance', 'School Pickup'],
-      },
-    ],
+    subs: ['Home Nursing', 'Caregiver', 'Physiotherapy', 'Fitness & Nutrition', 'Childcare'],
   },
   {
-    mainTitle: 'Pet Services',
+    name: 'Pet Services',
     icon: '🐾',
-    summary: 'Pet Grooming, Boarding & Sitting, Training, Pet Taxi & Care',
-    midCats: [
-      {
-        title: 'Pet Grooming',
-        subs: ['Dog Grooming', 'Cat Grooming', 'Pet Bathing'],
-      },
-      {
-        title: 'Pet Sitting',
-        subs: ['Pet Boarding', 'Pet Daycare', 'Home Pet Sitting'],
-      },
-      {
-        title: 'Pet Training',
-        subs: ['Dog Training', 'Puppy Training', 'Behaviour Training'],
-      },
-      {
-        title: 'Pet Transportation',
-        subs: ['Pet Taxi', 'Pet Relocation'],
-      },
-      {
-        title: 'Pet Walking & Care',
-        subs: ['Dog Walking', 'Pet Feeding', 'Pet Photography'],
-      },
-    ],
+    subs: ['Pet Grooming', 'Pet Sitting', 'Pet Training', 'Pet Transportation', 'Pet Walking & Care'],
   },
   {
-    mainTitle: 'Gardening & Outdoor Services',
+    name: 'Gardening & Outdoor Services',
     icon: '🌿',
-    summary: 'Lawn & Tree Care, Landscaping, Pressure Wash, Pool & Solar',
-    midCats: [
-      {
-        title: 'Gardening',
-        subs: ['Lawn Mowing', 'Tree Trimming', 'Garden Maintenance', 'Weed Removal'],
-      },
-      {
-        title: 'Landscape',
-        subs: ['Landscape Design', 'Garden Installation', 'Irrigation System'],
-      },
-      {
-        title: 'Outdoor Cleaning',
-        subs: ['Pressure Washing', 'Roof Cleaning', 'Exterior Wall Cleaning'],
-      },
-      {
-        title: 'Swimming Pool',
-        subs: ['Pool Cleaning', 'Pool Maintenance', 'Pool Repair'],
-      },
-      {
-        title: 'Solar Services',
-        subs: ['Solar Panel Cleaning', 'Solar Panel Installation', 'Solar System Maintenance'],
-      },
-    ],
+    subs: ['Gardening', 'Landscape', 'Outdoor Cleaning', 'Swimming Pool', 'Solar Services'],
   },
   {
-    mainTitle: 'Laundry & Garment Care',
+    name: 'Laundry & Garment Care',
     icon: '👕',
-    summary: 'Laundry & Dry Cleaning, Tailoring & Alteration, Shoe & Bag Care',
-    midCats: [
-      {
-        title: 'Laundry',
-        subs: ['Wash & Fold', 'Dry Cleaning', 'Laundry Pickup & Delivery', 'Ironing'],
-      },
-      {
-        title: 'Tailoring & Alteration',
-        subs: ['Clothes Alteration', 'Suit Alteration', 'Dress Alteration', 'Custom Tailoring'],
-      },
-      {
-        title: 'Shoe & Bag Care',
-        subs: ['Shoe Cleaning', 'Shoe Repair', 'Bag Cleaning', 'Bag Repair'],
-      },
-    ],
+    subs: ['Laundry', 'Tailoring & Alteration', 'Shoe & Bag Care'],
   },
   {
-    mainTitle: 'Rental & Equipment Services',
+    name: 'Rental & Equipment Services',
     icon: '🚜',
-    summary: 'Vehicles, Construction Gear, Home/Event Equipment & Space Rental',
-    midCats: [
-      {
-        title: 'Vehicle Rental',
-        subs: ['Car Rental', 'Van Rental', 'Lorry Rental', 'Motorcycle Rental'],
-      },
-      {
-        title: 'Construction Equipment',
-        subs: ['Excavator Rental', 'Scaffolding Rental', 'Power Tools Rental'],
-      },
-      {
-        title: 'Home Equipment',
-        subs: ['Cleaning Equipment', 'Furniture Rental', 'Appliance Rental'],
-      },
-      {
-        title: 'Event Equipment',
-        subs: ['Tables & Chairs', 'Canopy', 'Sound & Lighting'],
-      },
-      {
-        title: 'Space Rental',
-        subs: ['Meeting Room', 'Event Space', 'Studio Rental', 'Storage Space'],
-      },
-    ],
+    subs: ['Vehicle Rental', 'Construction Equipment', 'Home Equipment', 'Event Equipment', 'Space Rental'],
   },
 ];
 
-export default function SearchCategoriesScreen() {
-  const { colors, isDark } = useTheme();
-  const { bottomSafeSpace } = useResponsiveUI();
+const REGION_OPTIONS = [
+  'All Regions',
+  'Johor',
+  'Kuala Lumpur',
+  'Selangor',
+  'Penang',
+  'Melaka',
+  'Negeri Sembilan',
+  'Perak',
+  'Sabah',
+  'Sarawak',
+  'Singapore',
+];
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [expandedCat, setExpandedCat] = useState<string | null>(null);
+const LANGUAGE_OPTIONS = ['English', 'Mandarin', 'Malay', 'Tamil'];
+
+const parseJsonArray = (val: any): string[] => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const arr = JSON.parse(str);
+      if (Array.isArray(arr)) return arr.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return str.split(',').map((s) => s.trim()).filter(Boolean);
+};
+
+export default function SearchDirectBrowseScreen() {
+  const { colors, isDark } = useTheme();
+  const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
+
+  const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
+  const [selectedMainCat, setSelectedMainCat] = useState<string>('All');
+  const [selectedSubCat, setSelectedSubCat] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Quick & Modal Filters
+  const [selectedRegion, setSelectedRegion] = useState<string>('All Regions');
+  const [onlyVerified, setOnlyVerified] = useState<boolean>(false);
+  const [onlyOnline, setOnlyOnline] = useState<boolean>(false);
+  const [selectedLang, setSelectedLang] = useState<string>('All');
+  const [maxBudget, setMaxBudget] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'Recommended' | 'Newest' | 'Lowest Price' | 'Highest Rating'>('Recommended');
+
+  const [activeModal, setActiveModal] = useState<'region' | 'more' | 'budget' | 'sort' | null>(null);
+  const [tempBudget, setTempBudget] = useState<string>('');
+
+  const [providers, setProviders] = useState<any[]>([]);
+  const [packages, setPackages] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+
+  const currentCategoryObj =
+    MAIN_CATEGORIES.find((c) => c.name === selectedMainCat) || MAIN_CATEGORIES[0];
+  const subCategoriesList = currentCategoryObj.subs || [];
+
+  const fetchFilteredResults = useCallback(
+    async (overrideKeyword?: string) => {
+      setLoading(true);
+      const keyword = (overrideKeyword !== undefined ? overrideKeyword : searchQuery).trim();
+
+      try {
+        // 1. Query Pro Subscriber Providers (is_subscribed = true)
+        let providerQuery = supabase
+          .from('profiles')
+          .select('*')
+          .eq('is_subscribed', true);
+
+        if (selectedMainCat !== 'All') {
+          const safeMain = selectedMainCat.replace(/'/g, "''");
+          providerQuery = providerQuery.or(
+            `primary_category.ilike.%${safeMain}%,sub_category.ilike.%${safeMain}%`
+          );
+        }
+
+        if (selectedSubCat !== 'All') {
+          const safeSub = selectedSubCat.replace(/'/g, "''");
+          providerQuery = providerQuery.or(
+            `sub_category.ilike.%${safeSub}%,skills_and_expertise.ilike.%${safeSub}%,services_offered.ilike.%${safeSub}%,title.ilike.%${safeSub}%`
+          );
+        }
+
+        if (keyword) {
+          const safeQ = keyword.replace(/'/g, "''");
+          providerQuery = providerQuery.or(
+            `display_name.ilike.%${safeQ}%,full_name.ilike.%${safeQ}%,title.ilike.%${safeQ}%,primary_category.ilike.%${safeQ}%,sub_category.ilike.%${safeQ}%,about.ilike.%${safeQ}%,services_offered.ilike.%${safeQ}%,skills_and_expertise.ilike.%${safeQ}%`
+          );
+        }
+
+        if (onlyVerified) {
+          providerQuery = providerQuery.eq('license_verified', true);
+        }
+
+        if (sortBy === 'Newest') {
+          providerQuery = providerQuery.order('created_at', { ascending: false });
+        } else {
+          providerQuery = providerQuery
+            .order('license_verified', { ascending: false })
+            .order('created_at', { ascending: false });
+        }
+
+        // 2. Query Fixed-Price Service Packages
+        let packageQuery = supabase
+          .from('services')
+          .select(
+            '*, profiles(full_name, display_name, avatar_url, speak_language, country, service_state, service_areas, visibility, account_status, license_verified, is_subscribed, is_featured_ad)'
+          );
+
+        if (selectedMainCat !== 'All') {
+          const safeMain = selectedMainCat.replace(/'/g, "''");
+          packageQuery = packageQuery.ilike('category_name', `%${safeMain}%`);
+        }
+
+        if (selectedSubCat !== 'All') {
+          const safeSub = selectedSubCat.replace(/'/g, "''");
+          packageQuery = packageQuery.or(
+            `category_name.ilike.%${safeSub}%,title.ilike.%${safeSub}%,description.ilike.%${safeSub}%`
+          );
+        }
+
+        if (keyword) {
+          const safeQ = keyword.replace(/'/g, "''");
+          packageQuery = packageQuery.or(
+            `title.ilike.%${safeQ}%,category_name.ilike.%${safeQ}%,description.ilike.%${safeQ}%`
+          );
+        }
+
+        if (maxBudget && !isNaN(Number(maxBudget))) {
+          packageQuery = packageQuery.lte('price_lite', Number(maxBudget));
+        }
+
+        switch (sortBy) {
+          case 'Newest':
+            packageQuery = packageQuery.order('created_at', { ascending: false });
+            break;
+          case 'Lowest Price':
+            packageQuery = packageQuery.order('price_lite', { ascending: true });
+            break;
+          case 'Highest Rating':
+            packageQuery = packageQuery.order('rating', { ascending: false });
+            break;
+          default:
+            packageQuery = packageQuery
+              .order('rating', { ascending: false })
+              .order('created_at', { ascending: false });
+            break;
+        }
+
+        const [provRes, pkgRes, adsRes] = await Promise.all([
+          providerQuery,
+          packageQuery,
+          supabase.from('active_ads').select('*').eq('is_active', true),
+        ]);
+
+        const validAds = (adsRes.data || []).filter(
+          (ad: any) => !ad.expires_at || new Date(ad.expires_at).getTime() >= Date.now()
+        );
+        const sponsoredSellerIds = new Set(
+          validAds
+            .filter((a: any) => a.ad_slot === 'category_top' || a.ad_slot === 'featured_strip')
+            .map((a: any) => a.seller_id)
+        );
+
+        // Filter & Sort Pro Providers
+        let filteredPros = (provRes.data || []).filter(
+          (p: any) => !!p.is_subscribed && p.account_status !== 'deactivated'
+        );
+
+        if (onlyOnline) {
+          filteredPros = filteredPros.filter((p: any) => (p.visibility || 'Online') === 'Online');
+        }
+
+        if (selectedLang !== 'All') {
+          filteredPros = filteredPros.filter((p: any) =>
+            (p.speak_language || '').toLowerCase().includes(selectedLang.toLowerCase())
+          );
+        }
+
+        if (selectedRegion !== 'All Regions') {
+          const target = selectedRegion.toLowerCase();
+          filteredPros = filteredPros.filter((p: any) => {
+            const country = (p.country || '').toLowerCase();
+            const state = (p.service_state || '').toLowerCase();
+            const areas = parseJsonArray(p.service_areas).join(' ').toLowerCase();
+            if (target === 'singapore') return country.includes('singapore') || state.includes('region');
+            return (
+              state === target ||
+              state === 'all malaysia' ||
+              country.includes(target) ||
+              areas.includes(target)
+            );
+          });
+        }
+
+        filteredPros = filteredPros.sort((a: any, b: any) => {
+          const aSpon = sponsoredSellerIds.has(a.id) || !!a.is_featured_ad ? 1 : 0;
+          const bSpon = sponsoredSellerIds.has(b.id) || !!b.is_featured_ad ? 1 : 0;
+          if (bSpon !== aSpon) return bSpon - aSpon;
+          const aVer = a.license_verified ? 1 : 0;
+          const bVer = b.license_verified ? 1 : 0;
+          return bVer - aVer;
+        });
+
+        setProviders(filteredPros);
+
+        // Filter & Sort Packages
+        let filteredPkgs = (pkgRes.data || []).filter((item: any) => {
+          const st = (item.status || 'active').toLowerCase();
+          const suspended = item.profiles?.account_status === 'deactivated';
+          return st === 'active' && !suspended;
+        });
+
+        if (onlyVerified) {
+          filteredPkgs = filteredPkgs.filter(
+            (item: any) => !!item.profiles?.is_subscribed && !!item.profiles?.license_verified
+          );
+        }
+
+        if (onlyOnline) {
+          filteredPkgs = filteredPkgs.filter(
+            (item: any) => (item.profiles?.visibility || 'Online') === 'Online'
+          );
+        }
+
+        if (selectedLang !== 'All') {
+          filteredPkgs = filteredPkgs.filter((item: any) =>
+            (item.profiles?.speak_language || '').toLowerCase().includes(selectedLang.toLowerCase())
+          );
+        }
+
+        if (selectedRegion !== 'All Regions') {
+          const target = selectedRegion.toLowerCase();
+          filteredPkgs = filteredPkgs.filter((item: any) => {
+            const country = (item.profiles?.country || '').toLowerCase();
+            const state = (item.profiles?.service_state || '').toLowerCase();
+            const areas = parseJsonArray(item.profiles?.service_areas).join(' ').toLowerCase();
+            if (target === 'singapore') return country.includes('singapore') || state.includes('region');
+            return (
+              state === target ||
+              state === 'all malaysia' ||
+              country.includes(target) ||
+              areas.includes(target)
+            );
+          });
+        }
+
+        const enrichedPkgs = filteredPkgs
+          .map((item: any) => {
+            const sponsored =
+              sponsoredSellerIds.has(item.seller_id) || !!item.profiles?.is_featured_ad;
+            return {
+              ...item,
+              profiles: item.profiles
+                ? {
+                    ...item.profiles,
+                    license_verified:
+                      !!item.profiles.is_subscribed && !!item.profiles.license_verified,
+                  }
+                : item.profiles,
+              isSponsored: sponsored,
+              isSponsoredService: sponsored,
+            };
+          })
+          .sort((a: any, b: any) => (b.isSponsored ? 1 : 0) - (a.isSponsored ? 1 : 0));
+
+        setPackages(enrichedPkgs);
+      } catch (err) {
+        console.error('Search browse error:', err);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [
+      selectedMainCat,
+      selectedSubCat,
+      searchQuery,
+      selectedRegion,
+      onlyVerified,
+      onlyOnline,
+      selectedLang,
+      maxBudget,
+      sortBy,
+    ]
+  );
+
+  useEffect(() => {
+    fetchFilteredResults();
+  }, [fetchFilteredResults]);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchFilteredResults();
+  }, [fetchFilteredResults]);
+
+  const handleSelectMainCategory = (catName: string) => {
+    setSelectedMainCat(catName);
+    setSelectedSubCat('All');
+  };
+
+  const handleResetFilters = () => {
+    setSelectedMainCat('All');
+    setSelectedSubCat('All');
+    setSearchQuery('');
+    setSelectedRegion('All Regions');
+    setOnlyVerified(false);
+    setOnlyOnline(false);
+    setSelectedLang('All');
+    setMaxBudget('');
+    setSortBy('Recommended');
+    fetchFilteredResults('');
+  };
+
+  const hasActiveFilter =
+    selectedMainCat !== 'All' ||
+    selectedSubCat !== 'All' ||
+    searchQuery.trim() !== '' ||
+    selectedRegion !== 'All Regions' ||
+    onlyVerified ||
+    onlyOnline ||
+    selectedLang !== 'All' ||
+    !!maxBudget;
 
   const hairlineColor = (colors as any).divider || colors.border;
-  const pageTextColor = isDark ? colors.text : '#222325';
-  const subTextColor = isDark ? colors.textSecondary : '#62646A';
-
-  const handleSearch = (q = searchQuery) => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    router.push({
-      pathname: '/service-list',
-      params: { categoryName: encodeURIComponent(trimmed) },
-    });
-  };
-
-  const toggleExpand = (title: string) => {
-    setExpandedCat((prev) => (prev === title ? null : title));
-  };
-
-  const queryLower = searchQuery.trim().toLowerCase();
-  const visibleCategories = !queryLower
-    ? COMPLETE_CATEGORY_ARCH
-    : COMPLETE_CATEGORY_ARCH.filter((cat) => {
-        const matchMain =
-          cat.mainTitle.toLowerCase().includes(queryLower) ||
-          cat.summary.toLowerCase().includes(queryLower);
-        const matchSub = cat.midCats.some(
-          (m) =>
-            m.title.toLowerCase().includes(queryLower) ||
-            m.subs.some((s) => s.toLowerCase().includes(queryLower))
-        );
-        return matchMain || matchSub;
-      });
+  const primaryText = isDark ? colors.text : '#222325';
+  const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const cardWidthPercent = isDesktop ? '23.6%' : isTablet ? '31.8%' : '48%';
+  const currentListCount = resultTab === 'providers' ? providers.length : packages.length;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      {/* Top Search Header */}
       <View
         style={[
           styles.topHeader,
@@ -514,216 +441,721 @@ export default function SearchCategoriesScreen() {
           },
         ]}
       >
-        <View style={styles.headerInner}>
-          <Text style={[styles.screenTitle, { color: pageTextColor }]}>Categories</Text>
-
+        <View style={[styles.headerInner, { maxWidth: containerMaxWidth }]}>
           <View
             style={[
               styles.searchBox,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
+                backgroundColor: isDark ? colors.surfaceElevated : colors.surfaceMuted,
+                borderColor: colors.borderStrong,
               },
-              !isDark && styles.searchShadowLight,
             ]}
           >
             <Text style={styles.searchIcon}>🔍</Text>
             <TextInput
-              style={[styles.searchInput, { color: pageTextColor }]}
-              placeholder="Search providers or services"
+              style={[styles.searchInput, { color: primaryText }]}
+              placeholder="Search providers, skills or services..."
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              onSubmitEditing={() => handleSearch()}
+              onSubmitEditing={() => fetchFilteredResults()}
               returnKeyType="search"
             />
             {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchQuery('');
+                  fetchFilteredResults('');
+                }}
+              >
                 <Text style={[styles.clearBtn, { color: colors.textMuted }]}>✕</Text>
               </TouchableOpacity>
             )}
           </View>
+        </View>
 
+        {/* Horizontal 15 Main Categories Tabs */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.mainCatsScroll}
+        >
+          {MAIN_CATEGORIES.map((cat) => {
+            const isSelected = selectedMainCat === cat.name;
+            return (
+              <TouchableOpacity
+                key={cat.name}
+                activeOpacity={0.82}
+                onPress={() => handleSelectMainCategory(cat.name)}
+                style={[
+                  styles.mainCatPill,
+                  {
+                    backgroundColor: isSelected ? colors.brand : colors.surfaceMuted,
+                    borderColor: isSelected ? colors.brand : colors.border,
+                  },
+                ]}
+              >
+                <Text style={styles.mainCatIcon}>{cat.icon}</Text>
+                <Text
+                  style={[
+                    styles.mainCatTxt,
+                    { color: isSelected ? colors.brandText : primaryText },
+                    isSelected && { fontWeight: '800' },
+                  ]}
+                >
+                  {cat.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {/* Secondary Horizontal Sub-Category Strip when a Main Category is chosen */}
+        {subCategoriesList.length > 0 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ marginTop: 12 }}
-            contentContainerStyle={{ gap: 8 }}
+            contentContainerStyle={styles.subCatsScroll}
           >
-            {POPULAR_SEARCHES.map((tag) => (
-              <TouchableOpacity
-                key={tag}
-                activeOpacity={0.8}
-                style={[
-                  styles.quickPill,
-                  {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
-                  },
-                ]}
-                onPress={() => handleSearch(tag)}
-              >
-                <Text style={[styles.quickPillTxt, { color: subTextColor }]}>{tag}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingBottom: bottomSafeSpace,
-          paddingTop: 0,
-          paddingHorizontal: 0,
-        }}
-      >
-        <View style={[styles.listCardContainer, { backgroundColor: colors.surface }]}>
-          {visibleCategories.length === 0 ? (
-            <View style={styles.emptySearchBox}>
-              <Text style={{ fontSize: 34, marginBottom: 8 }}>🔎</Text>
-              <Text style={[styles.emptySearchTitle, { color: pageTextColor }]}>
-                No exact category match for "{searchQuery.trim()}"
-              </Text>
-              <Text style={[styles.emptySearchSub, { color: subTextColor }]}>
-                Search directly across all Pro providers and service packages.
-              </Text>
-              <TouchableOpacity
-                style={[styles.directSearchBtn, { backgroundColor: colors.brand }]}
-                onPress={() => handleSearch(searchQuery)}
-              >
-                <Text style={[styles.directSearchBtnTxt, { color: colors.brandText }]}>
-                  Search "{searchQuery.trim()}" →
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            visibleCategories.map((cat) => {
-              const isOpen = expandedCat === cat.mainTitle || !!queryLower;
+            {['All', ...subCategoriesList].map((sub) => {
+              const isSubSelected = selectedSubCat === sub;
               return (
-                <View
-                  key={cat.mainTitle}
+                <TouchableOpacity
+                  key={sub}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedSubCat(sub)}
                   style={[
-                    styles.categoryItemBlock,
+                    styles.subCatPill,
                     {
-                      backgroundColor: colors.surface,
-                      borderBottomColor: hairlineColor,
+                      backgroundColor: isSubSelected
+                        ? isDark
+                          ? '#27272C'
+                          : '#18181B'
+                        : colors.surface,
+                      borderColor: isSubSelected
+                        ? isDark
+                          ? '#FDCB02'
+                          : '#18181B'
+                        : colors.borderStrong,
                     },
                   ]}
                 >
-                  <TouchableOpacity
-                    style={styles.categoryMainRow}
-                    activeOpacity={0.7}
-                    onPress={() => toggleExpand(cat.mainTitle)}
+                  <Text
+                    style={[
+                      styles.subCatTxt,
+                      {
+                        color: isSubSelected
+                          ? isDark
+                            ? '#FDCB02'
+                            : '#FFFFFF'
+                          : secondaryText,
+                      },
+                      isSubSelected && { fontWeight: '700' },
+                    ]}
                   >
-                    <View style={styles.iconMinimalFrame}>
-                      <Text style={styles.iconEmoji}>{cat.icon}</Text>
-                    </View>
+                    {sub === 'All' ? `All ${selectedMainCat}` : sub}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+      </View>
 
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={[styles.catTitle, { color: pageTextColor }]}>{cat.mainTitle}</Text>
-                      <Text style={[styles.catSub, { color: subTextColor }]} numberOfLines={2}>
-                        {cat.summary}
-                      </Text>
-                    </View>
+      {/* Filter Bar */}
+      <View
+        style={[
+          styles.filterBar,
+          { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+        ]}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
+        >
+          {/* Region / State Filter */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor:
+                  selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
+                borderColor:
+                  selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
+              },
+            ]}
+            onPress={() => setActiveModal('region')}
+          >
+            <Text
+              style={[
+                styles.filterChipTxt,
+                {
+                  color:
+                    selectedRegion !== 'All Regions'
+                      ? isDark
+                        ? colors.brand
+                        : '#18181B'
+                      : primaryText,
+                },
+                selectedRegion !== 'All Regions' && { fontWeight: '800' },
+              ]}
+            >
+              📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
+            </Text>
+          </TouchableOpacity>
 
-                    <Text
-                      style={[
-                        styles.chevronTxt,
-                        { color: isOpen ? pageTextColor : colors.textMuted },
-                      ]}
+          {/* Verified License Toggle */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
+                borderColor: onlyVerified ? colors.brand : colors.borderStrong,
+              },
+            ]}
+            onPress={() => setOnlyVerified(!onlyVerified)}
+          >
+            <Text
+              style={[
+                styles.filterChipTxt,
+                {
+                  color: onlyVerified
+                    ? isDark
+                      ? colors.brand
+                      : '#18181B'
+                    : primaryText,
+                },
+                onlyVerified && { fontWeight: '800' },
+              ]}
+            >
+              {onlyVerified ? '✓ ' : ''}Verified License
+            </Text>
+          </TouchableOpacity>
+
+          {/* Budget Filter */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
+                borderColor: maxBudget ? colors.brand : colors.borderStrong,
+              },
+            ]}
+            onPress={() => {
+              setTempBudget(maxBudget);
+              setActiveModal('budget');
+            }}
+          >
+            <Text
+              style={[
+                styles.filterChipTxt,
+                {
+                  color: maxBudget
+                    ? isDark
+                      ? colors.brand
+                      : '#18181B'
+                    : primaryText,
+                },
+                maxBudget && { fontWeight: '800' },
+              ]}
+            >
+              {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
+            </Text>
+          </TouchableOpacity>
+
+          {/* Language & Online Filter */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={[
+              styles.filterChip,
+              {
+                backgroundColor:
+                  selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
+                borderColor:
+                  selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
+              },
+            ]}
+            onPress={() => setActiveModal('more')}
+          >
+            <Text
+              style={[
+                styles.filterChipTxt,
+                {
+                  color:
+                    selectedLang !== 'All' || onlyOnline
+                      ? isDark
+                        ? colors.brand
+                        : '#18181B'
+                      : primaryText,
+                },
+                (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
+              ]}
+            >
+              {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+
+      {/* Segmented Switcher: Pro Providers vs Packages */}
+      <View
+        style={[
+          styles.segmentedBar,
+          { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+        ]}
+      >
+        <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.segTab,
+              resultTab === 'providers' && {
+                borderBottomColor: isDark ? colors.brand : '#18181B',
+                borderBottomWidth: 2.5,
+              },
+            ]}
+            onPress={() => setResultTab('providers')}
+          >
+            <Text
+              style={[
+                styles.segTabTxt,
+                { color: resultTab === 'providers' ? primaryText : secondaryText },
+                resultTab === 'providers' && { fontWeight: '800' },
+              ]}
+            >
+              Pro Providers ({providers.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.segTab,
+              resultTab === 'packages' && {
+                borderBottomColor: isDark ? colors.brand : '#18181B',
+                borderBottomWidth: 2.5,
+              },
+            ]}
+            onPress={() => setResultTab('packages')}
+          >
+            <Text
+              style={[
+                styles.segTabTxt,
+                { color: resultTab === 'packages' ? primaryText : secondaryText },
+                resultTab === 'packages' && { fontWeight: '800' },
+              ]}
+            >
+              Packages ({packages.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Results Count & Sort Header */}
+      <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
+        <View style={[styles.metaRowInner, { maxWidth: containerMaxWidth }]}>
+          <Text style={[styles.countTxt, { color: secondaryText }]}>
+            {currentListCount}{' '}
+            {resultTab === 'providers'
+              ? currentListCount === 1
+                ? 'Pro provider'
+                : 'Pro providers'
+              : currentListCount === 1
+              ? 'package'
+              : 'packages'}
+            {selectedMainCat !== 'All' ? ` in ${selectedMainCat}` : ''}
+          </Text>
+          <TouchableOpacity onPress={() => setActiveModal('sort')}>
+            <Text style={[styles.sortTxt, { color: secondaryText }]}>
+              Sort: <Text style={{ color: primaryText, fontWeight: '800' }}>{sortBy} ⌄</Text>
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Direct Cards Display: Pro Subscriber Cards OR Packages */}
+      {loading && !refreshing ? (
+        <ActivityIndicator size="large" color={colors.brand} style={{ marginTop: 48 }} />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 16, paddingBottom: bottomSafeSpace || 110 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.brand}
+              colors={[colors.brand]}
+            />
+          }
+        >
+          <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
+            {resultTab === 'providers' ? (
+              providers.length === 0 ? (
+                <View
+                  style={[
+                    styles.emptyBox,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={{ fontSize: 36, marginBottom: 8 }}>👷</Text>
+                  <Text style={[styles.emptyTitle, { color: primaryText }]}>
+                    No Pro providers found here yet.
+                  </Text>
+                  <Text style={[styles.emptySub, { color: secondaryText }]}>
+                    {packages.length > 0
+                      ? `There are ${packages.length} fixed-price package(s) available in this category.`
+                      : 'Try selecting another category or clearing your filters.'}
+                  </Text>
+                  <View style={styles.emptyActionsRow}>
+                    {packages.length > 0 && (
+                      <TouchableOpacity
+                        style={[styles.primaryActionBtn, { backgroundColor: colors.brand }]}
+                        onPress={() => setResultTab('packages')}
+                      >
+                        <Text style={[styles.primaryActionTxt, { color: colors.brandText }]}>
+                          View {packages.length} Packages →
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {hasActiveFilter && (
+                      <TouchableOpacity
+                        style={[
+                          styles.secondaryActionBtn,
+                          { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                        ]}
+                        onPress={handleResetFilters}
+                      >
+                        <Text style={[styles.secondaryActionTxt, { color: primaryText }]}>
+                          Reset Filters
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ) : (
+                <View style={isDesktop ? styles.providersDesktopGrid : undefined}>
+                  {providers.map((prov) => (
+                    <View key={prov.id} style={isDesktop ? { width: '49.2%' } : undefined}>
+                      <SubscribedProviderCard provider={prov} />
+                    </View>
+                  ))}
+                </View>
+              )
+            ) : packages.length === 0 ? (
+              <View
+                style={[
+                  styles.emptyBox,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <Text style={{ fontSize: 36, marginBottom: 8 }}>📦</Text>
+                <Text style={[styles.emptyTitle, { color: primaryText }]}>
+                  No packages match this filter.
+                </Text>
+                <Text style={[styles.emptySub, { color: secondaryText }]}>
+                  Try clearing your filters or posting a job request to get quotes.
+                </Text>
+                <View style={styles.emptyActionsRow}>
+                  {hasActiveFilter && (
+                    <TouchableOpacity
+                      style={[styles.primaryActionBtn, { backgroundColor: colors.brand }]}
+                      onPress={handleResetFilters}
                     >
-                      {isOpen ? '▲' : '›'}
+                      <Text style={[styles.primaryActionTxt, { color: colors.brandText }]}>
+                        Reset Filters
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={[
+                      styles.secondaryActionBtn,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                    ]}
+                    onPress={() => router.push('/post-brief')}
+                  >
+                    <Text style={[styles.secondaryActionTxt, { color: primaryText }]}>
+                      + Post a Job Request
                     </Text>
                   </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.waterfallGrid}>
+                {packages.map((item, idx) => (
+                  <FiverrServiceCard
+                    key={item.id}
+                    item={item}
+                    index={idx}
+                    widthStyle={{ width: cardWidthPercent }}
+                    onPress={() =>
+                      router.push({ pathname: '/service-detail', params: { id: item.id } })
+                    }
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      )}
 
-                  {isOpen && (
-                    <View
+      {/* Region / State Modal */}
+      <Modal visible={activeModal === 'region'} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={[styles.sheetHeader, { borderColor: colors.border }]}>
+              <Text style={[styles.sheetTitle, { color: primaryText }]}>Select Region / State</Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)}>
+                <Text style={[styles.sheetClose, { color: secondaryText }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ paddingHorizontal: 20 }}>
+              {REGION_OPTIONS.map((reg) => {
+                const active = selectedRegion === reg;
+                return (
+                  <TouchableOpacity
+                    key={reg}
+                    style={[styles.modalOptionRow, { borderBottomColor: hairlineColor }]}
+                    onPress={() => {
+                      setSelectedRegion(reg);
+                      setActiveModal(null);
+                    }}
+                  >
+                    <Text
                       style={[
-                        styles.expandedSubPanel,
-                        {
-                          backgroundColor: isDark ? colors.bg : '#FAFAFA',
-                          borderTopColor: hairlineColor,
+                        styles.modalOptionTxt,
+                        { color: primaryText },
+                        active && {
+                          color: isDark ? colors.brand : '#18181B',
+                          fontWeight: '800',
                         },
                       ]}
                     >
-                      {/* Browse All Providers & Packages in this Main Category */}
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        style={[
-                          styles.browseAllMainBtn,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.borderStrong,
-                          },
-                        ]}
-                        onPress={() => handleSearch(cat.mainTitle)}
-                      >
-                        <Text style={[styles.browseAllMainTxt, { color: pageTextColor }]}>
-                          View all {cat.mainTitle} Providers & Packages ›
-                        </Text>
-                      </TouchableOpacity>
-
-                      {cat.midCats.map((mid) => (
-                        <View key={mid.title} style={styles.midGroup}>
-                          <TouchableOpacity onPress={() => handleSearch(mid.title)}>
-                            <Text style={[styles.midTitle, { color: subTextColor }]}>
-                              {mid.title} ›
-                            </Text>
-                          </TouchableOpacity>
-                          <View style={styles.subChipsWrap}>
-                            {mid.subs.map((sub) => {
-                              const cleanSub = sub.replace(' NEW', '').trim();
-                              return (
-                                <TouchableOpacity
-                                  key={sub}
-                                  activeOpacity={0.8}
-                                  style={[
-                                    styles.subChip,
-                                    {
-                                      backgroundColor: colors.surface,
-                                      borderColor: colors.border,
-                                    },
-                                  ]}
-                                  onPress={() => handleSearch(cleanSub)}
-                                >
-                                  <Text style={[styles.subChipTxt, { color: pageTextColor }]}>
-                                    {cleanSub}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              );
-            })
-          )}
+                      {active ? '✓ ' : ''}
+                      {reg}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <View style={{ height: 24 }} />
+            </ScrollView>
+          </View>
         </View>
-      </ScrollView>
+      </Modal>
+
+      {/* Budget Modal */}
+      <Modal visible={activeModal === 'budget'} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={[styles.sheetHeader, { borderColor: colors.border }]}>
+              <Text style={[styles.sheetTitle, { color: primaryText }]}>Maximum Budget (MYR)</Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)}>
+                <Text style={[styles.sheetClose, { color: secondaryText }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ padding: 20 }}>
+              <View
+                style={[
+                  styles.budgetInputBox,
+                  { backgroundColor: colors.bg, borderColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.budgetPrefix, { color: colors.textMuted }]}>MYR</Text>
+                <TextInput
+                  style={[styles.budgetInput, { color: primaryText }]}
+                  keyboardType="numeric"
+                  placeholder="e.g. 200"
+                  placeholderTextColor={colors.textMuted}
+                  value={tempBudget}
+                  onChangeText={setTempBudget}
+                />
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                <TouchableOpacity
+                  style={[styles.secondaryActionBtn, { flex: 1, borderColor: colors.borderStrong }]}
+                  onPress={() => {
+                    setTempBudget('');
+                    setMaxBudget('');
+                    setActiveModal(null);
+                  }}
+                >
+                  <Text style={[styles.secondaryActionTxt, { color: secondaryText, textAlign: 'center' }]}>
+                    Clear
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.primaryActionBtn, { flex: 1, backgroundColor: colors.brand }]}
+                  onPress={() => {
+                    setMaxBudget(tempBudget.trim());
+                    if (tempBudget.trim()) setResultTab('packages');
+                    setActiveModal(null);
+                  }}
+                >
+                  <Text style={[styles.primaryActionTxt, { color: colors.brandText, textAlign: 'center' }]}>
+                    Apply
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Language & Online Status Modal */}
+      <Modal visible={activeModal === 'more'} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={[styles.sheetHeader, { borderColor: colors.border }]}>
+              <Text style={[styles.sheetTitle, { color: primaryText }]}>Language & Status</Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)}>
+                <Text style={[styles.sheetClose, { color: secondaryText }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ padding: 20 }}>
+              <TouchableOpacity
+                style={[
+                  styles.toggleRowBtn,
+                  {
+                    backgroundColor: onlyOnline ? colors.brandSoft : colors.surfaceMuted,
+                    borderColor: onlyOnline ? colors.brand : colors.border,
+                  },
+                ]}
+                onPress={() => setOnlyOnline(!onlyOnline)}
+              >
+                <Text style={[styles.modalOptionTxt, { color: primaryText }]}>
+                  {onlyOnline ? '✓ ' : ''}🟢 Online Now Only
+                </Text>
+              </TouchableOpacity>
+
+              <Text style={[styles.modalSubLabel, { color: secondaryText }]}>Spoken Language</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                {['All', ...LANGUAGE_OPTIONS].map((lang) => {
+                  const active = selectedLang === lang;
+                  return (
+                    <TouchableOpacity
+                      key={lang}
+                      style={[
+                        styles.langPill,
+                        {
+                          backgroundColor: active ? colors.brand : colors.surfaceMuted,
+                          borderColor: active ? colors.brand : colors.border,
+                        },
+                      ]}
+                      onPress={() => setSelectedLang(lang)}
+                    >
+                      <Text
+                        style={[
+                          styles.langPillTxt,
+                          { color: active ? colors.brandText : primaryText },
+                          active && { fontWeight: '800' },
+                        ]}
+                      >
+                        {lang}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.primaryActionBtn, { backgroundColor: colors.brand, marginTop: 22 }]}
+                onPress={() => setActiveModal(null)}
+              >
+                <Text style={[styles.primaryActionTxt, { color: colors.brandText, textAlign: 'center' }]}>
+                  Done
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Sort Modal */}
+      <Modal visible={activeModal === 'sort'} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={[styles.sheetHeader, { borderColor: colors.border }]}>
+              <Text style={[styles.sheetTitle, { color: primaryText }]}>Sort by</Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)}>
+                <Text style={[styles.sheetClose, { color: secondaryText }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
+              {(['Recommended', 'Newest', 'Lowest Price', 'Highest Rating'] as const).map((opt) => {
+                const active = sortBy === opt;
+                return (
+                  <TouchableOpacity
+                    key={opt}
+                    style={[styles.modalOptionRow, { borderBottomColor: hairlineColor }]}
+                    onPress={() => {
+                      setSortBy(opt);
+                      setActiveModal(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.modalOptionTxt,
+                        { color: primaryText },
+                        active && {
+                          color: isDark ? colors.brand : '#18181B',
+                          fontWeight: '800',
+                        },
+                      ]}
+                    >
+                      {active ? '✓ ' : ''}
+                      {opt}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
+const webNoOutline = Platform.select({
+  web: { outlineStyle: 'none' as any },
+  default: {},
+});
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   topHeader: {
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
     borderBottomWidth: 1,
   },
   headerInner: {
     width: '100%',
-  },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-    marginBottom: 12,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
   },
   searchBox: {
     flexDirection: 'row',
@@ -731,125 +1163,155 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 16,
-    height: 46,
-  },
-  searchShadowLight: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
+    height: 44,
   },
   searchIcon: { fontSize: 15, marginRight: 10 },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    ...Platform.select({
-      web: { outlineStyle: 'none' as any },
-      default: {},
-    }),
-  },
+  searchInput: { flex: 1, fontSize: 14, ...webNoOutline },
   clearBtn: { fontSize: 14, fontWeight: '700', paddingLeft: 8 },
-  quickPill: {
+
+  mainCatsScroll: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+    gap: 8,
+  },
+  mainCatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 6,
+  },
+  mainCatIcon: { fontSize: 14 },
+  mainCatTxt: { fontSize: 13, fontWeight: '600' },
+
+  subCatsScroll: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 2,
+    gap: 8,
+  },
+  subCatPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
   },
-  quickPillTxt: { fontSize: 12, fontWeight: '500' },
+  subCatTxt: { fontSize: 12, fontWeight: '600' },
 
-  listCardContainer: {
-    width: '100%',
+  filterBar: {
+    borderBottomWidth: 1,
+    paddingVertical: 10,
   },
-  categoryItemBlock: {
+  filterBarScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+    alignItems: 'center',
+  },
+  filterChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  filterChipTxt: { fontSize: 12.5, fontWeight: '600' },
+
+  segmentedBar: {
+    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+  },
+  segmentedInner: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 24,
+  },
+  segTab: {
+    paddingVertical: 12,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
+  },
+  segTabTxt: { fontSize: 14, fontWeight: '600' },
+
+  metaRowWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  metaRowInner: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  countTxt: { fontSize: 12.5, fontWeight: '600' },
+  sortTxt: { fontSize: 12.5, fontWeight: '500' },
+
+  providersDesktopGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  waterfallGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+
+  emptyBox: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 44,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  emptySub: { fontSize: 13, textAlign: 'center', lineHeight: 19, marginTop: 6, marginBottom: 16 },
+  emptyActionsRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' },
+  primaryActionBtn: { paddingHorizontal: 18, paddingVertical: 11, borderRadius: 9 },
+  primaryActionTxt: { fontSize: 13, fontWeight: '800' },
+  secondaryActionBtn: { paddingHorizontal: 16, paddingVertical: 11, borderRadius: 9, borderWidth: 1 },
+  secondaryActionTxt: { fontSize: 13, fontWeight: '700' },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  modalSheet: {
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderTopWidth: 1,
+    maxHeight: '80%',
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 18,
     borderBottomWidth: 1,
   },
-  categoryMainRow: {
+  sheetTitle: { fontSize: 17, fontWeight: '800' },
+  sheetClose: { fontSize: 18 },
+  modalOptionRow: { paddingVertical: 15, borderBottomWidth: 1 },
+  modalOptionTxt: { fontSize: 14, fontWeight: '600' },
+
+  budgetInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 17,
-  },
-  iconMinimalFrame: {
-    width: 38,
-    height: 38,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  iconEmoji: { fontSize: 24 },
-  catTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 21,
-    marginBottom: 3,
-  },
-  catSub: {
-    fontSize: 13,
-    fontWeight: '400',
-    lineHeight: 18,
-  },
-  chevronTxt: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-
-  expandedSubPanel: {
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-  },
-  browseAllMainBtn: {
-    paddingVertical: 11,
-    paddingHorizontal: 14,
+    borderWidth: 1,
     borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 14,
+    paddingHorizontal: 14,
   },
-  browseAllMainTxt: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  midGroup: { marginBottom: 14 },
-  midTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  subChipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  subChip: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  subChipTxt: { fontSize: 13, fontWeight: '500' },
+  budgetPrefix: { fontSize: 15, fontWeight: '700', marginRight: 10 },
+  budgetInput: { flex: 1, paddingVertical: 13, fontSize: 15, fontWeight: '700', ...webNoOutline },
 
-  emptySearchBox: {
-    padding: 36,
-    alignItems: 'center',
-  },
-  emptySearchTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 6,
-  },
-  emptySearchSub: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 16,
-  },
-  directSearchBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 999,
-  },
-  directSearchBtnTxt: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
+  toggleRowBtn: { padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 16 },
+  modalSubLabel: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
+  langPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+  langPillTxt: { fontSize: 13, fontWeight: '600' },
 });
