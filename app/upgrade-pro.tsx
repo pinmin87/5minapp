@@ -1,4 +1,4 @@
-// app/upgrade-pro.tsx (Fiverr iOS Mobile Layout + Free Plan & Pro Plan Details + Ads Boost + Direct Billing Navigation)
+// app/upgrade-pro.tsx (Simplified, Scannable Free vs Pro Comparison + Clean Subscribe & Ads Boost Flow)
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
@@ -20,27 +21,27 @@ const ADS_CACHE_KEY = '5min_cache_active_ads_v1';
 const ADS_BOOST_PACKAGES = [
   {
     id: 'featured_strip',
-    name: 'Featured Local Providers Strip',
-    badge: 'POPULAR',
+    name: 'Featured Provider Row',
+    tag: 'POPULAR',
     price: 39,
     days: 7,
-    desc: 'Show your logo, coverage state & WhatsApp button on the Home & regional featured row.',
+    shortDesc: 'Pinned on Home & local featured list with logo',
   },
   {
     id: 'urgent_lead',
-    name: 'Urgent-Response Priority Boost',
-    badge: 'FAST LEADS',
+    name: 'Urgent Lead Highlight',
+    tag: 'FAST LEADS',
     price: 29,
     days: 7,
-    desc: 'Get highlighted for buyers looking for fast response and urgent local service.',
+    shortDesc: 'Priority badge for fast-response buyers',
   },
   {
     id: 'hero_banner',
-    name: 'Home Hero Banner Spotlight',
-    badge: 'TOP VISIBILITY',
+    name: 'Top Home Banner',
+    tag: 'TOP SPOT',
     price: 99,
     days: 7,
-    desc: 'Feature your brand in the main top carousel across Malaysia & Singapore.',
+    shortDesc: 'Full-width top slider across Malaysia & SG',
   },
 ];
 
@@ -115,6 +116,8 @@ const saveBillingInvoiceRecord = async (
 export default function UpgradeProScreen() {
   const navigation = useNavigation();
   const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 680;
 
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -194,7 +197,6 @@ export default function UpgradeProScreen() {
     }
   };
 
-  // Directly set activeView to billing_payments and navigate to /(tabs)/two
   const handleGoToBilling = () => {
     const g = global as any;
     if (g.CatDoesStore) {
@@ -211,7 +213,7 @@ export default function UpgradeProScreen() {
 
   const handleSubscribeAndPay = async () => {
     if (!userId) {
-      showToast('error', 'Please sign in first to subscribe.');
+      showToast('error', 'Please sign in first.');
       return;
     }
     setProcessing(true);
@@ -263,12 +265,9 @@ export default function UpgradeProScreen() {
         subscription_expires_at: expiresAt,
       }));
 
-      showToast(
-        'success',
-        `Payment successful (MYR ${amount})! Pro Plan extended by ${days} days. Receipt added to Billing.`
-      );
+      showToast('success', `Pro activated (+${days} days). Receipt saved in Billing.`);
     } catch (err: any) {
-      showToast('error', `Subscription failed: ${err.message}`);
+      showToast('error', `Failed: ${err.message}`);
     } finally {
       setProcessing(false);
     }
@@ -276,7 +275,7 @@ export default function UpgradeProScreen() {
 
   const handlePurchaseAdsBoost = async () => {
     if (!userId) {
-      showToast('error', 'Please sign in first to boost ads.');
+      showToast('error', 'Please sign in first.');
       return;
     }
     const pkg = ADS_BOOST_PACKAGES.find((p) => p.id === selectedAdSlot) || ADS_BOOST_PACKAGES[0];
@@ -292,7 +291,7 @@ export default function UpgradeProScreen() {
             seller_id: userId,
             seller_name: sellerName,
             ad_slot: pkg.id,
-            headline: profile?.title || `${sellerName} · Trusted Local Service`,
+            headline: profile?.title || `${sellerName} · Local Specialist`,
             banner_image_url: profile?.avatar_url || null,
             has_custom_banner: false,
             target_state: targetState,
@@ -313,12 +312,9 @@ export default function UpgradeProScreen() {
       );
       clearLocalCaches();
 
-      showToast(
-        'success',
-        `Ads Boost activated (${pkg.name} · MYR ${pkg.price})! Receipt added to Billing.`
-      );
+      showToast('success', `${pkg.name} activated (${pkg.days} days). Receipt saved in Billing.`);
     } catch (err: any) {
-      showToast('error', `Ads boost failed: ${err.message}`);
+      showToast('error', `Failed: ${err.message}`);
     } finally {
       setProcessing(false);
     }
@@ -339,7 +335,6 @@ export default function UpgradeProScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
-      {/* Fiverr iOS Clean Top Navigation Bar */}
       <View
         style={[
           styles.topBar,
@@ -375,267 +370,232 @@ export default function UpgradeProScreen() {
       )}
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-        {/* FIVERR IOS GROUPED SECTION 1: CURRENT PLAN & FREE VS PRO DETAILS */}
-        <Text style={[styles.groupLabel, { color: secondaryText }]}>MEMBERSHIP PLANS</Text>
-        <View
-          style={[
-            styles.sectionCard,
-            { backgroundColor: colors.surface, borderColor: hairline },
-          ]}
-        >
-          <View style={styles.planHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.planTitle, { color: primaryText }]}>
-                {isPro ? '5minute Pro Plan' : 'Free Plan'}
-              </Text>
-              <Text style={[styles.planSub, { color: secondaryText }]}>
-                {isPro
-                  ? 'All Pro profile & contact tools are active'
-                  : 'Basic profile, packages & in-app chat included'}
-              </Text>
-            </View>
+        <View style={styles.contentWrap}>
+          {/* STEP 1: COMPARE FREE VS PRO (SHORT & CLEAR) */}
+          <Text style={[styles.stepLabel, { color: secondaryText }]}>1. COMPARE PLANS</Text>
+          <View style={[styles.compareGrid, isWide && styles.compareGridRow]}>
+            {/* Free Plan Card */}
             <View
               style={[
-                styles.tierPill,
+                styles.planCard,
+                isWide && { flex: 1 },
                 {
-                  backgroundColor: isPro
-                    ? isDark
-                      ? '#27272C'
-                      : '#FEF9C3'
-                    : isDark
-                    ? '#27272C'
-                    : '#F1F2F4',
+                  backgroundColor: colors.surface,
+                  borderColor: !isPro ? '#222325' : hairline,
                 },
               ]}
             >
-              <Text
-                style={[
-                  styles.tierPillTxt,
-                  {
-                    color: isPro
-                      ? isDark
-                        ? '#FDCB02'
-                        : '#854D0E'
-                      : secondaryText,
-                  },
-                ]}
-              >
-                {isPro ? 'PRO ACTIVE' : 'FREE TIER'}
+              <View style={styles.planTopRow}>
+                <Text style={[styles.planName, { color: primaryText }]}>Free Plan</Text>
+                <View style={[styles.pillBadge, { backgroundColor: isDark ? '#27272C' : '#F1F2F4' }]}>
+                  <Text style={[styles.pillBadgeTxt, { color: secondaryText }]}>
+                    {!isPro ? 'CURRENT' : 'BASIC'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.planPriceBig, { color: primaryText }]}>MYR 0</Text>
+
+              <View style={styles.checkList}>
+                <Text style={[styles.checkItem, { color: secondaryText }]}>✓ Basic Profile & Areas</Text>
+                <Text style={[styles.checkItem, { color: secondaryText }]}>✓ Sell Fixed Packages</Text>
+                <Text style={[styles.checkItem, { color: secondaryText }]}>✓ In-App Chat Only</Text>
+                <Text style={[styles.crossItem, { color: colors.textMuted }]}>✕ No WhatsApp / Phone</Text>
+                <Text style={[styles.crossItem, { color: colors.textMuted }]}>✕ No Work Photos / Links</Text>
+              </View>
+            </View>
+
+            {/* Pro Plan Card */}
+            <View
+              style={[
+                styles.planCard,
+                isWide && { flex: 1 },
+                {
+                  backgroundColor: isDark ? '#222017' : '#FFFDF5',
+                  borderColor: '#FDCB02',
+                  borderWidth: 1.5,
+                },
+              ]}
+            >
+              <View style={styles.planTopRow}>
+                <Text style={[styles.planName, { color: primaryText }]}>👑 Pro Plan</Text>
+                <View style={[styles.pillBadge, { backgroundColor: '#18181B' }]}>
+                  <Text style={[styles.pillBadgeTxt, { color: '#FDCB02' }]}>
+                    {isPro ? 'ACTIVE' : 'RECOMMENDED'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.planPriceBig, { color: primaryText }]}>
+                MYR 49 <Text style={[styles.planPriceUnit, { color: secondaryText }]}>/ mo</Text>
               </Text>
+
+              <View style={styles.checkList}>
+                <Text style={[styles.checkItemBold, { color: primaryText }]}>✓ Direct WhatsApp Button</Text>
+                <Text style={[styles.checkItemBold, { color: primaryText }]}>✓ Past Work Photo Gallery</Text>
+                <Text style={[styles.checkItemBold, { color: primaryText }]}>✓ Social & Video Links</Text>
+                <Text style={[styles.checkItemBold, { color: primaryText }]}>✓ Verified License Badge</Text>
+                <Text style={[styles.checkItem, { color: secondaryText }]}>✓ Everything in Free Plan</Text>
+              </View>
             </View>
           </View>
 
-          <View style={[styles.rowDivider, { backgroundColor: hairline }]} />
-
-          {/* Free Plan Details */}
-          <Text style={[styles.blockHeading, { color: primaryText }]}>Free Plan Details</Text>
-          <View style={styles.listGap}>
-            <Text style={[styles.detailItem, { color: secondaryText }]}>
-              • Public Provider Profile (name, headline, bio, skills, hours & service areas)
-            </Text>
-            <Text style={[styles.detailItem, { color: secondaryText }]}>
-              • Create & sell fixed-price Service Packages online
-            </Text>
-            <Text style={[styles.detailItem, { color: secondaryText }]}>
-              • Receive inquiries & chat with buyers inside 5minute
-            </Text>
-            <Text style={[styles.mutedNote, { color: colors.textMuted }]}>
-              Does not display phone/WhatsApp, Past Work photos, external/video links, or License Verification
-            </Text>
-          </View>
-
-          <View style={[styles.rowDivider, { backgroundColor: hairline }]} />
-
-          {/* Pro Plan Details */}
-          <Text style={[styles.blockHeading, { color: primaryText }]}>Pro Plan Details</Text>
-          <View style={styles.listGap}>
-            <Text style={[styles.detailItem, { color: primaryText }]}>
-              ✓ Direct WhatsApp button & phone contact on your Public Profile
-            </Text>
-            <Text style={[styles.detailItem, { color: primaryText }]}>
-              ✓ Photos of Past Work gallery (protected with 5minute. watermark)
-            </Text>
-            <Text style={[styles.detailItem, { color: primaryText }]}>
-              ✓ Website, Facebook, Instagram, TikTok & Work Video links shown
-            </Text>
-            <Text style={[styles.detailItem, { color: primaryText }]}>
-              ✓ Official Business License Verification badge eligibility
-            </Text>
-          </View>
-        </View>
-
-        {/* FIVERR IOS GROUPED SECTION 2: BILLING CYCLE & SUBSCRIBE ACTION */}
-        <Text style={[styles.groupLabel, { color: secondaryText }]}>SUBSCRIPTION BILLING</Text>
-        <View
-          style={[
-            styles.sectionCard,
-            { backgroundColor: colors.surface, borderColor: hairline },
-          ]}
-        >
-          <View style={styles.planSelectorGrid}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[
-                styles.planOptionBox,
-                {
-                  backgroundColor:
-                    selectedBilling === 'monthly'
-                      ? isDark
-                        ? '#262317'
-                        : '#FFFDF5'
-                      : isDark
-                      ? colors.surfaceElevated
-                      : '#F9FAFB',
-                  borderColor:
-                    selectedBilling === 'monthly' ? '#FDCB02' : colors.border,
-                },
-              ]}
-              onPress={() => setSelectedBilling('monthly')}
-            >
-              <Text style={[styles.optTitle, { color: primaryText }]}>Monthly</Text>
-              <Text style={[styles.optPrice, { color: primaryText }]}>MYR 49</Text>
-              <Text style={[styles.optSub, { color: secondaryText }]}>per month · 30 days</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[
-                styles.planOptionBox,
-                {
-                  backgroundColor:
-                    selectedBilling === 'yearly'
-                      ? isDark
-                        ? '#262317'
-                        : '#FFFDF5'
-                      : isDark
-                      ? colors.surfaceElevated
-                      : '#F9FAFB',
-                  borderColor:
-                    selectedBilling === 'yearly' ? '#FDCB02' : colors.border,
-                },
-              ]}
-              onPress={() => setSelectedBilling('yearly')}
-            >
-              <View style={styles.savePill}>
-                <Text style={styles.savePillTxt}>SAVE 20%</Text>
-              </View>
-              <Text style={[styles.optTitle, { color: primaryText }]}>Yearly</Text>
-              <Text style={[styles.optPrice, { color: primaryText }]}>MYR 468</Text>
-              <Text style={[styles.optSub, { color: secondaryText }]}>per year · MYR 39/mo</Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            activeOpacity={0.9}
-            disabled={processing}
-            style={styles.primaryGoldBtn}
-            onPress={handleSubscribeAndPay}
-          >
-            {processing ? (
-              <ActivityIndicator color="#18181B" />
-            ) : (
-              <Text style={styles.primaryGoldBtnTxt}>
-                {isPro
-                  ? `Renew / Add ${selectedBilling === 'yearly' ? '365 Days (MYR 468)' : '30 Days (MYR 49)'}`
-                  : `Subscribe & Pay (${selectedBilling === 'yearly' ? 'MYR 468 / yr' : 'MYR 49 / mo'})`}
-              </Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
+          {/* STEP 2: HOW TO SUBSCRIBE (PICK CYCLE -> PAY) */}
+          <Text style={[styles.stepLabel, { color: secondaryText }]}>2. SUBSCRIBE TO PRO</Text>
+          <View
             style={[
-              styles.secondaryOutlineBtn,
-              {
-                backgroundColor: isDark ? colors.surfaceMuted : '#FFFFFF',
-                borderColor: colors.borderStrong,
-              },
+              styles.sectionBox,
+              { backgroundColor: colors.surface, borderColor: hairline },
             ]}
-            onPress={handleGoToBilling}
           >
-            <Text style={[styles.secondaryOutlineBtnTxt, { color: primaryText }]}>
-              Manage Subscription & Billing →
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* FIVERR IOS GROUPED SECTION 3: ADS BOOST */}
-        <Text style={[styles.groupLabel, { color: secondaryText }]}>ADS BOOST</Text>
-        <View
-          style={[
-            styles.sectionCard,
-            { backgroundColor: colors.surface, borderColor: hairline },
-          ]}
-        >
-          <Text style={[styles.blockHeading, { color: primaryText }]}>
-            Promote Your Listing
-          </Text>
-          <Text style={[styles.planSub, { color: secondaryText, marginBottom: 14 }]}>
-            Highlight your profile or services across local placements.
-          </Text>
-
-          <View style={{ gap: 10, marginBottom: 16 }}>
-            {ADS_BOOST_PACKAGES.map((pkg) => {
-              const selected = selectedAdSlot === pkg.id;
-              return (
-                <TouchableOpacity
-                  key={pkg.id}
-                  activeOpacity={0.85}
-                  style={[
-                    styles.boostRowCard,
-                    {
-                      backgroundColor: selected
+            <View style={styles.cycleRow}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={[
+                  styles.cycleCard,
+                  {
+                    backgroundColor:
+                      selectedBilling === 'monthly'
                         ? isDark
                           ? '#262317'
                           : '#FFFDF5'
                         : isDark
                         ? colors.surfaceElevated
                         : '#F9FAFB',
-                      borderColor: selected ? '#FDCB02' : colors.border,
-                    },
-                  ]}
-                  onPress={() => setSelectedAdSlot(pkg.id)}
-                >
-                  <View style={styles.boostRowTop}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                      <Text style={[styles.boostName, { color: primaryText }]}>{pkg.name}</Text>
-                      <View style={[styles.miniTag, { backgroundColor: isDark ? '#27272C' : '#F1F2F4' }]}>
-                        <Text style={[styles.miniTagTxt, { color: secondaryText }]}>{pkg.badge}</Text>
-                      </View>
-                    </View>
-                    <Text style={[styles.boostPrice, { color: primaryText }]}>
-                      MYR {pkg.price} / {pkg.days}d
-                    </Text>
-                  </View>
-                  <Text style={[styles.boostDesc, { color: secondaryText }]}>{pkg.desc}</Text>
-                </TouchableOpacity>
-              );
-            })}
+                    borderColor: selectedBilling === 'monthly' ? '#FDCB02' : colors.border,
+                  },
+                ]}
+                onPress={() => setSelectedBilling('monthly')}
+              >
+                <Text style={[styles.cycleTitle, { color: primaryText }]}>Monthly</Text>
+                <Text style={[styles.cyclePrice, { color: primaryText }]}>MYR 49</Text>
+                <Text style={[styles.cycleSub, { color: secondaryText }]}>30 days</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={[
+                  styles.cycleCard,
+                  {
+                    backgroundColor:
+                      selectedBilling === 'yearly'
+                        ? isDark
+                          ? '#262317'
+                          : '#FFFDF5'
+                        : isDark
+                        ? colors.surfaceElevated
+                        : '#F9FAFB',
+                    borderColor: selectedBilling === 'yearly' ? '#FDCB02' : colors.border,
+                  },
+                ]}
+                onPress={() => setSelectedBilling('yearly')}
+              >
+                <View style={styles.saveTag}>
+                  <Text style={styles.saveTagTxt}>SAVE 20%</Text>
+                </View>
+                <Text style={[styles.cycleTitle, { color: primaryText }]}>Yearly</Text>
+                <Text style={[styles.cyclePrice, { color: primaryText }]}>MYR 468</Text>
+                <Text style={[styles.cycleSub, { color: secondaryText }]}>365 days (MYR 39/mo)</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.9}
+              disabled={processing}
+              style={styles.goldCtaBtn}
+              onPress={handleSubscribeAndPay}
+            >
+              {processing ? (
+                <ActivityIndicator color="#18181B" />
+              ) : (
+                <Text style={styles.goldCtaTxt}>
+                  {isPro
+                    ? `Extend Pro (+${selectedBilling === 'yearly' ? '365d · MYR 468' : '30d · MYR 49'})`
+                    : `Subscribe Now · ${selectedBilling === 'yearly' ? 'MYR 468' : 'MYR 49'}`}
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              style={styles.billingTextLink}
+              onPress={handleGoToBilling}
+            >
+              <Text style={[styles.billingTextLinkTxt, { color: secondaryText }]}>
+                Manage in Billing →
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            activeOpacity={0.9}
-            disabled={processing}
+          {/* STEP 3: OPTIONAL ADS BOOST */}
+          <Text style={[styles.stepLabel, { color: secondaryText }]}>3. ADS BOOST (OPTIONAL)</Text>
+          <View
             style={[
-              styles.darkActionBtn,
-              { backgroundColor: isDark ? '#FDCB02' : '#222325' },
+              styles.sectionBox,
+              { backgroundColor: colors.surface, borderColor: hairline },
             ]}
-            onPress={handlePurchaseAdsBoost}
           >
-            {processing ? (
-              <ActivityIndicator color={isDark ? '#18181B' : '#FFFFFF'} />
-            ) : (
-              <Text
-                style={[
-                  styles.darkActionBtnTxt,
-                  { color: isDark ? '#18181B' : '#FFFFFF' },
-                ]}
-              >
-                Boost Now · MYR{' '}
-                {ADS_BOOST_PACKAGES.find((p) => p.id === selectedAdSlot)?.price || 39}
-              </Text>
-            )}
-          </TouchableOpacity>
+            <View style={{ gap: 10, marginBottom: 14 }}>
+              {ADS_BOOST_PACKAGES.map((pkg) => {
+                const selected = selectedAdSlot === pkg.id;
+                return (
+                  <TouchableOpacity
+                    key={pkg.id}
+                    activeOpacity={0.85}
+                    style={[
+                      styles.adRow,
+                      {
+                        backgroundColor: selected
+                          ? isDark
+                            ? '#262317'
+                            : '#FFFDF5'
+                          : isDark
+                          ? colors.surfaceElevated
+                          : '#F9FAFB',
+                        borderColor: selected ? '#FDCB02' : colors.border,
+                      },
+                    ]}
+                    onPress={() => setSelectedAdSlot(pkg.id)}
+                  >
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                        <Text style={[styles.adTitle, { color: primaryText }]}>{pkg.name}</Text>
+                        <View style={[styles.miniPill, { backgroundColor: isDark ? '#27272C' : '#EFEFEF' }]}>
+                          <Text style={[styles.miniPillTxt, { color: secondaryText }]}>{pkg.tag}</Text>
+                        </View>
+                      </View>
+                      <Text style={[styles.adSub, { color: secondaryText }]}>{pkg.shortDesc}</Text>
+                    </View>
+                    <Text style={[styles.adPrice, { color: primaryText }]}>
+                      MYR {pkg.price}/{pkg.days}d
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.9}
+              disabled={processing}
+              style={[
+                styles.darkCtaBtn,
+                { backgroundColor: isDark ? '#FDCB02' : '#222325' },
+              ]}
+              onPress={handlePurchaseAdsBoost}
+            >
+              {processing ? (
+                <ActivityIndicator color={isDark ? '#18181B' : '#FFFFFF'} />
+              ) : (
+                <Text
+                  style={[
+                    styles.darkCtaTxt,
+                    { color: isDark ? '#18181B' : '#FFFFFF' },
+                  ]}
+                >
+                  Boost Now · MYR{' '}
+                  {ADS_BOOST_PACKAGES.find((p) => p.id === selectedAdSlot)?.price || 39}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -658,107 +618,107 @@ const styles = StyleSheet.create({
   topBarTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.2 },
 
   toastBar: { paddingHorizontal: 16, paddingVertical: 11, alignItems: 'center' },
-  toastTxt: { fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 18 },
+  toastTxt: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
 
   scrollBody: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 120 },
-  groupLabel: {
+  contentWrap: { width: '100%', maxWidth: 760, alignSelf: 'center' },
+
+  stepLabel: {
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.5,
     marginBottom: 8,
     marginLeft: 2,
   },
-  sectionCard: {
+
+  compareGrid: { gap: 12, marginBottom: 22 },
+  compareGridRow: { flexDirection: 'row' },
+  planCard: {
     borderRadius: 12,
     borderWidth: 1,
     padding: 16,
-    marginBottom: 20,
   },
-  planHeaderRow: {
+  planTopRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    alignItems: 'center',
+    marginBottom: 6,
   },
-  planTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.2 },
-  planSub: { fontSize: 12, lineHeight: 17, marginTop: 2 },
-  tierPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  tierPillTxt: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-  },
-  rowDivider: { height: 1, marginVertical: 14 },
-  blockHeading: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
-  listGap: { gap: 6 },
-  detailItem: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
-  mutedNote: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  planName: { fontSize: 16, fontWeight: '800' },
+  pillBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  pillBadgeTxt: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4 },
+  planPriceBig: { fontSize: 22, fontWeight: '900', marginBottom: 12 },
+  planPriceUnit: { fontSize: 13, fontWeight: '500' },
+  checkList: { gap: 6 },
+  checkItem: { fontSize: 13, lineHeight: 18 },
+  checkItemBold: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  crossItem: { fontSize: 12, lineHeight: 18 },
 
-  planSelectorGrid: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  planOptionBox: {
+  sectionBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 22,
+  },
+  cycleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  cycleCard: {
     flex: 1,
     borderRadius: 10,
     borderWidth: 1.5,
     padding: 14,
     position: 'relative',
   },
-  savePill: {
+  saveTag: {
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: '#222325',
+    backgroundColor: '#18181B',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
-  savePillTxt: { color: '#FDCB02', fontSize: 9, fontWeight: '800' },
-  optTitle: { fontSize: 13, fontWeight: '600', marginBottom: 4 },
-  optPrice: { fontSize: 18, fontWeight: '800', marginBottom: 2 },
-  optSub: { fontSize: 11, fontWeight: '400' },
+  saveTagTxt: { color: '#FDCB02', fontSize: 9, fontWeight: '800' },
+  cycleTitle: { fontSize: 13, fontWeight: '600', marginBottom: 3 },
+  cyclePrice: { fontSize: 19, fontWeight: '800', marginBottom: 2 },
+  cycleSub: { fontSize: 11 },
 
-  primaryGoldBtn: {
+  goldCtaBtn: {
     backgroundColor: '#FDCB02',
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: 'center',
   },
-  primaryGoldBtnTxt: { fontSize: 14, fontWeight: '800', color: '#18181B' },
+  goldCtaTxt: { fontSize: 14, fontWeight: '800', color: '#18181B' },
 
-  secondaryOutlineBtn: {
-    marginTop: 10,
-    paddingVertical: 13,
-    borderRadius: 10,
-    borderWidth: 1,
+  billingTextLink: {
+    marginTop: 12,
     alignItems: 'center',
+    paddingVertical: 4,
   },
-  secondaryOutlineBtnTxt: { fontSize: 13, fontWeight: '700' },
+  billingTextLinkTxt: {
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
 
-  boostRowCard: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
-  },
-  boostRowTop: {
+  adRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    justifyContent: 'space-between',
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 13,
   },
-  boostName: { fontSize: 13, fontWeight: '700' },
-  miniTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  miniTagTxt: { fontSize: 9, fontWeight: '700' },
-  boostPrice: { fontSize: 13, fontWeight: '800' },
-  boostDesc: { fontSize: 12, lineHeight: 17 },
+  adTitle: { fontSize: 13, fontWeight: '700' },
+  miniPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  miniPillTxt: { fontSize: 9, fontWeight: '700' },
+  adSub: { fontSize: 12, lineHeight: 16 },
+  adPrice: { fontSize: 13, fontWeight: '800' },
 
-  darkActionBtn: {
+  darkCtaBtn: {
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: 'center',
   },
-  darkActionBtnTxt: { fontSize: 14, fontWeight: '700' },
+  darkCtaTxt: { fontSize: 14, fontWeight: '700' },
 });
