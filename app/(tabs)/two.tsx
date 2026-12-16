@@ -1,5 +1,5 @@
-// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 字体与配色统一 + Account Settings 内置 Light/Dark Mode + 全功能无损版)
-import { router, useFocusEffect, useNavigation } from 'expo-router';
+// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 字体与配色统一 + Account Settings 内置 Light/Dark Mode + Billing 订阅状态/剩余天数/Cancel Subscribe + 全功能无损版)
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +29,9 @@ const BILLING_TABS = ['Billing history', 'Billing info', 'Balances', 'Payment me
 const STANDARD_COUNTRIES = ['Malaysia', 'Singapore'];
 const STANDARD_LANGUAGES = ['English', 'Mandarin', 'Malay', 'Tamil', 'Hindi', 'Indonesian', 'Japanese', 'Korean', 'Thai', 'Vietnamese'];
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v5';
+const ADS_CACHE_KEY = '5min_cache_active_ads_v1';
 
 const MOCK_INVOICES = [
   { id: 'FI23216392526', date: '13/03/2026', type: 'Invoice', service: 'Air Conditioning - Chemical Cleaning', order: 'FO21282E4F786', currency: 'MYR', total: '280.00' },
@@ -632,6 +635,7 @@ export default function ProfileScreen() {
   const { colors, isDark, setThemeMode } = useTheme();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
+  const { openView } = useLocalSearchParams<{ openView?: string }>();
 
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
@@ -650,6 +654,14 @@ export default function ProfileScreen() {
     _setActiveView(val);
   };
 
+  useEffect(() => {
+    if (openView === 'billing' || openView === 'billing_payments') {
+      setActiveView('billing_payments');
+    } else if (openView) {
+      setActiveView(openView);
+    }
+  }, [openView]);
+
   const [serviceStatusTab, _setServiceStatusTab] = useState(g.CatDoesStore.serviceStatusTab || 'ACTIVE');
   const setServiceStatusTab = (val: string) => {
     g.CatDoesStore.serviceStatusTab = val;
@@ -667,10 +679,14 @@ export default function ProfileScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (openView === 'billing' || openView === 'billing_payments') {
+        _setActiveView('billing_payments');
+      } else if (g.CatDoesStore.activeView) {
+        _setActiveView(g.CatDoesStore.activeView);
+      }
       if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
-      if (g.CatDoesStore.activeView) _setActiveView(g.CatDoesStore.activeView);
       if (g.CatDoesStore.serviceStatusTab) _setServiceStatusTab(g.CatDoesStore.serviceStatusTab);
-    }, [])
+    }, [openView])
   );
 
   useEffect(() => {
@@ -757,6 +773,12 @@ export default function ProfileScreen() {
   const [addPaymentModalVisible, setAddPaymentModalVisible] = useState(false);
   const [selectedPaymentType, setSelectedPaymentType] = useState<string | null>(null);
   const [savedPaymentMethods, setSavedPaymentMethods] = useState<any[]>([]);
+
+  // Subscription Invoices & Cancel Subscription Modal State inside Billing
+  const [subInvoices, setSubInvoices] = useState<any[]>([]);
+  const [cancelSubModalVisible, setCancelSubModalVisible] = useState(false);
+  const [cancellingSub, setCancellingSub] = useState(false);
+
   const [globalAlert, setGlobalAlert] = useState<{
     visible: boolean;
     title: string;
@@ -767,6 +789,45 @@ export default function ProfileScreen() {
   const showCustomAlert = (title: string, message: string, isSuccess = false) => {
     setGlobalAlert({ visible: true, title, message, isSuccess });
   };
+
+  const loadSubscriptionReceipts = useCallback(async (uid: string, profData: any) => {
+    let localList: any[] = [];
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(`5min_sub_invoices_${uid}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) localList = parsed;
+        }
+      } catch {}
+    }
+
+    if (localList.length === 0 && profData?.is_subscribed) {
+      const planType = profData.subscription_plan === 'yearly' ? 'yearly' : 'monthly';
+      const amt = planType === 'yearly' ? 468 : 49;
+      localList = [
+        {
+          id: `INV-PRO-${String(uid).slice(0, 6).toUpperCase()}`,
+          date: new Date().toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }),
+          type: 'Subscription Receipt',
+          service:
+            planType === 'yearly'
+              ? '5minute Pro Plan Subscription (Yearly · 365 Days)'
+              : '5minute Pro Plan Subscription (Monthly · 30 Days)',
+          order: `SUB-${planType.toUpperCase()}`,
+          currency: 'MYR',
+          total: amt.toFixed(2),
+          isSubscriptionInvoice: true,
+        },
+      ];
+    }
+
+    setSubInvoices(localList);
+  }, []);
 
   const fetchCoreData = async () => {
     setLoading(true);
@@ -805,6 +866,7 @@ export default function ProfileScreen() {
           setBillCountry(baseCountry || 'Malaysia');
           setBuyerCountry(baseCountry || 'Malaysia');
         }
+        await loadSubscriptionReceipts(currentUserId, pData);
       }
 
       const { data: rawOrders, error } = await supabase
@@ -912,6 +974,70 @@ export default function ProfileScreen() {
     setRefreshing(true);
     fetchCoreData();
   }, []);
+
+  const handleConfirmCancelSubscription = async () => {
+    if (!user?.id) return;
+    setCancelSubModalVisible(false);
+    setCancellingSub(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          is_subscribed: false,
+          license_verified: false,
+          subscription_plan: 'free',
+          subscription_expires_at: null,
+        })
+        .eq('id', user.id);
+
+      if (error) {
+        const { error: fallbackErr } = await supabase
+          .from('profiles')
+          .update({
+            is_subscribed: false,
+            license_verified: false,
+          })
+          .eq('id', user.id);
+        if (fallbackErr) throw fallbackErr;
+      }
+
+      try {
+        await supabase
+          .from('active_ads')
+          .update({ is_active: false, is_subscribed: false })
+          .eq('seller_id', user.id);
+      } catch {}
+
+      if (g.CatDoesStore) {
+        delete g.CatDoesStore[PROFILE_CACHE_KEY];
+        delete g.CatDoesStore[ADS_CACHE_KEY];
+      }
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem(PROFILE_CACHE_KEY);
+          window.localStorage.removeItem(ADS_CACHE_KEY);
+        } catch {}
+      }
+
+      setProfile((prev: any) => ({
+        ...(prev || {}),
+        is_subscribed: false,
+        license_verified: false,
+        subscription_plan: 'free',
+        subscription_expires_at: null,
+      }));
+
+      showCustomAlert(
+        'Subscription Cancelled',
+        'Your Pro subscription has been cancelled and your account has reverted to the Free Plan.',
+        true
+      );
+    } catch (err: any) {
+      showCustomAlert('Cancel Failed', err.message);
+    } finally {
+      setCancellingSub(false);
+    }
+  };
 
   const handleSaveBuyerProfile = async () => {
     Keyboard.dismiss();
@@ -1063,10 +1189,37 @@ export default function ProfileScreen() {
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
 
+  const isSubscribed = !!profile?.is_subscribed;
+  const planTierLabel = profile?.subscription_plan === 'yearly' ? 'Yearly Pro' : 'Monthly Pro';
+  const planPriceText = profile?.subscription_plan === 'yearly' ? 'MYR 468.00 / yr' : 'MYR 49.00 / mo';
+
+  let daysRemaining = 0;
+  let expiresDateText = '';
+  if (isSubscribed) {
+    if (profile?.subscription_expires_at) {
+      const expMs = new Date(profile.subscription_expires_at).getTime();
+      daysRemaining = Math.max(0, Math.ceil((expMs - Date.now()) / (1000 * 60 * 60 * 24)));
+      expiresDateText = new Date(expMs).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } else {
+      daysRemaining = 30;
+      expiresDateText = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
+  }
+
   const renderBillingPayments = () => {
+    const allInvoices = [...subInvoices, ...MOCK_INVOICES];
+
     const handleDownloadSelectedPDF = () => {
       if (selectedInvoices.length === 0) return;
-      const firstInvoice = MOCK_INVOICES.find((i) => i.id === selectedInvoices[0]);
+      const firstInvoice = allInvoices.find((i) => i.id === selectedInvoices[0]);
       if (firstInvoice) {
         triggerPDFDownload(
           `Invoice_${firstInvoice.id}.pdf`,
@@ -1078,7 +1231,7 @@ export default function ProfileScreen() {
       }
     };
     const handleDownloadSinglePDF = (id: string) => {
-      const inv = MOCK_INVOICES.find((i) => i.id === id);
+      const inv = allInvoices.find((i) => i.id === id);
       if (inv) {
         triggerPDFDownload(`Invoice_${id}.pdf`, inv, profile?.display_name || profile?.full_name || 'Customer');
         showCustomAlert('PDF Downloaded', `Invoice ${id} generated.`, true);
@@ -1088,20 +1241,29 @@ export default function ProfileScreen() {
       showCustomAlert('Export', 'CSV Export triggered.', true);
     };
     const handleSelectAllInvoices = () => {
-      if (selectedInvoices.length === MOCK_INVOICES.length) setSelectedInvoices([]);
-      else setSelectedInvoices(MOCK_INVOICES.map((inv) => inv.id));
+      if (selectedInvoices.length === allInvoices.length) setSelectedInvoices([]);
+      else setSelectedInvoices(allInvoices.map((inv) => inv.id));
     };
     const handleSelectInvoice = (id: string) => {
       if (selectedInvoices.includes(id)) setSelectedInvoices(selectedInvoices.filter((i) => i !== id));
       else setSelectedInvoices([...selectedInvoices, id]);
     };
 
-    const filteredInvoices = MOCK_INVOICES.filter((inv) => {
+    const filteredInvoices = allInvoices.filter((inv) => {
+      const q = billingSearch.toLowerCase();
       const matchSearch =
-        inv.id.toLowerCase().includes(billingSearch.toLowerCase()) ||
-        inv.order.toLowerCase().includes(billingSearch.toLowerCase());
-      const matchDoc = billingFilterDoc === 'Document' || inv.type === billingFilterDoc;
-      const matchCurrency = billingFilterCurrency === 'Currency' || inv.currency === billingFilterCurrency;
+        !q ||
+        inv.id.toLowerCase().includes(q) ||
+        inv.order.toLowerCase().includes(q) ||
+        String(inv.service || '').toLowerCase().includes(q);
+      const matchDoc =
+        billingFilterDoc === 'Document' ||
+        billingFilterDoc === 'All Documents' ||
+        inv.type.toLowerCase().includes(billingFilterDoc.toLowerCase());
+      const matchCurrency =
+        billingFilterCurrency === 'Currency' ||
+        billingFilterCurrency === 'All Currencies' ||
+        inv.currency === billingFilterCurrency;
       let matchDate = true;
       if (billingFilterDate !== 'Date range') {
         if (billingFilterDate === 'Dec 2026') matchDate = inv.date.includes('/12/2026');
@@ -1115,6 +1277,76 @@ export default function ProfileScreen() {
           <Text style={[styles.billingBackTxt, { color: primaryText }]}>← Back to Menu</Text>
         </TouchableOpacity>
         <Text style={[styles.billingMainTitle, { color: primaryText }]}>Billing and payments</Text>
+
+        {/* SUBSCRIPTION STATUS, DAYS REMAINING & CANCEL SUBSCRIBE SUMMARY BANNER */}
+        <View
+          style={[
+            styles.subSummaryCard,
+            {
+              backgroundColor: colors.surface,
+              borderColor: isSubscribed ? '#FDCB02' : colors.borderStrong,
+            },
+          ]}
+        >
+          <View style={styles.subSummaryTop}>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <Text style={[styles.subSummaryTitle, { color: primaryText }]}>
+                  {isSubscribed ? `👑 5minute ${planTierLabel}` : 'Free Plan'}
+                </Text>
+                <View
+                  style={[
+                    styles.subStateBadge,
+                    { backgroundColor: isSubscribed ? '#DCFCE7' : colors.surfaceMuted },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.subStateBadgeTxt,
+                      { color: isSubscribed ? '#15803D' : secondaryText },
+                    ]}
+                  >
+                    {isSubscribed ? 'ACTIVE' : 'FREE TIER'}
+                  </Text>
+                </View>
+              </View>
+
+              {isSubscribed ? (
+                <Text style={[styles.subSummaryMeta, { color: secondaryText }]}>
+                  <Text style={{ fontWeight: '800', color: primaryText }}>{daysRemaining} days remaining</Text>
+                  {expiresDateText ? ` · Valid until ${expiresDateText}` : ''}
+                </Text>
+              ) : (
+                <Text style={[styles.subSummaryMeta, { color: secondaryText }]}>
+                  In-app chat & packages enabled. Subscribe in Pro Plans & Ads Boost to unlock WhatsApp Direct & Past Work gallery.
+                </Text>
+              )}
+            </View>
+
+            {isSubscribed ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={cancellingSub}
+                style={styles.cancelSubPillBtn}
+                onPress={() => setCancelSubModalVisible(true)}
+              >
+                {cancellingSub ? (
+                  <ActivityIndicator size="small" color="#E11D48" />
+                ) : (
+                  <Text style={styles.cancelSubPillTxt}>Cancel Subscribe</Text>
+                )}
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={styles.subscribeGoBtn}
+                onPress={() => router.push('/upgrade-pro')}
+              >
+                <Text style={styles.subscribeGoTxt}>Subscribe Pro →</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
 
         <View style={[styles.billingTabsWrapper, { borderBottomColor: hairline }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.billingTabsContainer}>
@@ -1140,6 +1372,22 @@ export default function ProfileScreen() {
                 >
                   <Text style={styles.billingFilterBtnTxt}>{billingFilterDate} ⌄</Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.billingFilterBtn, billingFilterDoc !== 'Document' && { borderColor: '#222325' }]}
+                  onPress={() => setFilterModal({ visible: true, type: 'Document' })}
+                >
+                  <Text style={styles.billingFilterBtnTxt}>{billingFilterDoc} ⌄</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.billingSearchBox}>
+                <Text style={styles.billingSearchIcon}>🔍</Text>
+                <TextInput
+                  style={styles.billingSearchInput}
+                  placeholder="Search by invoice, plan or order"
+                  placeholderTextColor="#94A3B8"
+                  value={billingSearch}
+                  onChangeText={setBillingSearch}
+                />
               </View>
             </View>
             <View style={styles.billingResultsRow}>
@@ -1185,6 +1433,9 @@ export default function ProfileScreen() {
                   </View>
                   {filteredInvoices.map((inv: any) => {
                     const isSelected = selectedInvoices.includes(inv.id);
+                    const totalVal = inv.isSubscriptionInvoice
+                      ? parseFloat(inv.total).toFixed(2)
+                      : (parseFloat(inv.total) + 15.0).toFixed(2);
                     return (
                       <View key={inv.id} style={[styles.tableRow, isSelected && styles.tableRowSelected]}>
                         <View style={[styles.tableColCheck, { alignItems: 'center' }]}>
@@ -1203,9 +1454,7 @@ export default function ProfileScreen() {
                           <Text style={styles.tableLinkTxt}>{inv.order}</Text>
                         </TouchableOpacity>
                         <Text style={[styles.tableColTxtBold, { width: 80 }]}>{inv.currency}</Text>
-                        <Text style={[styles.tableColTxtBold, { width: 80 }]}>
-                          {(parseFloat(inv.total) + 15.0).toFixed(2)}
-                        </Text>
+                        <Text style={[styles.tableColTxtBold, { width: 80 }]}>{totalVal}</Text>
                         <TouchableOpacity style={{ width: 60, alignItems: 'center' }} onPress={() => handleDownloadSinglePDF(inv.id)}>
                           <Text style={{ fontSize: 16, color: '#64748B' }}>↓</Text>
                         </TouchableOpacity>
@@ -1420,21 +1669,62 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={[styles.ongoingTableWrapper, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <ScrollView horizontal showsHorizontalScrollIndicator={true}>
-                <View style={{ minWidth: 800 }}>
+                <View style={{ minWidth: 820 }}>
                   <View style={styles.ongoingTableHeader}>
                     <Text style={[styles.tableColHeader, { flex: 2 }]}>Service</Text>
                     <Text style={[styles.tableColHeader, { flex: 1 }]}>Status</Text>
                     <Text style={[styles.tableColHeader, { flex: 1 }]}>Price</Text>
-                    <Text style={[styles.tableColHeader, { flex: 1 }]}>Start date</Text>
-                    <Text style={[styles.tableColHeader, { flex: 1 }]}>Next payment</Text>
-                    <Text style={[styles.tableColHeader, { flex: 1.5 }]}>Payment method</Text>
+                    <Text style={[styles.tableColHeader, { flex: 1.2 }]}>Days Remaining</Text>
+                    <Text style={[styles.tableColHeader, { flex: 1.1 }]}>Expires On</Text>
+                    <Text style={[styles.tableColHeader, { flex: 1.2, textAlign: 'right' }]}>Subscription</Text>
                   </View>
-                  <View style={styles.ongoingEmptyState}>
-                    <Text style={[styles.ongoingEmptyTitle, { color: primaryText }]}>
-                      You don't have any ongoing payments
-                    </Text>
-                    <Text style={styles.ongoingEmptyIllustration}>⚡️</Text>
-                  </View>
+
+                  {isSubscribed ? (
+                    <View style={styles.ongoingSubRow}>
+                      <View style={{ flex: 2, paddingRight: 10 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#222325' }}>
+                          👑 5minute {planTierLabel}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: '#62646A', marginTop: 2 }}>
+                          WhatsApp Direct, Past Work Gallery & License Verification
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={[styles.subStateBadge, { backgroundColor: '#DCFCE7', alignSelf: 'flex-start' }]}>
+                          <Text style={[styles.subStateBadgeTxt, { color: '#15803D' }]}>ACTIVE</Text>
+                        </View>
+                      </View>
+                      <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#222325' }}>
+                        {planPriceText}
+                      </Text>
+                      <Text style={{ flex: 1.2, fontSize: 13, fontWeight: '800', color: '#15803D' }}>
+                        {daysRemaining} days left
+                      </Text>
+                      <Text style={{ flex: 1.1, fontSize: 13, color: '#62646A' }}>
+                        {expiresDateText}
+                      </Text>
+                      <View style={{ flex: 1.2, alignItems: 'flex-end' }}>
+                        <TouchableOpacity
+                          style={styles.cancelSubPillBtn}
+                          onPress={() => setCancelSubModalVisible(true)}
+                        >
+                          <Text style={styles.cancelSubPillTxt}>Cancel Subscribe</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={styles.ongoingEmptyState}>
+                      <Text style={[styles.ongoingEmptyTitle, { color: primaryText }]}>
+                        You don't have any ongoing payments (Free Plan)
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.subscribeGoBtn, { marginTop: 12 }]}
+                        onPress={() => router.push('/upgrade-pro')}
+                      >
+                        <Text style={styles.subscribeGoTxt}>Subscribe in Pro Plans & Ads Boost →</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               </ScrollView>
             </View>
@@ -2201,6 +2491,40 @@ export default function ProfileScreen() {
           {activeView === 'notifications' && renderNotifications()}
         </View>
 
+        {/* CANCEL SUBSCRIPTION CONFIRMATION MODAL */}
+        <Modal visible={cancelSubModalVisible} transparent animationType="fade">
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { maxWidth: 420 }]}>
+              <Text style={[styles.modalTitle, { color: '#E11D48' }]}>Cancel Pro Subscription?</Text>
+              <Text style={styles.modalDesc}>
+                You still have {daysRemaining} days remaining. Confirming will immediately revert your account to the Free Plan:
+              </Text>
+              <View style={styles.cancelImpactBox}>
+                <Text style={styles.cancelImpactTxt}>• WhatsApp Direct & phone number will be hidden</Text>
+                <Text style={styles.cancelImpactTxt}>• Past Work Photos & Social/Video links will be hidden</Text>
+                <Text style={styles.cancelImpactTxt}>• License Verification badge will be removed</Text>
+                <Text style={[styles.cancelImpactTxt, { fontWeight: '700', color: '#222325' }]}>
+                  • Your basic profile, Service Packages & In-App Chat stay active
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9', marginTop: 0 }]}
+                  onPress={() => setCancelSubModalVisible(false)}
+                >
+                  <Text style={{ fontWeight: '700', color: '#222325' }}>Keep Pro</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#E11D48', marginTop: 0 }]}
+                  onPress={handleConfirmCancelSubscription}
+                >
+                  <Text style={{ fontWeight: '800', color: '#FFFFFF' }}>Confirm Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
         <Modal visible={globalAlert.visible} transparent animationType="fade">
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { alignItems: 'center', maxWidth: 400 }]}>
@@ -2456,7 +2780,7 @@ export default function ProfileScreen() {
                 </Text>
               </View>
               {filterModal.type === 'Document' &&
-                ['All Documents', 'Invoice', 'Receipt'].map((opt) => (
+                ['All Documents', 'Invoice', 'Subscription Receipt'].map((opt) => (
                   <TouchableOpacity
                     key={opt}
                     style={styles.filterOptionBtn}
@@ -2717,6 +3041,86 @@ const styles = StyleSheet.create({
   modalContent: { width: '100%', backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
   filterOptionBtn: { padding: 16, borderBottomWidth: 1, borderColor: '#EFEFEF', backgroundColor: '#FFF' },
   filterOptionTxt: { fontSize: 15, fontWeight: '600', color: '#222325' },
+
+  // Subscription Summary Card & Cancel Controls inside Billing
+  subSummaryCard: {
+    borderRadius: 12,
+    borderWidth: 1.5,
+    padding: 16,
+    marginBottom: 20,
+  },
+  subSummaryTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  subSummaryTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  subStateBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  subStateBadgeTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  subSummaryMeta: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  cancelSubPillBtn: {
+    backgroundColor: '#FFF1F2',
+    borderColor: '#F43F5E',
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+  },
+  cancelSubPillTxt: {
+    color: '#E11D48',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  subscribeGoBtn: {
+    backgroundColor: '#FDCB02',
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  subscribeGoTxt: {
+    color: '#18181B',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  ongoingSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EFEFEF',
+    backgroundColor: '#FFFDF5',
+  },
+  cancelImpactBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 6,
+    marginBottom: 16,
+  },
+  cancelImpactTxt: {
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 18,
+  },
 
   // Fiverr iOS Grouped Menu & Profile Header Styles
   profileHeader: {
@@ -3032,7 +3436,7 @@ const styles = StyleSheet.create({
   billingBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1 },
   billingBackTxt: { fontSize: 14, fontWeight: '700', color: '#222325' },
   billingMainTitle: { fontSize: 26, fontWeight: '800', color: '#222325', marginBottom: 20 },
-  billingTabsWrapper: { borderBottomWidth: 1, borderBottomColor: '#EFEFEF', marginBottom: 28 },
+  billingTabsWrapper: { borderBottomWidth: 1, borderBottomColor: '#EFEFEF', marginBottom: 24 },
   billingTabsContainer: { flexDirection: 'row' },
   billingTab: { paddingVertical: 14, marginRight: 28, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   billingTabActive: { borderBottomColor: '#FDCB02' },
@@ -3042,6 +3446,24 @@ const styles = StyleSheet.create({
   billingDropdownGrp: { flexDirection: 'row', gap: 12 },
   billingFilterBtn: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#FFF' },
   billingFilterBtnTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  billingSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E4E5E7',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFF',
+    minWidth: 240,
+  },
+  billingSearchIcon: { fontSize: 14, marginRight: 8 },
+  billingSearchInput: {
+    flex: 1,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: '#222325',
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
   billingResultsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
   billingResultsTxt: { fontSize: 13, color: '#62646A', fontWeight: '400' },
   billingDownloadBtn: { flexDirection: 'row', alignItems: 'center' },
