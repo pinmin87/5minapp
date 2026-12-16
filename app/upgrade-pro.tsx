@@ -1,4 +1,4 @@
-// app/upgrade-pro.tsx (Simplified, Scannable Free vs Pro Comparison + Clean Subscribe & Ads Boost Flow)
+// app/upgrade-pro.tsx (Full-Width Edge-to-Edge + Simplified Free/Pro Plans + Ads Boost (Optional) with Visual Placement Diagrams)
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -25,7 +25,8 @@ const ADS_BOOST_PACKAGES = [
     tag: 'POPULAR',
     price: 39,
     days: 7,
-    shortDesc: 'Pinned on Home & local featured list with logo',
+    locationLabel: 'Home Screen · Middle Row (Below Categories)',
+    shortDesc: 'Pinned on Home & local featured list with your logo',
   },
   {
     id: 'urgent_lead',
@@ -33,7 +34,8 @@ const ADS_BOOST_PACKAGES = [
     tag: 'FAST LEADS',
     price: 29,
     days: 7,
-    shortDesc: 'Priority badge for fast-response buyers',
+    locationLabel: 'Job Board · Top Priority Strip (Above Job Requests)',
+    shortDesc: 'Priority badge pinned at the top of urgent job leads',
   },
   {
     id: 'hero_banner',
@@ -41,7 +43,8 @@ const ADS_BOOST_PACKAGES = [
     tag: 'TOP SPOT',
     price: 99,
     days: 7,
-    shortDesc: 'Full-width top slider across Malaysia & SG',
+    locationLabel: 'Home Screen · Top Full-Width Carousel',
+    shortDesc: 'Full-width top slider across Malaysia & Singapore',
   },
 ];
 
@@ -113,11 +116,166 @@ const saveBillingInvoiceRecord = async (
   } catch {}
 };
 
+// Visual Phone Wireframe Diagram showing exact screen placement for each Ad Boost type
+function AdPlacementDiagram({
+  slotId,
+  sellerName,
+  isDark,
+}: {
+  slotId: string;
+  sellerName: string;
+  isDark: boolean;
+}) {
+  const frameBg = isDark ? '#18181B' : '#FFFFFF';
+  const frameBorder = isDark ? '#3F3F46' : '#CBD5E1';
+  const mutedBlock = isDark ? '#27272A' : '#F1F5F9';
+  const mutedText = isDark ? '#A1A1AA' : '#64748B';
+
+  if (slotId === 'hero_banner') {
+    return (
+      <View style={[diagramStyles.phoneShell, { backgroundColor: frameBg, borderColor: frameBorder }]}>
+        {/* App Top Header */}
+        <View style={diagramStyles.phoneHeaderBar}>
+          <Text style={[diagramStyles.phoneBrandTxt, { color: isDark ? '#FFFFFF' : '#18181B' }]}>
+            5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+          </Text>
+          <Text style={[diagramStyles.screenTagTxt, { color: mutedText }]}>HOME SCREEN</Text>
+        </View>
+
+        {/* HIGHLIGHTED ZONE: Top Home Banner */}
+        <View style={diagramStyles.highlightBannerBox}>
+          <View style={diagramStyles.youAreHerePill}>
+            <Text style={diagramStyles.youAreHereTxt}>★ YOUR TOP HOME BANNER</Text>
+          </View>
+          <Text style={diagramStyles.highlightBannerTitle} numberOfLines={1}>
+            {sellerName}
+          </Text>
+          <Text style={diagramStyles.highlightBannerSub}>Full-width top slider · First thing buyers see</Text>
+        </View>
+
+        {/* Below: Categories & Services */}
+        <View style={diagramStyles.mockRow}>
+          <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+          <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+          <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+          <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+        </View>
+        <View style={[diagramStyles.mockLineBar, { backgroundColor: mutedBlock, width: '65%' }]} />
+      </View>
+    );
+  }
+
+  if (slotId === 'urgent_lead') {
+    return (
+      <View style={[diagramStyles.phoneShell, { backgroundColor: frameBg, borderColor: frameBorder }]}>
+        {/* Job Board Header */}
+        <View style={diagramStyles.phoneHeaderBar}>
+          <Text style={[diagramStyles.phoneBrandTxt, { color: isDark ? '#FFFFFF' : '#18181B' }]}>
+            Job Board (Leads)
+          </Text>
+          <Text style={[diagramStyles.screenTagTxt, { color: mutedText }]}>URGENT LEADS</Text>
+        </View>
+
+        {/* HIGHLIGHTED ZONE: Urgent Lead Highlight Strip */}
+        <View style={diagramStyles.highlightUrgentStrip}>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+              <View style={diagramStyles.youAreHerePill}>
+                <Text style={diagramStyles.youAreHereTxt}>⚡ URGENT PUSH · YOUR SHOP</Text>
+              </View>
+            </View>
+            <Text style={diagramStyles.highlightUrgentName} numberOfLines={1}>
+              {sellerName} · Fast Response Specialist
+            </Text>
+          </View>
+          <Text style={diagramStyles.highlightUrgentArrow}>View →</Text>
+        </View>
+
+        {/* Below: Regular Job Requests */}
+        <View style={[diagramStyles.mockJobRow, { backgroundColor: mutedBlock }]}>
+          <Text style={[diagramStyles.mockJobTxt, { color: mutedText }]}>
+            Customer Job Request #1 · Aircond Service
+          </Text>
+        </View>
+        <View style={[diagramStyles.mockJobRow, { backgroundColor: mutedBlock }]}>
+          <Text style={[diagramStyles.mockJobTxt, { color: mutedText }]}>
+            Customer Job Request #2 · House Repair
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Default: featured_strip (Featured Provider Row)
+  return (
+    <View style={[diagramStyles.phoneShell, { backgroundColor: frameBg, borderColor: frameBorder }]}>
+      {/* App Header + Categories */}
+      <View style={diagramStyles.phoneHeaderBar}>
+        <Text style={[diagramStyles.phoneBrandTxt, { color: isDark ? '#FFFFFF' : '#18181B' }]}>
+          5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+        </Text>
+        <Text style={[diagramStyles.screenTagTxt, { color: mutedText }]}>HOME SCREEN</Text>
+      </View>
+
+      <View style={diagramStyles.mockRow}>
+        <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+        <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+        <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+        <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
+      </View>
+
+      {/* HIGHLIGHTED ZONE: Featured Provider Row */}
+      <View style={diagramStyles.highlightFeaturedRow}>
+        <View style={diagramStyles.featuredCardMini}>
+          <View style={diagramStyles.youAreHerePill}>
+            <Text style={diagramStyles.youAreHereTxt}>★ YOUR FEATURED CARD</Text>
+          </View>
+          <Text style={diagramStyles.featuredMiniName} numberOfLines={1}>
+            {sellerName}
+          </Text>
+          <Text style={diagramStyles.featuredMiniSub}>★ 5.0 · Featured Pro</Text>
+        </View>
+        <View style={[diagramStyles.featuredCardGhost, { backgroundColor: mutedBlock }]}>
+          <Text style={[diagramStyles.ghostTxt, { color: mutedText }]}>Other Pro</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// Compact Thumbnail Mini-Wireframe inside each Ad Option Card
+function AdMiniThumbnail({ slotId }: { slotId: string }) {
+  return (
+    <View style={diagramStyles.miniThumbPhone}>
+      <View style={diagramStyles.miniThumbTopBar} />
+      {slotId === 'hero_banner' ? (
+        <>
+          <View style={[diagramStyles.miniThumbHighlight, { height: 18 }]} />
+          <View style={diagramStyles.miniThumbGreyRow} />
+          <View style={diagramStyles.miniThumbGreyRow} />
+        </>
+      ) : slotId === 'urgent_lead' ? (
+        <>
+          <View style={[diagramStyles.miniThumbHighlight, { height: 12, marginTop: 2 }]} />
+          <View style={diagramStyles.miniThumbGreyRow} />
+          <View style={diagramStyles.miniThumbGreyRow} />
+        </>
+      ) : (
+        <>
+          <View style={diagramStyles.miniThumbGreyRow} />
+          <View style={[diagramStyles.miniThumbHighlight, { height: 15 }]} />
+          <View style={diagramStyles.miniThumbGreyRow} />
+        </>
+      )}
+    </View>
+  );
+}
+
 export default function UpgradeProScreen() {
   const navigation = useNavigation();
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
-  const isWide = width >= 680;
+  const isWide = width >= 768;
 
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -321,6 +479,9 @@ export default function UpgradeProScreen() {
   };
 
   const isPro = !!profile?.is_subscribed;
+  const sellerDisplayName = profile?.display_name || profile?.full_name || 'Your Business Name';
+  const activeAdObj = ADS_BOOST_PACKAGES.find((p) => p.id === selectedAdSlot) || ADS_BOOST_PACKAGES[0];
+
   const hairline = isDark ? colors.border : '#EFEFEF';
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
@@ -335,6 +496,7 @@ export default function UpgradeProScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
+      {/* Full-Width Top Navigation */}
       <View
         style={[
           styles.topBar,
@@ -369,9 +531,10 @@ export default function UpgradeProScreen() {
         </View>
       )}
 
+      {/* Full-Width Edge-to-Edge Scroll Container */}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-        <View style={styles.contentWrap}>
-          {/* STEP 1: COMPARE FREE VS PRO (SHORT & CLEAR) */}
+        <View style={styles.fullWidthContainer}>
+          {/* 1. COMPARE PLANS */}
           <Text style={[styles.stepLabel, { color: secondaryText }]}>1. COMPARE PLANS</Text>
           <View style={[styles.compareGrid, isWide && styles.compareGridRow]}>
             {/* Free Plan Card */}
@@ -438,7 +601,7 @@ export default function UpgradeProScreen() {
             </View>
           </View>
 
-          {/* STEP 2: HOW TO SUBSCRIBE (PICK CYCLE -> PAY) */}
+          {/* 2. SUBSCRIBE TO PRO */}
           <Text style={[styles.stepLabel, { color: secondaryText }]}>2. SUBSCRIBE TO PRO</Text>
           <View
             style={[
@@ -525,7 +688,7 @@ export default function UpgradeProScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* STEP 3: OPTIONAL ADS BOOST */}
+          {/* 3. ADS BOOST (OPTIONAL) WITH VISUAL PLACEMENT DIAGRAMS */}
           <Text style={[styles.stepLabel, { color: secondaryText }]}>3. ADS BOOST (OPTIONAL)</Text>
           <View
             style={[
@@ -533,7 +696,17 @@ export default function UpgradeProScreen() {
               { backgroundColor: colors.surface, borderColor: hairline },
             ]}
           >
-            <View style={{ gap: 10, marginBottom: 14 }}>
+            <View style={styles.adsBoostHeaderRow}>
+              <Text style={[styles.adsBoostMainHeading, { color: primaryText }]}>
+                Ads Boost <Text style={[styles.optionalInlineTxt, { color: secondaryText }]}>(Optional)</Text>
+              </Text>
+              <View style={[styles.optionalBadge, { backgroundColor: isDark ? '#27272C' : '#F1F2F4' }]}>
+                <Text style={[styles.optionalBadgeTxt, { color: secondaryText }]}>OPTIONAL · 7 DAYS</Text>
+              </View>
+            </View>
+
+            {/* 3 Ad Placement Options with Mini Screen Thumbnails */}
+            <View style={{ gap: 10, marginBottom: 16 }}>
               {ADS_BOOST_PACKAGES.map((pkg) => {
                 const selected = selectedAdSlot === pkg.id;
                 return (
@@ -555,7 +728,9 @@ export default function UpgradeProScreen() {
                     ]}
                     onPress={() => setSelectedAdSlot(pkg.id)}
                   >
-                    <View style={{ flex: 1, paddingRight: 10 }}>
+                    <AdMiniThumbnail slotId={pkg.id} />
+
+                    <View style={{ flex: 1, paddingHorizontal: 12 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                         <Text style={[styles.adTitle, { color: primaryText }]}>{pkg.name}</Text>
                         <View style={[styles.miniPill, { backgroundColor: isDark ? '#27272C' : '#EFEFEF' }]}>
@@ -564,12 +739,39 @@ export default function UpgradeProScreen() {
                       </View>
                       <Text style={[styles.adSub, { color: secondaryText }]}>{pkg.shortDesc}</Text>
                     </View>
+
                     <Text style={[styles.adPrice, { color: primaryText }]}>
                       MYR {pkg.price}/{pkg.days}d
                     </Text>
                   </TouchableOpacity>
                 );
               })}
+            </View>
+
+            {/* Live Visual Screen Placement Preview Box */}
+            <View
+              style={[
+                styles.previewStageBox,
+                {
+                  backgroundColor: isDark ? colors.bg : '#F8FAFC',
+                  borderColor: hairline,
+                },
+              ]}
+            >
+              <View style={styles.previewStageHeader}>
+                <Text style={[styles.previewStageLabel, { color: primaryText }]}>
+                  📍 Where "{activeAdObj.name}" Appears:
+                </Text>
+                <Text style={[styles.previewStageSub, { color: secondaryText }]}>
+                  {activeAdObj.locationLabel}
+                </Text>
+              </View>
+
+              <AdPlacementDiagram
+                slotId={selectedAdSlot}
+                sellerName={sellerDisplayName}
+                isDark={isDark}
+              />
             </View>
 
             <TouchableOpacity
@@ -590,8 +792,7 @@ export default function UpgradeProScreen() {
                     { color: isDark ? '#18181B' : '#FFFFFF' },
                   ]}
                 >
-                  Boost Now · MYR{' '}
-                  {ADS_BOOST_PACKAGES.find((p) => p.id === selectedAdSlot)?.price || 39}
+                  Boost Now · MYR {activeAdObj.price}
                 </Text>
               )}
             </TouchableOpacity>
@@ -602,6 +803,178 @@ export default function UpgradeProScreen() {
   );
 }
 
+const diagramStyles = StyleSheet.create({
+  miniThumbPhone: {
+    width: 44,
+    height: 58,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    padding: 4,
+    justifyContent: 'space-between',
+  },
+  miniThumbTopBar: {
+    height: 4,
+    width: '55%',
+    alignSelf: 'center',
+    borderRadius: 2,
+    backgroundColor: '#94A3B8',
+  },
+  miniThumbHighlight: {
+    width: '100%',
+    borderRadius: 3,
+    backgroundColor: '#FDCB02',
+    borderWidth: 1,
+    borderColor: '#18181B',
+  },
+  miniThumbGreyRow: {
+    height: 7,
+    width: '100%',
+    borderRadius: 2,
+    backgroundColor: '#E2E8F0',
+  },
+
+  phoneShell: {
+    width: '100%',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    padding: 12,
+    gap: 8,
+  },
+  phoneHeaderBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(148,163,184,0.2)',
+  },
+  phoneBrandTxt: {
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  screenTagTxt: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  youAreHerePill: {
+    backgroundColor: '#FDCB02',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginBottom: 4,
+  },
+  youAreHereTxt: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#18181B',
+    letterSpacing: 0.4,
+  },
+
+  // Hero Banner Preview
+  highlightBannerBox: {
+    backgroundColor: '#18181B',
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#FDCB02',
+    padding: 12,
+  },
+  highlightBannerTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#FDCB02',
+  },
+  highlightBannerSub: {
+    fontSize: 11,
+    color: '#E4E4E7',
+    marginTop: 2,
+  },
+
+  // Featured Provider Row Preview
+  highlightFeaturedRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  featuredCardMini: {
+    flex: 1.4,
+    backgroundColor: '#FFFDF5',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#FDCB02',
+    padding: 9,
+  },
+  featuredMiniName: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  featuredMiniSub: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#D97706',
+    marginTop: 2,
+  },
+  featuredCardGhost: {
+    flex: 1,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 8,
+  },
+  ghostTxt: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+
+  // Urgent Lead Strip Preview
+  highlightUrgentStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEFCE8',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#FDCB02',
+    padding: 10,
+  },
+  highlightUrgentName: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  highlightUrgentArrow: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#18181B',
+  },
+
+  mockRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  mockCatBox: {
+    flex: 1,
+    height: 26,
+    borderRadius: 6,
+  },
+  mockLineBar: {
+    height: 10,
+    borderRadius: 5,
+  },
+  mockJobRow: {
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  mockJobTxt: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+});
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
@@ -609,19 +982,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     borderBottomWidth: 1,
   },
   backBtn: { paddingVertical: 4, minWidth: 56 },
   backTxt: { fontSize: 15, fontWeight: '600' },
-  topBarTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.2 },
+  topBarTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
 
   toastBar: { paddingHorizontal: 16, paddingVertical: 11, alignItems: 'center' },
   toastTxt: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
 
-  scrollBody: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 120 },
-  contentWrap: { width: '100%', maxWidth: 760, alignSelf: 'center' },
+  scrollBody: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 130 },
+  fullWidthContainer: { width: '100%' },
 
   stepLabel: {
     fontSize: 11,
@@ -631,12 +1004,12 @@ const styles = StyleSheet.create({
     marginLeft: 2,
   },
 
-  compareGrid: { gap: 12, marginBottom: 22 },
+  compareGrid: { gap: 14, marginBottom: 22 },
   compareGridRow: { flexDirection: 'row' },
   planCard: {
     borderRadius: 12,
     borderWidth: 1,
-    padding: 16,
+    padding: 18,
   },
   planTopRow: {
     flexDirection: 'row',
@@ -644,23 +1017,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 6,
   },
-  planName: { fontSize: 16, fontWeight: '800' },
+  planName: { fontSize: 17, fontWeight: '800' },
   pillBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   pillBadgeTxt: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4 },
-  planPriceBig: { fontSize: 22, fontWeight: '900', marginBottom: 12 },
+  planPriceBig: { fontSize: 24, fontWeight: '900', marginBottom: 12 },
   planPriceUnit: { fontSize: 13, fontWeight: '500' },
   checkList: { gap: 6 },
-  checkItem: { fontSize: 13, lineHeight: 18 },
-  checkItemBold: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  crossItem: { fontSize: 12, lineHeight: 18 },
+  checkItem: { fontSize: 13, lineHeight: 19 },
+  checkItemBold: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  crossItem: { fontSize: 12, lineHeight: 19 },
 
   sectionBox: {
     borderRadius: 12,
     borderWidth: 1,
-    padding: 16,
+    padding: 18,
     marginBottom: 22,
   },
-  cycleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  cycleRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
   cycleCard: {
     flex: 1,
     borderRadius: 10,
@@ -679,12 +1052,12 @@ const styles = StyleSheet.create({
   },
   saveTagTxt: { color: '#FDCB02', fontSize: 9, fontWeight: '800' },
   cycleTitle: { fontSize: 13, fontWeight: '600', marginBottom: 3 },
-  cyclePrice: { fontSize: 19, fontWeight: '800', marginBottom: 2 },
+  cyclePrice: { fontSize: 20, fontWeight: '800', marginBottom: 2 },
   cycleSub: { fontSize: 11 },
 
   goldCtaBtn: {
     backgroundColor: '#FDCB02',
-    paddingVertical: 14,
+    paddingVertical: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
@@ -701,22 +1074,65 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
 
+  adsBoostHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  adsBoostMainHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  optionalInlineTxt: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  optionalBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  optionalBadgeTxt: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+
   adRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderRadius: 10,
-    borderWidth: 1,
-    padding: 13,
+    borderWidth: 1.5,
+    padding: 12,
   },
-  adTitle: { fontSize: 13, fontWeight: '700' },
+  adTitle: { fontSize: 14, fontWeight: '700' },
   miniPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   miniPillTxt: { fontSize: 9, fontWeight: '700' },
   adSub: { fontSize: 12, lineHeight: 16 },
-  adPrice: { fontSize: 13, fontWeight: '800' },
+  adPrice: { fontSize: 14, fontWeight: '800' },
+
+  previewStageBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 16,
+  },
+  previewStageHeader: {
+    marginBottom: 10,
+  },
+  previewStageLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  previewStageSub: {
+    fontSize: 11,
+    marginTop: 2,
+  },
 
   darkCtaBtn: {
-    paddingVertical: 14,
+    paddingVertical: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
