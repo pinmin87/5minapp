@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Fiverr iOS Typography, Colors & Edge-to-Edge Layout + Light/Dark Theme Sync)
+// app/(tabs)/search.tsx (Fiverr iOS Categories Directory + Direct Browse for Main, Mid & Sub Categories + Light/Dark Sync)
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -530,7 +530,7 @@ export default function SearchCategoriesScreen() {
             <Text style={styles.searchIcon}>🔍</Text>
             <TextInput
               style={[styles.searchInput, { color: pageTextColor }]}
-              placeholder="Search services"
+              placeholder="Search providers or services"
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -586,7 +586,7 @@ export default function SearchCategoriesScreen() {
                 No exact category match for "{searchQuery.trim()}"
               </Text>
               <Text style={[styles.emptySearchSub, { color: subTextColor }]}>
-                Search directly across all active services and local providers.
+                Search directly across all Pro providers and service packages.
               </Text>
               <TouchableOpacity
                 style={[styles.directSearchBtn, { backgroundColor: colors.brand }]}
@@ -647,11 +647,30 @@ export default function SearchCategoriesScreen() {
                         },
                       ]}
                     >
+                      {/* Browse All Providers & Packages in this Main Category */}
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        style={[
+                          styles.browseAllMainBtn,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.borderStrong,
+                          },
+                        ]}
+                        onPress={() => handleSearch(cat.mainTitle)}
+                      >
+                        <Text style={[styles.browseAllMainTxt, { color: pageTextColor }]}>
+                          View all {cat.mainTitle} Providers & Packages ›
+                        </Text>
+                      </TouchableOpacity>
+
                       {cat.midCats.map((mid) => (
                         <View key={mid.title} style={styles.midGroup}>
-                          <Text style={[styles.midTitle, { color: subTextColor }]}>
-                            {mid.title}
-                          </Text>
+                          <TouchableOpacity onPress={() => handleSearch(mid.title)}>
+                            <Text style={[styles.midTitle, { color: subTextColor }]}>
+                              {mid.title} ›
+                            </Text>
+                          </TouchableOpacity>
                           <View style={styles.subChipsWrap}>
                             {mid.subs.map((sub) => {
                               const cleanSub = sub.replace(' NEW', '').trim();
@@ -779,6 +798,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 14,
     borderTopWidth: 1,
+  },
+  browseAllMainBtn: {
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  browseAllMainTxt: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   midGroup: { marginBottom: 14 },
   midTitle: {

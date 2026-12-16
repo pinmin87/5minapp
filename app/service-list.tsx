@@ -1,4 +1,4 @@
-// app/service-list.tsx (15大类检索 + Fiverr多列卡片网格 + 5大底部筛选抽屉 + Light/Dark双模式)
+// app/service-list.tsx (15大类检索 + Pro订阅服务商名片 & Packages双标签切换 + 5大底部筛选抽屉 + Light/Dark双模式)
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -15,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import SubscribedProviderCard from '../components/SubscribedProviderCard';
 import { supabase } from '../lib/supabase';
 import { FiverrServiceCard, useResponsiveUI, useTheme } from '../theme';
 
@@ -69,6 +70,10 @@ export default function ServiceListScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, isTablet, containerMaxWidth } = useResponsiveUI();
 
+  // Dual-Tab: 'providers' (Pro Subscribers Profile Cards) | 'packages' (Fixed-Price Service Packages)
+  const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
+
+  const [providers, setProviders] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -100,8 +105,14 @@ export default function ServiceListScreen() {
 
   useEffect(() => {
     const incoming = categoryName ? decodeURIComponent(categoryName as string) : '';
-    setSearchQuery(incoming);
-    fetchServicesFromCloud(incoming);
+    if (CATEGORY_OPTIONS.includes(incoming)) {
+      setAppliedCategory(incoming);
+      setSearchQuery('');
+      fetchDirectoryData('', incoming);
+    } else {
+      setSearchQuery(incoming);
+      fetchDirectoryData(incoming, appliedCategory);
+    }
   }, [categoryName]);
 
   useEffect(() => {
@@ -116,12 +127,46 @@ export default function ServiceListScreen() {
     }
   }, [activeModal]);
 
-  const fetchServicesFromCloud = async (overrideQuery?: string) => {
+  const fetchDirectoryData = async (overrideQuery?: string, overrideCat?: string) => {
     setLoading(true);
     const activeSearch = overrideQuery !== undefined ? overrideQuery : searchQuery;
+    const activeCat = overrideCat !== undefined ? overrideCat : appliedCategory;
 
     try {
-      let query = supabase
+      // 1. Query Pro Subscriber Providers (is_subscribed = true)
+      let providerQuery = supabase
+        .from('profiles')
+        .select('*')
+        .eq('is_subscribed', true);
+
+      if (activeCat && activeCat !== 'All Categories') {
+        const safeCat = activeCat.replace(/'/g, "''");
+        providerQuery = providerQuery.or(
+          `primary_category.ilike.%${safeCat}%,sub_category.ilike.%${safeCat}%`
+        );
+      }
+
+      if (activeSearch && activeSearch !== 'All Services') {
+        const safeQ = activeSearch.replace(/'/g, "''");
+        providerQuery = providerQuery.or(
+          `primary_category.ilike.%${safeQ}%,sub_category.ilike.%${safeQ}%,title.ilike.%${safeQ}%,about.ilike.%${safeQ}%,services_offered.ilike.%${safeQ}%,skills_and_expertise.ilike.%${safeQ}%,display_name.ilike.%${safeQ}%`
+        );
+      }
+
+      if (appliedLevels.includes('Official License Verified')) {
+        providerQuery = providerQuery.eq('license_verified', true);
+      }
+
+      if (sortBy === 'Newest') {
+        providerQuery = providerQuery.order('created_at', { ascending: false });
+      } else {
+        providerQuery = providerQuery
+          .order('license_verified', { ascending: false })
+          .order('created_at', { ascending: false });
+      }
+
+      // 2. Query Fixed-Price Service Packages
+      let serviceQuery = supabase
         .from('services')
         .select(
           '*, profiles(full_name, display_name, avatar_url, speak_language, country, service_state, service_areas, visibility, account_status, license_verified, is_subscribed, is_featured_ad)'
@@ -129,65 +174,120 @@ export default function ServiceListScreen() {
 
       if (activeSearch && activeSearch !== 'All Services') {
         const safeQuery = activeSearch.replace(/'/g, "''");
-        query = query.or(
+        serviceQuery = serviceQuery.or(
           `title.ilike.%${safeQuery}%,category_name.ilike.%${safeQuery}%,description.ilike.%${safeQuery}%`
         );
       }
 
-      if (appliedCategory && appliedCategory !== 'All Categories') {
-        const safeCat = appliedCategory.replace(/'/g, "''");
-        query = query.ilike('category_name', `%${safeCat}%`);
+      if (activeCat && activeCat !== 'All Categories') {
+        const safeCat = activeCat.replace(/'/g, "''");
+        serviceQuery = serviceQuery.ilike('category_name', `%${safeCat}%`);
       }
 
       if (appliedBudget && !isNaN(Number(appliedBudget))) {
-        query = query.lte('price_lite', Number(appliedBudget));
+        serviceQuery = serviceQuery.lte('price_lite', Number(appliedBudget));
       }
 
       if (appliedDelivery) {
-        query = query.lte('delivery_days', appliedDelivery);
+        serviceQuery = serviceQuery.lte('delivery_days', appliedDelivery);
       }
 
       switch (sortBy) {
         case 'Newest':
-          query = query.order('created_at', { ascending: false });
+          serviceQuery = serviceQuery.order('created_at', { ascending: false });
           break;
         case 'Lowest Price':
-          query = query.order('price_lite', { ascending: true });
+          serviceQuery = serviceQuery.order('price_lite', { ascending: true });
           break;
         case 'Highest Rating':
-          query = query.order('rating', { ascending: false });
+          serviceQuery = serviceQuery.order('rating', { ascending: false });
           break;
         default:
-          query = query.order('rating', { ascending: false }).order('created_at', { ascending: false });
+          serviceQuery = serviceQuery
+            .order('rating', { ascending: false })
+            .order('created_at', { ascending: false });
           break;
       }
 
-      const [svcRes, adsRes] = await Promise.all([
-        query,
+      const [provRes, svcRes, adsRes] = await Promise.all([
+        providerQuery,
+        serviceQuery,
         supabase.from('active_ads').select('*').eq('is_active', true),
       ]);
-
-      if (svcRes.error) throw svcRes.error;
 
       const validAds = (adsRes.data || []).filter(
         (ad: any) => !ad.expires_at || new Date(ad.expires_at).getTime() >= Date.now()
       );
       const sponsoredSellerIds = new Set(
-        validAds.filter((a: any) => a.ad_slot === 'category_top').map((a: any) => a.seller_id)
+        validAds
+          .filter((a: any) => a.ad_slot === 'category_top' || a.ad_slot === 'featured_strip')
+          .map((a: any) => a.seller_id)
       );
 
-      let finalData = (svcRes.data || []).filter((item: any) => {
+      // Filter & Sort Pro Subscriber Providers
+      let filteredPros = (provRes.data || []).filter(
+        (p: any) => !!p.is_subscribed && p.account_status !== 'deactivated'
+      );
+
+      if (isInstant || appliedOnlineNow) {
+        filteredPros = filteredPros.filter((p: any) => {
+          const isOnline = (p.visibility || 'Online') === 'Online';
+          const has247 = String(p.service_hours || '').toLowerCase().includes('24/7');
+          return appliedOnlineNow ? isOnline : isOnline || has247;
+        });
+      }
+
+      if (appliedLanguages.length > 0) {
+        filteredPros = filteredPros.filter((p: any) => {
+          const spoken = (p.speak_language || '').toLowerCase();
+          return appliedLanguages.some((lang) => spoken.includes(lang.toLowerCase()));
+        });
+      }
+
+      if (appliedLocations.length > 0) {
+        filteredPros = filteredPros.filter((p: any) => {
+          const country = (p.country || '').toLowerCase();
+          const state = (p.service_state || '').toLowerCase();
+          const areas = parseJsonArray(p.service_areas).join(' ').toLowerCase();
+          return appliedLocations.some((loc) => {
+            const target = loc.toLowerCase();
+            if (target === 'singapore') return country.includes('singapore') || state.includes('region');
+            return (
+              state === target ||
+              state === 'all malaysia' ||
+              country.includes(target) ||
+              areas.includes(target)
+            );
+          });
+        });
+      }
+
+      filteredPros = filteredPros.sort((a: any, b: any) => {
+        const aSpon = sponsoredSellerIds.has(a.id) || !!a.is_featured_ad ? 1 : 0;
+        const bSpon = sponsoredSellerIds.has(b.id) || !!b.is_featured_ad ? 1 : 0;
+        if (bSpon !== aSpon) return bSpon - aSpon;
+        const aVer = a.license_verified ? 1 : 0;
+        const bVer = b.license_verified ? 1 : 0;
+        return bVer - aVer;
+      });
+
+      setProviders(filteredPros);
+
+      // Filter & Sort Fixed-Price Packages
+      if (svcRes.error) throw svcRes.error;
+
+      let finalServices = (svcRes.data || []).filter((item: any) => {
         const st = (item.status || 'active').toLowerCase();
         const isSuspended = item.profiles?.account_status === 'deactivated';
         return st === 'active' && !isSuspended;
       });
 
       if (isPro) {
-        finalData = finalData.filter((item: any) => (item.rating || 5) >= 4.8);
+        finalServices = finalServices.filter((item: any) => (item.rating || 5) >= 4.8);
       }
 
       if (isInstant) {
-        finalData = finalData.filter(
+        finalServices = finalServices.filter(
           (item: any) =>
             (item.profiles?.visibility || 'Online') === 'Online' ||
             (Number(item.delivery_days) || 3) <= 2
@@ -195,9 +295,11 @@ export default function ServiceListScreen() {
       }
 
       if (appliedLevels.length > 0) {
-        finalData = finalData.filter((item: any) => {
+        finalServices = finalServices.filter((item: any) => {
           return appliedLevels.every((lvl) => {
-            if (lvl === 'Official License Verified') return !!item.profiles?.license_verified;
+            if (lvl === 'Official License Verified') {
+              return !!item.profiles?.is_subscribed && !!item.profiles?.license_verified;
+            }
             if (lvl === 'Pro Subscriber') return !!item.profiles?.is_subscribed;
             if (lvl === 'Top Rated (4.8+)') return (item.rating || 5) >= 4.8;
             return true;
@@ -206,41 +308,56 @@ export default function ServiceListScreen() {
       }
 
       if (appliedOnlineNow) {
-        finalData = finalData.filter((item: any) => (item.profiles?.visibility || 'Online') === 'Online');
+        finalServices = finalServices.filter(
+          (item: any) => (item.profiles?.visibility || 'Online') === 'Online'
+        );
       }
 
       if (appliedLanguages.length > 0) {
-        finalData = finalData.filter((item: any) => {
+        finalServices = finalServices.filter((item: any) => {
           const spoken = (item.profiles?.speak_language || '').toLowerCase();
           return appliedLanguages.some((lang) => spoken.includes(lang.toLowerCase()));
         });
       }
 
       if (appliedLocations.length > 0) {
-        finalData = finalData.filter((item: any) => {
+        finalServices = finalServices.filter((item: any) => {
           const country = (item.profiles?.country || '').toLowerCase();
           const state = (item.profiles?.service_state || '').toLowerCase();
           const areas = parseJsonArray(item.profiles?.service_areas).join(' ').toLowerCase();
           return appliedLocations.some((loc) => {
             const target = loc.toLowerCase();
             if (target === 'singapore') return country.includes('singapore') || state.includes('region');
-            return state === target || state === 'all malaysia' || country.includes(target) || areas.includes(target);
+            return (
+              state === target ||
+              state === 'all malaysia' ||
+              country.includes(target) ||
+              areas.includes(target)
+            );
           });
         });
       }
 
-      const enriched = finalData
+      const enrichedServices = finalServices
         .map((item: any) => {
-          const sponsored = sponsoredSellerIds.has(item.seller_id) || !!item.profiles?.is_featured_ad;
+          const sponsored =
+            sponsoredSellerIds.has(item.seller_id) || !!item.profiles?.is_featured_ad;
           return {
             ...item,
+            profiles: item.profiles
+              ? {
+                  ...item.profiles,
+                  license_verified:
+                    !!item.profiles.is_subscribed && !!item.profiles.license_verified,
+                }
+              : item.profiles,
             isSponsored: sponsored,
             isSponsoredService: sponsored,
           };
         })
         .sort((a: any, b: any) => (b.isSponsored ? 1 : 0) - (a.isSponsored ? 1 : 0));
 
-      setServices(enriched);
+      setServices(enrichedServices);
     } catch (error) {
       console.error('Service list error:', error);
     } finally {
@@ -250,7 +367,7 @@ export default function ServiceListScreen() {
   };
 
   useEffect(() => {
-    fetchServicesFromCloud();
+    fetchDirectoryData();
   }, [
     appliedCategory,
     appliedBudget,
@@ -266,7 +383,7 @@ export default function ServiceListScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    fetchServicesFromCloud();
+    fetchDirectoryData();
   }, [
     appliedCategory,
     appliedBudget,
@@ -282,7 +399,7 @@ export default function ServiceListScreen() {
   ]);
 
   const handleSearchSubmit = () => {
-    fetchServicesFromCloud();
+    fetchDirectoryData();
   };
 
   const handleResetAll = () => {
@@ -296,13 +413,19 @@ export default function ServiceListScreen() {
     setAppliedLocations([]);
     setIsPro(false);
     setIsInstant(false);
-    fetchServicesFromCloud('');
+    fetchDirectoryData('', 'All Categories');
   };
 
   const applyFilters = () => {
     if (activeModal === 'category') setAppliedCategory(tempCategory);
-    if (activeModal === 'budget') setAppliedBudget(tempBudget);
-    if (activeModal === 'delivery') setAppliedDelivery(tempDelivery);
+    if (activeModal === 'budget') {
+      setAppliedBudget(tempBudget);
+      if (tempBudget.trim()) setResultTab('packages');
+    }
+    if (activeModal === 'delivery') {
+      setAppliedDelivery(tempDelivery);
+      if (tempDelivery !== null) setResultTab('packages');
+    }
     if (activeModal === 'seller') {
       setAppliedLevels(tempLevels);
       setAppliedOnlineNow(tempOnlineNow);
@@ -377,6 +500,8 @@ export default function ServiceListScreen() {
     searchQuery.trim() ||
     (appliedCategory !== 'All Categories' ? appliedCategory : 'All Local Services');
 
+  const activeCount = resultTab === 'providers' ? providers.length : services.length;
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       {/* Top Search Header */}
@@ -408,7 +533,7 @@ export default function ServiceListScreen() {
               value={searchQuery}
               onChangeText={setSearchQuery}
               onSubmitEditing={handleSearchSubmit}
-              placeholder="Search local services (e.g. aircond, cleaning, logo)..."
+              placeholder="Search providers or services (e.g. aircond, cleaning)..."
               placeholderTextColor={colors.textMuted}
               returnKeyType="search"
             />
@@ -416,7 +541,7 @@ export default function ServiceListScreen() {
               <TouchableOpacity
                 onPress={() => {
                   setSearchQuery('');
-                  fetchServicesFromCloud('');
+                  fetchDirectoryData('', appliedCategory);
                 }}
                 style={{ marginRight: 8 }}
               >
@@ -430,7 +555,7 @@ export default function ServiceListScreen() {
         </View>
       </View>
 
-      {/* Fiverr Filter Bar */}
+      {/* Filter Bar */}
       <View
         style={[
           styles.filterSection,
@@ -489,6 +614,60 @@ export default function ServiceListScreen() {
         </ScrollView>
       </View>
 
+      {/* Segmented Switcher: Pro Providers vs Service Packages */}
+      <View
+        style={[
+          styles.segmentedTabsBar,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
+        <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.segTabBtn,
+              resultTab === 'providers' && {
+                borderBottomColor: isDark ? colors.brand : '#18181B',
+                borderBottomWidth: 2.5,
+              },
+            ]}
+            onPress={() => setResultTab('providers')}
+          >
+            <Text
+              style={[
+                styles.segTabTxt,
+                { color: resultTab === 'providers' ? colors.text : colors.textSecondary },
+                resultTab === 'providers' && { fontWeight: '800' },
+              ]}
+            >
+              Pro Providers ({providers.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[
+              styles.segTabBtn,
+              resultTab === 'packages' && {
+                borderBottomColor: isDark ? colors.brand : '#18181B',
+                borderBottomWidth: 2.5,
+              },
+            ]}
+            onPress={() => setResultTab('packages')}
+          >
+            <Text
+              style={[
+                styles.segTabTxt,
+                { color: resultTab === 'packages' ? colors.text : colors.textSecondary },
+                resultTab === 'packages' && { fontWeight: '800' },
+              ]}
+            >
+              Packages ({services.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       {/* Breadcrumb, Result Count & Sort Row */}
       <View style={[styles.subHeaderWrap, { backgroundColor: colors.bg }]}>
         <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
@@ -497,7 +676,15 @@ export default function ServiceListScreen() {
           </Text>
           <View style={styles.metaRowTop}>
             <Text style={[styles.resultCountText, { color: colors.textSecondary }]}>
-              {services.length} {services.length === 1 ? 'service' : 'services'} available
+              {activeCount}{' '}
+              {resultTab === 'providers'
+                ? activeCount === 1
+                  ? 'Pro provider'
+                  : 'Pro providers'
+                : activeCount === 1
+                ? 'package'
+                : 'packages'}{' '}
+              found
             </Text>
             <TouchableOpacity style={styles.sortWrap} onPress={() => setActiveModal('sort')}>
               <Text style={[styles.sortLabel, { color: colors.textSecondary }]}>
@@ -508,7 +695,7 @@ export default function ServiceListScreen() {
         </View>
       </View>
 
-      {/* Main Responsive Fiverr Grid */}
+      {/* Main Content Area: Pro Provider Cards OR Fixed-Price Packages */}
       {loading && !refreshing ? (
         <ActivityIndicator style={styles.loader} size="large" color={colors.brand} />
       ) : (
@@ -525,7 +712,67 @@ export default function ServiceListScreen() {
           }
         >
           <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
-            {services.length === 0 ? (
+            {resultTab === 'providers' ? (
+              providers.length === 0 ? (
+                <View
+                  style={[
+                    styles.emptyState,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={{ fontSize: 38, marginBottom: 10 }}>👷</Text>
+                  <Text style={[styles.emptyText, { color: colors.text }]}>
+                    No Pro providers match this filter yet.
+                  </Text>
+                  <Text
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 13,
+                      marginTop: 6,
+                      textAlign: 'center',
+                      marginBottom: 18,
+                    }}
+                  >
+                    {services.length > 0
+                      ? `There are ${services.length} fixed-price package(s) available in this category.`
+                      : 'Try clearing your filters or posting a job request.'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    {services.length > 0 && (
+                      <TouchableOpacity
+                        style={[styles.resetEmptyBtn, { backgroundColor: colors.brand }]}
+                        onPress={() => setResultTab('packages')}
+                      >
+                        <Text style={[styles.resetEmptyBtnTxt, { color: colors.brandText }]}>
+                          View {services.length} Packages →
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {hasAnyActiveFilter && (
+                      <TouchableOpacity
+                        style={[
+                          styles.postBriefEmptyBtn,
+                          { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                        ]}
+                        onPress={handleResetAll}
+                      >
+                        <Text style={[styles.postBriefEmptyTxt, { color: colors.text }]}>
+                          Reset Filters
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ) : (
+                <View style={isDesktop ? styles.providersDesktopGrid : undefined}>
+                  {providers.map((prov) => (
+                    <View key={prov.id} style={isDesktop ? { width: '49.2%' } : undefined}>
+                      <SubscribedProviderCard provider={prov} />
+                    </View>
+                  ))}
+                </View>
+              )
+            ) : services.length === 0 ? (
               <View
                 style={[
                   styles.emptyState,
@@ -533,7 +780,7 @@ export default function ServiceListScreen() {
                 ]}
               >
                 <Text style={{ fontSize: 40, marginBottom: 10 }}>🔍</Text>
-                <Text style={[styles.emptyText, { color: colors.text }]}>No services found.</Text>
+                <Text style={[styles.emptyText, { color: colors.text }]}>No packages found.</Text>
                 <Text
                   style={{
                     color: colors.textSecondary,
@@ -1051,6 +1298,26 @@ const styles = StyleSheet.create({
   switchScale: { transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }], marginRight: 4 },
   toggleTxt: { fontSize: 13, fontWeight: '600' },
 
+  segmentedTabsBar: {
+    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+  },
+  segmentedInner: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 24,
+  },
+  segTabBtn: {
+    paddingVertical: 12,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
+  },
+  segTabTxt: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
   subHeaderWrap: {
     paddingHorizontal: 16,
     paddingTop: 14,
@@ -1068,6 +1335,11 @@ const styles = StyleSheet.create({
   sortValue: { fontSize: 13, fontWeight: '800' },
 
   listContent: { padding: 16, paddingBottom: 110 },
+  providersDesktopGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
   waterfallGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
