@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Desktop Minimized Category Toggle + Mobile Fiverr iOS 2-Step Category Drawer IMG_2158 & IMG_2159 + Pro Providers & Packages)
+// app/(tabs)/search.tsx (Desktop Split Mega-Panel for Main/Sub Categories + Mobile Fiverr iOS 2-Step Category Modal + Pro Providers & Packages)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -536,7 +536,7 @@ export default function SearchDirectBrowseScreen() {
   const [selectedSubCat, setSelectedSubCat] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Desktop inline minimized/expanded toggle
+  // Desktop inline minimized/expanded split mega-panel
   const [desktopCatsExpanded, setDesktopCatsExpanded] = useState<boolean>(false);
 
   // Mobile Fiverr iOS 2-step Category Modal (IMG_2158 -> IMG_2159)
@@ -560,8 +560,9 @@ export default function SearchDirectBrowseScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
-  const activeMainObj =
-    COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || null;
+  // For desktop right-hand preview pane: default to selected main category, or first category when "All" is active
+  const desktopPreviewMainObj =
+    COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || COMPLETE_CATEGORIES[0];
 
   const fetchFilteredResults = useCallback(
     async (overrideKeyword?: string) => {
@@ -821,6 +822,14 @@ export default function SearchDirectBrowseScreen() {
     setMobileInspectMainCat(null);
   };
 
+  // Desktop left rail click: switches Main Category & keeps panel open so user can immediately see its Sub-Categories
+  const handleDesktopSelectMainRail = (mainName: string) => {
+    setSelectedMainCat(mainName);
+    setSelectedMidCat('All');
+    setSelectedSubCat('All');
+  };
+
+  // Picking a specific Sub-Category or "All [Main Category]" closes the panel cleanly
   const handlePickCategorySelection = (mainName: string, midName = 'All', subName = 'All') => {
     setSelectedMainCat(mainName);
     setSelectedMidCat(midName);
@@ -864,9 +873,9 @@ export default function SearchDirectBrowseScreen() {
 
   const activeCategoryDisplay =
     selectedSubCat !== 'All'
-      ? selectedSubCat
+      ? `${selectedMainCat} › ${selectedSubCat}`
       : selectedMidCat !== 'All'
-      ? selectedMidCat
+      ? `${selectedMainCat} › ${selectedMidCat}`
       : selectedMainCat !== 'All'
       ? selectedMainCat
       : '';
@@ -930,7 +939,7 @@ export default function SearchDirectBrowseScreen() {
             )}
           </View>
 
-          {/* Compact Category Row: Always shows "All" + 1 "Category" button (Desktop minimizes others; Mobile opens IMG_2158/2159 drawer) */}
+          {/* Compact Category Bar: "All" + "Category" Trigger */}
           <View style={styles.compactCatBarRow}>
             <TouchableOpacity
               activeOpacity={0.85}
@@ -997,7 +1006,7 @@ export default function SearchDirectBrowseScreen() {
                 ]}
                 numberOfLines={1}
               >
-                📂 {activeCategoryDisplay || 'Category'}{' '}
+                📂 {activeCategoryDisplay || 'Categories'}{' '}
                 {isDesktop ? (desktopCatsExpanded ? '▲' : '⌄') : '›'}
               </Text>
             </TouchableOpacity>
@@ -1016,108 +1025,222 @@ export default function SearchDirectBrowseScreen() {
             )}
           </View>
 
-          {/* Desktop Expandable / Minimizable Category Panel */}
+          {/* DESKTOP SPLIT MEGA-PANEL: Left Rail = 15 Main Categories | Right Pane = Structured 3-Column Sub-Categories */}
           {isDesktop && desktopCatsExpanded && (
             <View
               style={[
-                styles.desktopExpandedPanel,
+                styles.desktopMegaShell,
                 {
-                  backgroundColor: isDark ? colors.bg : '#FAFAFA',
-                  borderColor: hairlineColor,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderStrong,
                 },
               ]}
             >
-              <View style={styles.desktopExpandedHeader}>
-                <Text style={[styles.desktopExpandedLabel, { color: secondaryText }]}>
-                  SELECT A CATEGORY
+              {/* Left Column: Main Categories Rail */}
+              <View
+                style={[
+                  styles.desktopLeftRail,
+                  {
+                    backgroundColor: isDark ? colors.bg : '#F8FAFC',
+                    borderRightColor: hairlineColor,
+                  },
+                ]}
+              >
+                <Text style={[styles.railSectionOverline, { color: colors.textMuted }]}>
+                  MAIN CATEGORIES (15)
                 </Text>
-                <TouchableOpacity onPress={() => setDesktopCatsExpanded(false)}>
-                  <Text style={[styles.minimizeLinkTxt, { color: primaryText }]}>Minimize ▲</Text>
-                </TouchableOpacity>
-              </View>
 
-              <View style={styles.desktopCatsGrid}>
                 {COMPLETE_CATEGORIES.map((cat) => {
-                  const isSel = selectedMainCat === cat.name;
+                  const isActiveRail = desktopPreviewMainObj.name === cat.name;
                   return (
                     <TouchableOpacity
                       key={cat.name}
-                      activeOpacity={0.82}
-                      onPress={() => handlePickCategorySelection(cat.name, 'All', 'All')}
+                      activeOpacity={0.8}
+                      onPress={() => handleDesktopSelectMainRail(cat.name)}
                       style={[
-                        styles.desktopCatChip,
-                        {
-                          backgroundColor: isSel ? colors.brand : colors.surface,
-                          borderColor: isSel ? colors.brand : colors.border,
+                        styles.desktopRailRow,
+                        isActiveRail && {
+                          backgroundColor: isDark ? '#27272C' : '#18181B',
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 14 }}>{cat.icon}</Text>
+                      <Text style={styles.desktopRailIcon}>{cat.icon}</Text>
                       <Text
                         style={[
-                          styles.desktopCatChipTxt,
-                          { color: isSel ? colors.brandText : primaryText },
-                          isSel && { fontWeight: '800' },
+                          styles.desktopRailTxt,
+                          {
+                            color: isActiveRail
+                              ? isDark
+                                ? '#FDCB02'
+                                : '#FFFFFF'
+                              : primaryText,
+                          },
+                          isActiveRail && { fontWeight: '700' },
                         ]}
+                        numberOfLines={1}
                       >
                         {cat.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.desktopRailChevron,
+                          {
+                            color: isActiveRail
+                              ? isDark
+                                ? '#FDCB02'
+                                : '#FFFFFF'
+                              : colors.textMuted,
+                          },
+                        ]}
+                      >
+                        ›
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              {activeMainObj && activeMainObj.midCats.length > 0 && (
-                <View style={[styles.desktopSubSection, { borderTopColor: hairlineColor }]}>
-                  <Text style={[styles.desktopExpandedLabel, { color: secondaryText, marginBottom: 8 }]}>
-                    {activeMainObj.name.toUpperCase()} SPECIALTIES
-                  </Text>
-                  <View style={styles.desktopCatsGrid}>
-                    {activeMainObj.midCats.map((mid) => {
-                      const isMidSel = selectedMidCat === mid.title;
-                      return (
+              {/* Right Column: Clean Multi-Column Sub-Categories Grid */}
+              <View style={styles.desktopRightPane}>
+                <View style={[styles.desktopRightHeader, { borderBottomColor: hairlineColor }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Text style={{ fontSize: 24 }}>{desktopPreviewMainObj.icon}</Text>
+                    <View>
+                      <Text style={[styles.desktopRightTitle, { color: primaryText }]}>
+                        {desktopPreviewMainObj.name}
+                      </Text>
+                      <Text style={[styles.desktopRightSub, { color: secondaryText }]}>
+                        {desktopPreviewMainObj.tagline}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <TouchableOpacity
+                      style={[styles.viewAllMainPill, { backgroundColor: colors.brand }]}
+                      onPress={() =>
+                        handlePickCategorySelection(desktopPreviewMainObj.name, 'All', 'All')
+                      }
+                    >
+                      <Text style={styles.viewAllMainPillTxt}>
+                        View All in {desktopPreviewMainObj.name} →
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.minimizeBtnBox,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                      ]}
+                      onPress={() => setDesktopCatsExpanded(false)}
+                    >
+                      <Text style={[styles.minimizeBtnTxt, { color: secondaryText }]}>
+                        Minimize ▲
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* 3-Column Sub-Category Groups */}
+                <View style={styles.desktopSubColumnsGrid}>
+                  {desktopPreviewMainObj.midCats.map((midGroup) => {
+                    const isMidSelected =
+                      selectedMainCat === desktopPreviewMainObj.name &&
+                      selectedMidCat === midGroup.title &&
+                      selectedSubCat === 'All';
+
+                    return (
+                      <View
+                        key={midGroup.title}
+                        style={[
+                          styles.desktopSubCard,
+                          {
+                            backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+                            borderColor: isMidSelected ? '#FDCB02' : hairlineColor,
+                          },
+                        ]}
+                      >
                         <TouchableOpacity
-                          key={mid.title}
-                          activeOpacity={0.82}
+                          activeOpacity={0.75}
                           onPress={() =>
-                            handlePickCategorySelection(activeMainObj.name, mid.title, 'All')
+                            handlePickCategorySelection(
+                              desktopPreviewMainObj.name,
+                              midGroup.title,
+                              'All'
+                            )
                           }
                           style={[
-                            styles.desktopSubChip,
-                            {
-                              backgroundColor: isMidSel
-                                ? isDark
-                                  ? '#27272C'
-                                  : '#18181B'
-                                : colors.surface,
-                              borderColor: isMidSel
-                                ? isDark
-                                  ? '#FDCB02'
-                                  : '#18181B'
-                                : colors.borderStrong,
-                            },
+                            styles.desktopSubGroupHeader,
+                            { borderBottomColor: hairlineColor },
                           ]}
                         >
                           <Text
                             style={[
-                              styles.desktopSubChipTxt,
+                              styles.desktopSubGroupTitle,
                               {
-                                color: isMidSel
+                                color: isMidSelected
                                   ? isDark
                                     ? '#FDCB02'
-                                    : '#FFFFFF'
-                                  : secondaryText,
+                                    : '#18181B'
+                                  : primaryText,
                               },
                             ]}
                           >
-                            {mid.title}
+                            {midGroup.title}
+                          </Text>
+                          <Text style={[styles.desktopSubGroupArrow, { color: colors.textMuted }]}>
+                            ›
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+
+                        <View style={styles.desktopSubLinksList}>
+                          {midGroup.subs.map((subName) => {
+                            const isSubActive =
+                              selectedMainCat === desktopPreviewMainObj.name &&
+                              selectedSubCat === subName;
+                            return (
+                              <TouchableOpacity
+                                key={subName}
+                                activeOpacity={0.7}
+                                style={[
+                                  styles.desktopSubLinkRow,
+                                  isSubActive && {
+                                    backgroundColor: colors.brandSoft,
+                                  },
+                                ]}
+                                onPress={() =>
+                                  handlePickCategorySelection(
+                                    desktopPreviewMainObj.name,
+                                    midGroup.title,
+                                    subName
+                                  )
+                                }
+                              >
+                                <Text
+                                  style={[
+                                    styles.desktopSubLinkTxt,
+                                    {
+                                      color: isSubActive
+                                        ? isDark
+                                          ? '#FDCB02'
+                                          : '#18181B'
+                                        : secondaryText,
+                                    },
+                                    isSubActive && { fontWeight: '700' },
+                                  ]}
+                                >
+                                  {isSubActive ? '✓ ' : ''}
+                                  {subName}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  })}
                 </View>
-              )}
+              </View>
             </View>
           )}
         </View>
@@ -1460,7 +1583,7 @@ export default function SearchDirectBrowseScreen() {
         </ScrollView>
       )}
 
-      {/* MOBILE FIVERR IOS 2-STEP CATEGORY MODAL (IMG_2158 Level 1 -> IMG_2159 Level 2) */}
+      {/* MOBILE FIVERR IOS 2-STEP CATEGORY MODAL */}
       <Modal
         visible={mobileCatModalVisible}
         animationType="slide"
@@ -1474,7 +1597,6 @@ export default function SearchDirectBrowseScreen() {
       >
         <SafeAreaView style={[styles.fiverrCatScreen, { backgroundColor: colors.surface }]}>
           {!mobileInspectMainCat ? (
-            /* LEVEL 1: IMG_2158 Clean Main Categories Directory */
             <View style={{ flex: 1 }}>
               <View style={[styles.fiverrCatTopBar, { borderBottomColor: hairlineColor }]}>
                 <TouchableOpacity
@@ -1521,7 +1643,6 @@ export default function SearchDirectBrowseScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingBottom: 60 }}
               >
-                {/* All Categories Option */}
                 <TouchableOpacity
                   activeOpacity={0.7}
                   style={[styles.fiverrMainRow, { borderBottomColor: hairlineColor }]}
@@ -1568,7 +1689,6 @@ export default function SearchDirectBrowseScreen() {
               </ScrollView>
             </View>
           ) : (
-            /* LEVEL 2: IMG_2159 Sub-Categories Drill-Down View */
             <View style={{ flex: 1 }}>
               <View style={styles.fiverrDrillTopBar}>
                 <TouchableOpacity
@@ -1599,7 +1719,6 @@ export default function SearchDirectBrowseScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.fiverrDrillScroll}
               >
-                {/* Centered Hero Icon + Main Category Title + Tagline (Exact IMG_2159 layout) */}
                 <View style={styles.fiverrDrillHero}>
                   <Text style={styles.fiverrDrillBigEmoji}>{mobileInspectMainCat.icon}</Text>
                   <Text style={[styles.fiverrDrillTitle, { color: primaryText }]}>
@@ -1610,7 +1729,6 @@ export default function SearchDirectBrowseScreen() {
                   </Text>
                 </View>
 
-                {/* View All in Main Category */}
                 <TouchableOpacity
                   activeOpacity={0.75}
                   style={[
@@ -1630,7 +1748,6 @@ export default function SearchDirectBrowseScreen() {
                   <Text style={[styles.fiverrRowChevron, { color: colors.textMuted }]}>›</Text>
                 </TouchableOpacity>
 
-                {/* Uppercase Group Headers + Vertical List Items (Exact IMG_2159 layout) */}
                 {mobileInspectMainCat.midCats.map((midGroup) => (
                   <View key={midGroup.title} style={styles.fiverrGroupSection}>
                     <TouchableOpacity
@@ -1940,7 +2057,7 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 14, ...webNoOutline },
   clearBtn: { fontSize: 14, fontWeight: '700', paddingLeft: 8 },
 
-  // Compact Category Bar ("All" + "Category" button)
+  // Compact Category Bar ("All" + "Categories" button)
   compactCatBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1962,7 +2079,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 999,
     borderWidth: 1,
-    maxWidth: '72%',
+    maxWidth: '75%',
   },
   categoryTriggerTxt: {
     fontSize: 13.5,
@@ -1979,64 +2096,141 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Desktop Expanded Category Panel (Minimized by default)
-  desktopExpandedPanel: {
-    marginTop: 12,
-    borderRadius: 12,
+  // DESKTOP SPLIT MEGA-PANEL (Left Main Category Rail + Right Multi-Column Sub-Category Directory)
+  desktopMegaShell: {
+    marginTop: 14,
+    borderRadius: 14,
     borderWidth: 1,
-    padding: 14,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 4,
   },
-  desktopExpandedHeader: {
+  desktopLeftRail: {
+    width: 270,
+    borderRightWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+  },
+  railSectionOverline: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  desktopRailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    marginBottom: 2,
+    gap: 9,
+  },
+  desktopRailIcon: {
+    fontSize: 15,
+    width: 20,
+    textAlign: 'center',
+  },
+  desktopRailTxt: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  desktopRailChevron: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+
+  desktopRightPane: {
+    flex: 1,
+    padding: 20,
+  },
+  desktopRightHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    paddingBottom: 14,
+    marginBottom: 16,
+    borderBottomWidth: 1,
+    gap: 12,
   },
-  desktopExpandedLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
+  desktopRightTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
-  minimizeLinkTxt: {
-    fontSize: 12,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
+  desktopRightSub: {
+    fontSize: 12.5,
+    marginTop: 2,
   },
-  desktopCatsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  viewAllMainPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
   },
-  desktopCatChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  viewAllMainPillTxt: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  minimizeBtnBox: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    gap: 6,
-  },
-  desktopCatChipTxt: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  desktopSubSection: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-  },
-  desktopSubChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 8,
     borderWidth: 1,
   },
-  desktopSubChipTxt: {
+  minimizeBtnTxt: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 
-  // Mobile Fiverr iOS 2-Step Category Modal (IMG_2158 & IMG_2159)
+  desktopSubColumnsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  desktopSubCard: {
+    width: '31.8%',
+    minWidth: 210,
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 14,
+  },
+  desktopSubGroupHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 8,
+    marginBottom: 8,
+    borderBottomWidth: 1,
+  },
+  desktopSubGroupTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  desktopSubGroupArrow: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  desktopSubLinksList: {
+    gap: 3,
+  },
+  desktopSubLinkRow: {
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  desktopSubLinkTxt: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  // Mobile Fiverr iOS 2-Step Category Modal
   fiverrCatScreen: {
     flex: 1,
   },
@@ -2102,7 +2296,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // IMG_2159 Level 2 Drill-Down Styles
   fiverrDrillTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
