@@ -1,6 +1,6 @@
-// app/(tabs)/search.tsx (Direct Browse: Top Horizontal 15 Main Categories + Sub-Categories + Filters + Pro Provider Cards & Packages)
+// app/(tabs)/search.tsx (Desktop Multi-Row Wrap + Mobile Horizontal Scroll with Arrow Controls + Pro Provider Cards & Packages)
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -131,6 +131,11 @@ export default function SearchDirectBrowseScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
 
+  const mainCatsScrollRef = useRef<ScrollView>(null);
+  const subCatsScrollRef = useRef<ScrollView>(null);
+  const [mainScrollX, setMainScrollX] = useState(0);
+  const [subScrollX, setSubScrollX] = useState(0);
+
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
   const [selectedMainCat, setSelectedMainCat] = useState<string>('All');
   const [selectedSubCat, setSelectedSubCat] = useState<string>('All');
@@ -155,6 +160,15 @@ export default function SearchDirectBrowseScreen() {
   const currentCategoryObj =
     MAIN_CATEGORIES.find((c) => c.name === selectedMainCat) || MAIN_CATEGORIES[0];
   const subCategoriesList = currentCategoryObj.subs || [];
+
+  const scrollHorizontalBy = (
+    ref: React.RefObject<ScrollView | null>,
+    currentX: number,
+    delta: number
+  ) => {
+    const nextX = Math.max(0, currentX + delta);
+    ref.current?.scrollTo({ x: nextX, animated: true });
+  };
 
   const fetchFilteredResults = useCallback(
     async (overrideKeyword?: string) => {
@@ -398,6 +412,8 @@ export default function SearchDirectBrowseScreen() {
   const handleSelectMainCategory = (catName: string) => {
     setSelectedMainCat(catName);
     setSelectedSubCat('All');
+    setSubScrollX(0);
+    subCatsScrollRef.current?.scrollTo({ x: 0, animated: false });
   };
 
   const handleResetFilters = () => {
@@ -428,6 +444,77 @@ export default function SearchDirectBrowseScreen() {
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
   const cardWidthPercent = isDesktop ? '23.6%' : isTablet ? '31.8%' : '48%';
   const currentListCount = resultTab === 'providers' ? providers.length : packages.length;
+
+  const renderMainCategoryPill = (cat: (typeof MAIN_CATEGORIES)[number]) => {
+    const isSelected = selectedMainCat === cat.name;
+    return (
+      <TouchableOpacity
+        key={cat.name}
+        activeOpacity={0.82}
+        onPress={() => handleSelectMainCategory(cat.name)}
+        style={[
+          styles.mainCatPill,
+          {
+            backgroundColor: isSelected ? colors.brand : colors.surfaceMuted,
+            borderColor: isSelected ? colors.brand : colors.border,
+          },
+        ]}
+      >
+        <Text style={styles.mainCatIcon}>{cat.icon}</Text>
+        <Text
+          style={[
+            styles.mainCatTxt,
+            { color: isSelected ? colors.brandText : primaryText },
+            isSelected && { fontWeight: '800' },
+          ]}
+        >
+          {cat.name}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderSubCategoryPill = (sub: string) => {
+    const isSubSelected = selectedSubCat === sub;
+    return (
+      <TouchableOpacity
+        key={sub}
+        activeOpacity={0.8}
+        onPress={() => setSelectedSubCat(sub)}
+        style={[
+          styles.subCatPill,
+          {
+            backgroundColor: isSubSelected
+              ? isDark
+                ? '#27272C'
+                : '#18181B'
+              : colors.surface,
+            borderColor: isSubSelected
+              ? isDark
+                ? '#FDCB02'
+                : '#18181B'
+              : colors.borderStrong,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.subCatTxt,
+            {
+              color: isSubSelected
+                ? isDark
+                  ? '#FDCB02'
+                  : '#FFFFFF'
+                : secondaryText,
+            },
+            isSubSelected && { fontWeight: '700' },
+          ]}
+        >
+          {sub === 'All' ? `All ${selectedMainCat}` : sub}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -474,92 +561,94 @@ export default function SearchDirectBrowseScreen() {
           </View>
         </View>
 
-        {/* Horizontal 15 Main Categories Tabs */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.mainCatsScroll}
-        >
-          {MAIN_CATEGORIES.map((cat) => {
-            const isSelected = selectedMainCat === cat.name;
-            return (
+        {/* 15 Main Categories: Multi-Row Wrap on Desktop so nothing is cut off; Scroll + Arrows on Mobile/Narrow */}
+        {isDesktop ? (
+          <View style={[styles.desktopWrapContainer, { maxWidth: containerMaxWidth }]}>
+            {MAIN_CATEGORIES.map(renderMainCategoryPill)}
+          </View>
+        ) : (
+          <View style={styles.scrollWithArrowsRow}>
+            {mainScrollX > 12 && (
               <TouchableOpacity
-                key={cat.name}
-                activeOpacity={0.82}
-                onPress={() => handleSelectMainCategory(cat.name)}
+                activeOpacity={0.85}
+                onPress={() => scrollHorizontalBy(mainCatsScrollRef, mainScrollX, -220)}
                 style={[
-                  styles.mainCatPill,
-                  {
-                    backgroundColor: isSelected ? colors.brand : colors.surfaceMuted,
-                    borderColor: isSelected ? colors.brand : colors.border,
-                  },
+                  styles.scrollArrowBtn,
+                  { backgroundColor: colors.surface, borderColor: colors.borderStrong },
                 ]}
               >
-                <Text style={styles.mainCatIcon}>{cat.icon}</Text>
-                <Text
-                  style={[
-                    styles.mainCatTxt,
-                    { color: isSelected ? colors.brandText : primaryText },
-                    isSelected && { fontWeight: '800' },
-                  ]}
-                >
-                  {cat.name}
-                </Text>
+                <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>‹</Text>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+            )}
 
-        {/* Secondary Horizontal Sub-Category Strip when a Main Category is chosen */}
-        {subCategoriesList.length > 0 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.subCatsScroll}
-          >
-            {['All', ...subCategoriesList].map((sub) => {
-              const isSubSelected = selectedSubCat === sub;
-              return (
+            <ScrollView
+              ref={mainCatsScrollRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              onScroll={(e) => setMainScrollX(e.nativeEvent.contentOffset.x)}
+              scrollEventThrottle={16}
+              contentContainerStyle={styles.mainCatsScroll}
+            >
+              {MAIN_CATEGORIES.map(renderMainCategoryPill)}
+            </ScrollView>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => scrollHorizontalBy(mainCatsScrollRef, mainScrollX, 220)}
+              style={[
+                styles.scrollArrowBtn,
+                { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+              ]}
+            >
+              <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>›</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Secondary Sub-Categories: Multi-Row Wrap on Desktop; Scroll + Arrows on Mobile/Narrow */}
+        {subCategoriesList.length > 0 &&
+          (isDesktop ? (
+            <View style={[styles.desktopSubWrapContainer, { maxWidth: containerMaxWidth }]}>
+              {['All', ...subCategoriesList].map(renderSubCategoryPill)}
+            </View>
+          ) : (
+            <View style={styles.scrollWithArrowsRow}>
+              {subScrollX > 12 && (
                 <TouchableOpacity
-                  key={sub}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedSubCat(sub)}
+                  activeOpacity={0.85}
+                  onPress={() => scrollHorizontalBy(subCatsScrollRef, subScrollX, -200)}
                   style={[
-                    styles.subCatPill,
-                    {
-                      backgroundColor: isSubSelected
-                        ? isDark
-                          ? '#27272C'
-                          : '#18181B'
-                        : colors.surface,
-                      borderColor: isSubSelected
-                        ? isDark
-                          ? '#FDCB02'
-                          : '#18181B'
-                        : colors.borderStrong,
-                    },
+                    styles.scrollArrowBtnSmall,
+                    { backgroundColor: colors.surface, borderColor: colors.borderStrong },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.subCatTxt,
-                      {
-                        color: isSubSelected
-                          ? isDark
-                            ? '#FDCB02'
-                            : '#FFFFFF'
-                          : secondaryText,
-                      },
-                      isSubSelected && { fontWeight: '700' },
-                    ]}
-                  >
-                    {sub === 'All' ? `All ${selectedMainCat}` : sub}
-                  </Text>
+                  <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>‹</Text>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        )}
+              )}
+
+              <ScrollView
+                ref={subCatsScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                onScroll={(e) => setSubScrollX(e.nativeEvent.contentOffset.x)}
+                scrollEventThrottle={16}
+                contentContainerStyle={styles.subCatsScroll}
+              >
+                {['All', ...subCategoriesList].map(renderSubCategoryPill)}
+              </ScrollView>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => scrollHorizontalBy(subCatsScrollRef, subScrollX, 200)}
+                style={[
+                  styles.scrollArrowBtnSmall,
+                  { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>›</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
       </View>
 
       {/* Filter Bar */}
@@ -1169,10 +1258,59 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 14, ...webNoOutline },
   clearBtn: { fontSize: 14, fontWeight: '700', paddingLeft: 8 },
 
-  mainCatsScroll: {
+  desktopWrapContainer: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 4,
+    gap: 8,
+  },
+  desktopSubWrapContainer: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+    gap: 8,
+  },
+  scrollWithArrowsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    gap: 6,
+  },
+  scrollArrowBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrollArrowBtnSmall: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrollArrowTxt: {
+    fontSize: 18,
+    fontWeight: '800',
+    lineHeight: 20,
+    marginTop: -2,
+  },
+
+  mainCatsScroll: {
+    paddingHorizontal: 4,
+    paddingBottom: 2,
     gap: 8,
   },
   mainCatPill: {
@@ -1188,8 +1326,7 @@ const styles = StyleSheet.create({
   mainCatTxt: { fontSize: 13, fontWeight: '600' },
 
   subCatsScroll: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingHorizontal: 4,
     paddingBottom: 2,
     gap: 8,
   },
