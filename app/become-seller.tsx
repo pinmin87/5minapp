@@ -1,4 +1,4 @@
-// app/become-seller.tsx (5-Section Layout: 1. Basic Info -> 2. Service Category, Type & Specific Services -> 3. About & Photos -> 4. Areas -> 5. License)
+// app/become-seller.tsx (Compact Profile Completeness under Avatar + Portfolio (Photo), Portfolio (Video) & Platform-Selectable Social/Website Links)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -69,6 +69,35 @@ const EXPERIENCE_OPTIONS = [
   '5 – 10 years',
   '10+ years',
 ];
+
+const SOCIAL_PLATFORM_OPTIONS = ['Website', 'Facebook', 'Instagram', 'TikTok'] as const;
+type SocialPlatformType = (typeof SOCIAL_PLATFORM_OPTIONS)[number];
+
+interface SocialLinkEntry {
+  platform: SocialPlatformType;
+  url: string;
+}
+
+const inferPlatformFromUrl = (url: string): SocialPlatformType => {
+  const lower = url.toLowerCase();
+  if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook';
+  if (lower.includes('instagram.com') || lower.includes('instagr.am')) return 'Instagram';
+  if (lower.includes('tiktok.com')) return 'TikTok';
+  return 'Website';
+};
+
+const getPlaceholderForPlatform = (platform: SocialPlatformType): string => {
+  switch (platform) {
+    case 'Facebook':
+      return 'https://facebook.com/yourpage';
+    case 'Instagram':
+      return 'https://instagram.com/yourpage';
+    case 'TikTok':
+      return 'https://tiktok.com/@yourpage';
+    default:
+      return 'https://yourwebsite.com';
+  }
+};
 
 const MAX_SUB_SUB_CATEGORIES = 10;
 
@@ -895,6 +924,14 @@ const parseLinksList = (val: any): string[] => {
   return split.length > 0 ? split : [''];
 };
 
+const parseSocialLinkEntries = (val: any): SocialLinkEntry[] => {
+  const urls = parseLinksList(val);
+  return urls.map((u) => ({
+    platform: u ? inferPlatformFromUrl(u) : 'Website',
+    url: u,
+  }));
+};
+
 const optimizeImageAsset = async (asset: ImagePicker.ImagePickerAsset, maxWidth = 800): Promise<Blob> => {
   if (Platform.OS === 'web') {
     const webFile = (asset as any).file as File | undefined;
@@ -993,8 +1030,10 @@ export default function BecomeSellerScreen() {
   const [rejectedItems, setRejectedItems] = useState<RejectedPhotoItem[]>([]);
   const [archivedRejectedItems, setArchivedRejectedItems] = useState<RejectedPhotoItem[]>([]);
 
-  const [portfolioLinks, setPortfolioLinks] = useState<string[]>(['']);
   const [videoLinks, setVideoLinks] = useState<string[]>(['']);
+  const [socialLinks, setSocialLinks] = useState<SocialLinkEntry[]>([
+    { platform: 'Website', url: '' },
+  ]);
 
   const [isCatOpen, setIsCatOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
@@ -1104,8 +1143,8 @@ export default function BecomeSellerScreen() {
     setRejectedItems(buckets.rejected);
     setArchivedRejectedItems(buckets.archivedRejected);
 
-    setPortfolioLinks(parseLinksList(data.portfolio_website));
     setVideoLinks(parseLinksList(data.intro_video));
+    setSocialLinks(parseSocialLinkEntries(data.portfolio_website));
 
     if (data.speak_language) {
       const splitLangs = data.speak_language.split(',').map((s: string) => s.trim()).filter(Boolean);
@@ -1159,9 +1198,12 @@ export default function BecomeSellerScreen() {
       : `${workingDays} · ${startTime} – ${endTime}`;
 
   const totalPortfolioCount = approvedImages.length + pendingImages.length + rejectedItems.length;
-  const validLinks = portfolioLinks.map((l) => l.trim()).filter(Boolean);
+  const validSocialUrls = socialLinks.map((item) => item.url.trim()).filter(Boolean);
   const validVideoLinks = videoLinks.map((v) => v.trim()).filter(Boolean);
-  const hasPortfolioEvidence = approvedImages.length + pendingImages.length > 0 || validLinks.length > 0;
+  const hasPortfolioEvidence =
+    approvedImages.length + pendingImages.length > 0 ||
+    validSocialUrls.length > 0 ||
+    validVideoLinks.length > 0;
 
   const strengthFields = [
     displayName,
@@ -1385,25 +1427,37 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  const updateLinkAt = (index: number, value: string) => {
-    const next = [...portfolioLinks];
-    next[index] = value;
-    setPortfolioLinks(next);
+  // Social & Website Link Handlers
+  const updateSocialPlatformAt = (index: number, platform: SocialPlatformType) => {
+    const next = [...socialLinks];
+    next[index] = { ...next[index], platform };
+    setSocialLinks(next);
   };
 
-  const addLinkField = () => {
-    if (portfolioLinks.length >= 5) return;
-    setPortfolioLinks([...portfolioLinks, '']);
+  const updateSocialUrlAt = (index: number, url: string) => {
+    const next = [...socialLinks];
+    const autoPlatform = url.trim().length > 6 ? inferPlatformFromUrl(url) : next[index].platform;
+    next[index] = { platform: autoPlatform, url };
+    setSocialLinks(next);
   };
 
-  const removeLinkField = (index: number) => {
-    if (portfolioLinks.length <= 1) {
-      setPortfolioLinks(['']);
+  const addSocialLinkField = () => {
+    if (socialLinks.length >= 5) return;
+    const usedPlatforms = new Set(socialLinks.map((s) => s.platform));
+    const nextDefault =
+      SOCIAL_PLATFORM_OPTIONS.find((p) => !usedPlatforms.has(p)) || 'Website';
+    setSocialLinks([...socialLinks, { platform: nextDefault, url: '' }]);
+  };
+
+  const removeSocialLinkField = (index: number) => {
+    if (socialLinks.length <= 1) {
+      setSocialLinks([{ platform: 'Website', url: '' }]);
       return;
     }
-    setPortfolioLinks(portfolioLinks.filter((_, i) => i !== index));
+    setSocialLinks(socialLinks.filter((_, i) => i !== index));
   };
 
+  // Portfolio (Video) Handlers
   const updateVideoLinkAt = (index: number, value: string) => {
     const next = [...videoLinks];
     next[index] = value;
@@ -1541,8 +1595,10 @@ export default function BecomeSellerScreen() {
       else if (cleanWa.startsWith('650')) cleanWa = '65' + cleanWa.slice(3);
 
       const formattedCountrySummary = `${country} · ${serviceState} (${finalAreasPreview.slice(0, 3).join(', ')}${finalAreasPreview.length > 3 ? ` +${finalAreasPreview.length - 3}` : ''})`;
-      const serializedLinks = validLinks.length > 1 ? JSON.stringify(validLinks) : (validLinks[0] || '');
-      const serializedVideos = validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
+      const serializedLinks =
+        validSocialUrls.length > 1 ? JSON.stringify(validSocialUrls) : (validSocialUrls[0] || '');
+      const serializedVideos =
+        validVideoLinks.length > 1 ? JSON.stringify(validVideoLinks) : (validVideoLinks[0] || '');
 
       const serializedPortfolio = serializePortfolioBuckets(
         approvedImages,
@@ -1718,32 +1774,6 @@ export default function BecomeSellerScreen() {
             </View>
           )}
 
-          {/* Profile Completeness Bar */}
-          <View
-            style={[
-              styles.strengthCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Text style={[styles.strengthLabel, { color: primaryText }]}>Profile Completeness</Text>
-              <Text style={[styles.strengthVal, { color: isDark ? colors.brand : '#222325' }]}>
-                {strengthPct}%
-              </Text>
-            </View>
-            <View style={[styles.progressBg, { backgroundColor: colors.surfaceMuted }]}>
-              <View style={[styles.progressFill, { width: `${strengthPct}%`, backgroundColor: colors.brand }]} />
-            </View>
-            <Text style={[styles.strengthHint, { color: secondaryText }]}>
-              {finalAreasPreview.length > 0 &&
-              about.trim() &&
-              servicesOffered.trim() &&
-              selectedSubSubCats.length > 0
-                ? 'Your profile is ready! Customers can view your work and contact you.'
-                : 'Select your service category, types, specific services & areas to attract customers.'}
-            </Text>
-          </View>
-
           {/* Logo / Avatar Upload */}
           <View style={styles.avatarSection}>
             <TouchableOpacity
@@ -1770,6 +1800,29 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.avatarHint, { color: secondaryText }]}>
               Upload your company logo or profile photo (Max 5 MB).
             </Text>
+
+            {/* Compact Profile Completeness Bar right below Avatar Hint */}
+            <View
+              style={[
+                styles.compactStrengthPill,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.compactStrengthLabel, { color: secondaryText }]}>
+                Profile Completeness
+              </Text>
+              <View style={[styles.compactProgressBg, { backgroundColor: colors.surfaceMuted }]}>
+                <View
+                  style={[
+                    styles.compactProgressFill,
+                    { width: `${strengthPct}%`, backgroundColor: colors.brand },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.compactStrengthVal, { color: primaryText }]}>
+                {strengthPct}%
+              </Text>
+            </View>
           </View>
 
           {/* Section 1: Basic Info & WhatsApp */}
@@ -2050,7 +2103,6 @@ export default function BecomeSellerScreen() {
               </View>
             ) : (
               <View style={styles.subSubGroupsStack}>
-                {/* Selected Summary Bar with Quick Remove */}
                 {selectedSubSubCats.length > 0 && (
                   <View
                     style={[
@@ -2079,7 +2131,6 @@ export default function BecomeSellerScreen() {
                   </View>
                 )}
 
-                {/* Grouped Specific Services per Selected Service Type */}
                 {selectedSubCats.map((subName) => {
                   const subSubOptions = currentSubCategoryDict[subName] || [];
                   const allInGroupSelected =
@@ -2158,14 +2209,14 @@ export default function BecomeSellerScreen() {
             )}
           </View>
 
-          {/* Section 3: About, Services, Hours & Photos */}
+          {/* Section 3: About, Services, Hours & Portfolio */}
           <View
             style={[
               styles.formBox,
               { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>3. About, Services, Hours & Photos</Text>
+            <Text style={styles.sectionHeader}>3. About, Services, Hours & Portfolio</Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>Short Headline</Text>
             <TextInput
@@ -2401,11 +2452,11 @@ export default function BecomeSellerScreen() {
               onChangeText={setEducation}
             />
 
-            {/* Photos of Past Work (Pro Feature) */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+            {/* Portfolio (Photo) (Pro Feature) */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                  Photos of Your Past Work ({totalPortfolioCount} / 6)
+                  Portfolio (Photo) ({totalPortfolioCount} / 6)
                 </Text>
                 {!isSubscribed && (
                   <View style={styles.proMiniTag}>
@@ -2424,7 +2475,7 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.subHelper, { color: secondaryText }]}>
               {isSubscribed
                 ? 'Up to 6 photos · Max 5 MB each. Approved photos stay live when you add new ones.'
-                : 'Pro Plan required to display Past Work photos on your public profile.'}
+                : 'Pro Plan required to display Portfolio (Photo) on your public profile.'}
             </Text>
 
             {rejectedItems.length > 0 && (
@@ -2522,64 +2573,11 @@ export default function BecomeSellerScreen() {
               )}
             </View>
 
-            {/* Multiple Website / Social Links (Pro Feature) */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+            {/* Portfolio (Video) (Pro Feature) */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
                 <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                  Website, Facebook, Instagram or TikTok Links ({portfolioLinks.length} / 5)
-                </Text>
-                {!isSubscribed && (
-                  <View style={styles.proMiniTag}>
-                    <Text style={styles.proMiniTagTxt}>PRO</Text>
-                  </View>
-                )}
-              </View>
-              {portfolioLinks.length < 5 && (
-                <TouchableOpacity onPress={addLinkField}>
-                  <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#222325' }]}>
-                    + Add Another Link
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <View style={{ gap: 8 }}>
-              {portfolioLinks.map((linkVal, idx) => (
-                <View key={idx} style={styles.linkInputRow}>
-                  <TextInput
-                    style={[...inputThemedStyle, { flex: 1, marginBottom: 0 }]}
-                    placeholder={
-                      idx === 0
-                        ? 'https://facebook.com/yourpage or website'
-                        : idx === 1
-                        ? 'https://instagram.com/yourpage'
-                        : 'https://tiktok.com/@yourpage'
-                    }
-                    placeholderTextColor={colors.textMuted}
-                    value={linkVal}
-                    onChangeText={(txt) => updateLinkAt(idx, txt)}
-                    autoCapitalize="none"
-                  />
-                  {(portfolioLinks.length > 1 || linkVal.trim() !== '') && (
-                    <TouchableOpacity
-                      style={[
-                        styles.removeLinkBtn,
-                        { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
-                      ]}
-                      onPress={() => removeLinkField(idx)}
-                    >
-                      <Text style={[styles.removeLinkTxt, { color: colors.danger }]}>✕</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ))}
-            </View>
-
-            {/* Multiple Work Video Links (Pro Feature) */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                  Work Video Links — YouTube, TikTok or Drive ({videoLinks.length} / 5)
+                  Portfolio (Video) ({videoLinks.length} / 5)
                 </Text>
                 {!isSubscribed && (
                   <View style={styles.proMiniTag}>
@@ -2595,6 +2593,9 @@ export default function BecomeSellerScreen() {
                 </TouchableOpacity>
               )}
             </View>
+            <Text style={[styles.subHelper, { color: secondaryText }]}>
+              Paste YouTube, TikTok or Google Drive video links showcasing your work.
+            </Text>
 
             <View style={{ gap: 8 }}>
               {videoLinks.map((vidVal, idx) => (
@@ -2624,6 +2625,112 @@ export default function BecomeSellerScreen() {
                       <Text style={[styles.removeLinkTxt, { color: colors.danger }]}>✕</Text>
                     </TouchableOpacity>
                   )}
+                </View>
+              ))}
+            </View>
+
+            {/* Social & Website Links with Selectable Platform Title (Pro Feature) */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, marginBottom: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                  Social & Website Links ({socialLinks.length} / 5)
+                </Text>
+                {!isSubscribed && (
+                  <View style={styles.proMiniTag}>
+                    <Text style={styles.proMiniTagTxt}>PRO</Text>
+                  </View>
+                )}
+              </View>
+              {socialLinks.length < 5 && (
+                <TouchableOpacity onPress={addSocialLinkField}>
+                  <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#222325' }]}>
+                    + Add Another Link
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <Text style={[styles.subHelper, { color: secondaryText }]}>
+              Choose a platform title (Website, Facebook, Instagram or TikTok), then paste your link.
+            </Text>
+
+            <View style={{ gap: 10 }}>
+              {socialLinks.map((entry, idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.socialEntryCard,
+                    {
+                      backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+                      borderColor: hairline,
+                    },
+                  ]}
+                >
+                  <View style={styles.socialPlatformHeader}>
+                    <View style={styles.socialPlatformPills}>
+                      {SOCIAL_PLATFORM_OPTIONS.map((plat) => {
+                        const isPlatSelected = entry.platform === plat;
+                        return (
+                          <TouchableOpacity
+                            key={plat}
+                            activeOpacity={0.8}
+                            onPress={() => updateSocialPlatformAt(idx, plat)}
+                            style={[
+                              styles.platformSelectPill,
+                              {
+                                backgroundColor: isPlatSelected
+                                  ? isDark
+                                    ? '#27272C'
+                                    : '#18181B'
+                                  : colors.surface,
+                                borderColor: isPlatSelected
+                                  ? isDark
+                                    ? '#FDCB02'
+                                    : '#18181B'
+                                  : colors.borderStrong,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.platformSelectPillTxt,
+                                {
+                                  color: isPlatSelected
+                                    ? isDark
+                                      ? '#FDCB02'
+                                      : '#FFFFFF'
+                                    : secondaryText,
+                                },
+                                isPlatSelected && { fontWeight: '800' },
+                              ]}
+                            >
+                              {plat}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    {(socialLinks.length > 1 || entry.url.trim() !== '') && (
+                      <TouchableOpacity
+                        style={[
+                          styles.removeSocialMiniBtn,
+                          { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+                        ]}
+                        onPress={() => removeSocialLinkField(idx)}
+                      >
+                        <Text style={[styles.removeLinkTxt, { color: colors.danger }]}>✕</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <TextInput
+                    style={[...inputThemedStyle, { marginBottom: 0 }]}
+                    placeholder={getPlaceholderForPlatform(entry.platform)}
+                    placeholderTextColor={colors.textMuted}
+                    value={entry.url}
+                    onChangeText={(txt) => updateSocialUrlAt(idx, txt)}
+                    autoCapitalize="none"
+                  />
                 </View>
               ))}
             </View>
@@ -2996,12 +3103,6 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   scroll: { padding: 18 },
   fullWidthWrapper: { width: '100%' },
-  strengthCard: { padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
-  strengthLabel: { fontSize: 13, fontWeight: '700' },
-  strengthVal: { fontSize: 13, fontWeight: '800' },
-  progressBg: { height: 6, borderRadius: 3, overflow: 'hidden', marginBottom: 6 },
-  progressFill: { height: 6, borderRadius: 3 },
-  strengthHint: { fontSize: 12, fontWeight: '400' },
 
   proMiniTag: {
     backgroundColor: '#18181B',
@@ -3017,22 +3118,55 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  avatarSection: { alignItems: 'center', marginBottom: 20, marginTop: 4 },
+  avatarSection: { alignItems: 'center', marginBottom: 18, marginTop: 4 },
   avatarBox: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     borderWidth: 2,
     borderStyle: 'dashed',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
-  avatarImg: { width: 96, height: 96 },
+  avatarImg: { width: 92, height: 92 },
   avatarPlaceholderBox: { alignItems: 'center', justifyContent: 'center' },
   avatarEmoji: { fontSize: 26, marginBottom: 4 },
   avatarPlaceholderTxt: { fontSize: 12, fontWeight: '700' },
   avatarHint: { fontSize: 12, marginTop: 8, fontWeight: '400', textAlign: 'center' },
+
+  // Compact Profile Completeness Bar right below Avatar Hint
+  compactStrengthPill: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    width: '100%',
+    maxWidth: 420,
+  },
+  compactStrengthLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  compactProgressBg: {
+    flex: 1,
+    height: 5,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  compactProgressFill: {
+    height: 5,
+    borderRadius: 3,
+  },
+  compactStrengthVal: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+
   formBox: { padding: 20, borderRadius: 12, borderWidth: 1 },
   sectionHeader: {
     fontSize: 12,
@@ -3246,6 +3380,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   removeLinkTxt: { fontSize: 13, fontWeight: '800' },
+
+  // Social & Website Platform Selector Card
+  socialEntryCard: {
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 10,
+  },
+  socialPlatformHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  socialPlatformPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    flex: 1,
+  },
+  platformSelectPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  platformSelectPillTxt: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  removeSocialMiniBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
   selectAllTxt: { fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },
   chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   areaChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },

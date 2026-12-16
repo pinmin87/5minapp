@@ -1,10 +1,11 @@
-// app/admin.tsx (Permanent Rejected Photo Audit Log + Per-Photo Selective Approve/Reject + Pro Subscription Gate for License Verification)
+// app/admin.tsx (Synced Labels: Portfolio (Photo), Portfolio (Video) & Social & Website Links + Per-Photo Approval + License Verification)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Platform,
   RefreshControl,
@@ -66,6 +67,28 @@ const LICENSE_REJECT_REASONS = [
 ];
 
 const APP_ICON_CACHE_KEY = '5min_custom_app_icon_v1';
+
+const parseAdminLinks = (val: any): string[] => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((s) => String(s || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const arr = JSON.parse(str);
+      if (Array.isArray(arr)) return arr.map((s) => String(s || '').trim()).filter(Boolean);
+    } catch {}
+  }
+  return str.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+};
+
+const detectPlatformLabel = (url: string): string => {
+  const lower = url.toLowerCase();
+  if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook';
+  if (lower.includes('instagram.com') || lower.includes('instagr.am')) return 'Instagram';
+  if (lower.includes('tiktok.com')) return 'TikTok';
+  return 'Website';
+};
 
 const optimizeSquareIconAsset = async (asset: ImagePicker.ImagePickerAsset): Promise<Blob> => {
   if (Platform.OS === 'web') {
@@ -461,8 +484,8 @@ export default function AdminDashboardScreen() {
       showBanner(
         'success',
         remainingPendingUrls.length > 0
-          ? `✓ Approved ${toApproveUrls.length} photo(s). ${remainingPendingUrls.length} photo(s) kept in Pending Review.`
-          : `✓ Approved ${toApproveUrls.length} Past Work photo(s) for ${provider.display_name || 'Provider'}.`
+          ? `✓ Approved ${toApproveUrls.length} Portfolio (Photo) item(s). ${remainingPendingUrls.length} kept in Pending Review.`
+          : `✓ Approved ${toApproveUrls.length} Portfolio (Photo) item(s) for ${provider.display_name || 'Provider'}.`
       );
     } catch (err: any) {
       showBanner('error', `Approval failed: ${err.message}`);
@@ -502,7 +525,7 @@ export default function AdminDashboardScreen() {
       );
 
       setSelectedPhotoMap((prev) => ({ ...prev, [provider.id]: [] }));
-      showBanner('success', `✓ Re-approved ${toRestore.length} photo(s) and moved to Approved.`);
+      showBanner('success', `✓ Re-approved ${toRestore.length} Portfolio (Photo) item(s) and moved to Approved.`);
     } catch (err: any) {
       showBanner('error', `Re-approve failed: ${err.message}`);
     } finally {
@@ -601,11 +624,11 @@ export default function AdminDashboardScreen() {
 
         await notifyProviderInInbox(
           provider.id,
-          `⚠️ ${newlyRejectedUrls.length} of your Past Work photo(s) was not approved. Reason: ${baseReasonText}. Please upload clear, valid work photos in Service Provider Profile.`
+          `⚠️ ${newlyRejectedUrls.length} of your Portfolio (Photo) item(s) was not approved. Reason: ${baseReasonText}. Please upload clear, valid photos in Service Provider Profile.`
         );
         showBanner(
           'success',
-          `Moved ${newlyRejectedUrls.length} photo(s) to Rejected & notified provider.`
+          `Moved ${newlyRejectedUrls.length} Portfolio (Photo) item(s) to Rejected & notified provider.`
         );
       } else {
         const { error } = await supabase
@@ -979,7 +1002,7 @@ export default function AdminDashboardScreen() {
                     ]}
                     numberOfLines={1}
                   >
-                    Past Work Photos ({workPendingUsers.length})
+                    Portfolio (Photo) ({workPendingUsers.length})
                   </Text>
                 </TouchableOpacity>
 
@@ -1091,12 +1114,12 @@ export default function AdminDashboardScreen() {
                 >
                   <Text style={{ fontSize: 32, marginBottom: 8 }}>✓</Text>
                   <Text style={[styles.emptyStateTitle, { color: primaryText }]}>
-                    No {approvalCategory === 'work' ? 'past work photos' : 'business licenses'} in{' '}
+                    No {approvalCategory === 'work' ? 'Portfolio (Photo) submissions' : 'business licenses'} in{' '}
                     {approvalFilter}
                   </Text>
                   <Text style={[styles.emptyStateSub, { color: secondaryText }]}>
                     {approvalCategory === 'work'
-                      ? 'Uploaded work photos and archived rejection logs will appear here.'
+                      ? 'Uploaded Portfolio (Photo) items and archived rejection logs will appear here.'
                       : 'Uploaded SSM / ACRA / trade licenses will appear here.'}
                   </Text>
                 </View>
@@ -1107,6 +1130,8 @@ export default function AdminDashboardScreen() {
                   if (approvalCategory === 'work') {
                     const buckets = parsePortfolioBuckets(prov);
                     const allRejected = [...buckets.rejected, ...buckets.archivedRejected];
+                    const providerVideoLinks = parseAdminLinks(prov.intro_video);
+                    const providerSocialLinks = parseAdminLinks(prov.portfolio_website);
 
                     const activePhotoList: string[] =
                       approvalFilter === 'rejected'
@@ -1222,7 +1247,7 @@ export default function AdminDashboardScreen() {
                               )}
                             </View>
                             <Text style={[styles.subReviewTitle, { color: primaryText }]}>
-                              Select Photos ({chosenIndices.length}/{activePhotoList.length} selected)
+                              Portfolio (Photo) ({chosenIndices.length}/{activePhotoList.length} selected)
                             </Text>
                           </TouchableOpacity>
 
@@ -1303,7 +1328,7 @@ export default function AdminDashboardScreen() {
                                     openLightboxGallery(
                                       activePhotoList,
                                       idx,
-                                      `${pName} · Photo #${idx + 1} of ${activePhotoList.length}`
+                                      `${pName} · Portfolio (Photo) #${idx + 1} of ${activePhotoList.length}`
                                     );
                                   }}
                                 >
@@ -1313,6 +1338,67 @@ export default function AdminDashboardScreen() {
                             );
                           })}
                         </View>
+
+                        {/* Portfolio (Video) & Social & Website Links Quick Reference */}
+                        {(providerVideoLinks.length > 0 || providerSocialLinks.length > 0) && (
+                          <View
+                            style={[
+                              styles.extraLinksAuditBox,
+                              {
+                                backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                                borderColor: hairline,
+                              },
+                            ]}
+                          >
+                            {providerVideoLinks.length > 0 && (
+                              <View style={styles.extraLinksRow}>
+                                <Text style={[styles.extraLinksLabel, { color: secondaryText }]}>
+                                  Portfolio (Video):
+                                </Text>
+                                <View style={styles.extraLinksChips}>
+                                  {providerVideoLinks.map((vUrl, vIdx) => (
+                                    <TouchableOpacity
+                                      key={`vid_${vIdx}`}
+                                      style={[
+                                        styles.auditLinkPill,
+                                        { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                                      ]}
+                                      onPress={() => Linking.openURL(vUrl)}
+                                    >
+                                      <Text style={[styles.auditLinkPillTxt, { color: primaryText }]}>
+                                        ▶ Video #{vIdx + 1} ↗
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                              </View>
+                            )}
+
+                            {providerSocialLinks.length > 0 && (
+                              <View style={styles.extraLinksRow}>
+                                <Text style={[styles.extraLinksLabel, { color: secondaryText }]}>
+                                  Social & Website Links:
+                                </Text>
+                                <View style={styles.extraLinksChips}>
+                                  {providerSocialLinks.map((sUrl, sIdx) => (
+                                    <TouchableOpacity
+                                      key={`soc_${sIdx}`}
+                                      style={[
+                                        styles.auditLinkPill,
+                                        { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                                      ]}
+                                      onPress={() => Linking.openURL(sUrl)}
+                                    >
+                                      <Text style={[styles.auditLinkPillTxt, { color: primaryText }]}>
+                                        🔗 {detectPlatformLabel(sUrl)} ↗
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                              </View>
+                            )}
+                          </View>
+                        )}
 
                         {isRejectedView ? (
                           <View style={styles.decisionRow}>
@@ -1703,7 +1789,7 @@ export default function AdminDashboardScreen() {
           >
             <Text style={[styles.rejectModalTitle, { color: primaryText }]}>
               {rejectModal.targetType === 'work'
-                ? `Reject ${rejectModal.selectedIndices.length} Selected Photo(s)`
+                ? `Reject ${rejectModal.selectedIndices.length} Selected Portfolio (Photo)`
                 : 'Reject Business License'}
             </Text>
             <Text style={[styles.rejectModalSub, { color: secondaryText }]}>
@@ -2073,6 +2159,39 @@ const styles = StyleSheet.create({
   },
   photoZoomTxt: {
     fontSize: 13,
+  },
+
+  extraLinksAuditBox: {
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 14,
+    gap: 8,
+  },
+  extraLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  extraLinksLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  extraLinksChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  auditLinkPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  auditLinkPillTxt: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
 
   licInfoTxt: { fontSize: 13, lineHeight: 20, marginBottom: 2 },
