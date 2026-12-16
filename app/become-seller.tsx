@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Clean Service Provider Profile Editor — Subscription & Billing Moved to Pro Plans & Billing)
+// app/become-seller.tsx (3-Level Category Hierarchy: Main Single-Select + Multi-Select Sub & Sub-Sub Categories)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -70,125 +70,559 @@ const EXPERIENCE_OPTIONS = [
   '10+ years',
 ];
 
-const SUB_CATEGORIES_BY_MAIN: Record<string, string[]> = {
-  'Home Services & Cleaning': [
-    'House Cleaning',
-    'Air Conditioning',
-    'Plumbing',
-    'Electrical',
-    'Handyman',
-    'Pest Control',
-    'Appliance Repair',
-  ],
-  'Construction & Renovation': [
-    'House Renovation',
-    'Painting',
-    'Carpentry & Cabinet',
-    'Roofing & Waterproofing',
-    'Flooring & Tiling',
-    'Ceiling & Partition',
-    'Metal & Glass Works',
-  ],
-  'Automotive Services': [
-    'Car Repair & Maintenance',
-    'Car Aircond',
-    'Car Wash & Detailing',
-    'Tyre & Wheel',
-    'Car Accessories',
-    'Roadside Assistance',
-    'Motorcycle Services',
-  ],
-  'Moving & Logistics': [
-    'Moving Services',
-    'Lorry & Transportation',
-    'Delivery Services',
-    'Packing Services',
-    'Storage',
-  ],
-  'Business & Professional Services': [
-    'Accounting & Bookkeeping',
-    'Company Secretarial',
-    'Business Consulting',
-    'Human Resources',
-    'Legal Services',
-    'Insurance Services',
-    'Real Estate',
-  ],
-  'IT & Digital Technology': [
-    'Computer & IT Support',
-    'Networking',
-    'Website & App Development',
-    'Software & Automation',
-    'AI Services',
-    'Smart Home & Security Technology',
-  ],
-  'Design, Marketing & Creative': [
-    'Graphic Design',
-    'Digital Marketing',
-    'Website & UI Design',
-    'Writing & Translation',
-    'Video Production',
-    'Photography',
-    'Printing & Signage',
-  ],
-  'Events & Entertainment': [
-    'Event Planning',
-    'Event Catering',
-    'Event Equipment Rental',
-    'Entertainment',
-    'Event Decoration',
-  ],
-  'Education & Coaching': [
-    'Academic Tuition',
-    'Language Classes',
-    'Music Lessons',
-    'Sports Coaching',
-    'Professional Training',
-    'Arts & Hobbies',
-  ],
-  'Beauty & Personal Wellness': [
-    'Hair Services',
-    'Beauty Services',
-    'Nail Services',
-    'Massage & Spa',
-    'Personal Styling',
-  ],
-  'Healthcare & Caregiving': [
-    'Home Nursing',
-    'Caregiver',
-    'Physiotherapy',
-    'Fitness & Nutrition',
-    'Childcare',
-  ],
-  'Pet Services': [
-    'Pet Grooming',
-    'Pet Sitting',
-    'Pet Training',
-    'Pet Transportation',
-    'Pet Walking & Care',
-  ],
-  'Gardening & Outdoor Services': [
-    'Gardening',
-    'Landscape',
-    'Outdoor Cleaning',
-    'Swimming Pool',
-    'Solar Services',
-  ],
-  'Laundry & Garment Care': [
-    'Laundry',
-    'Tailoring & Alteration',
-    'Shoe & Bag Care',
-  ],
-  'Rental & Equipment Services': [
-    'Vehicle Rental',
-    'Construction Equipment',
-    'Home Equipment',
-    'Event Equipment',
-    'Space Rental',
-  ],
+const MAX_SUB_SUB_CATEGORIES = 10;
+
+// Complete 3-Level Category Hierarchy (Main -> Sub -> Sub-Sub) aligned with Search Directory
+const CATEGORY_HIERARCHY: Record<string, Record<string, string[]>> = {
+  'Home Services & Cleaning': {
+    'House Cleaning': [
+      'Regular House Cleaning',
+      'Deep Cleaning',
+      'Move-In / Move-Out Cleaning',
+      'Post-Renovation Cleaning',
+      'Kitchen Cleaning',
+      'Bathroom Cleaning',
+    ],
+    'Air Conditioning': [
+      'General Aircond Servicing',
+      'Chemical Cleaning',
+      'Aircond Repair',
+      'Aircond Installation',
+      'Gas Refill',
+    ],
+    'Plumbing': [
+      'Pipe Repair',
+      'Water Leakage Repair',
+      'Toilet Repair',
+      'Water Heater Installation',
+      'Water Pump Repair',
+    ],
+    'Electrical': [
+      'Electrical Wiring',
+      'Lighting Installation',
+      'Ceiling Fan Installation',
+      'Socket Installation',
+      'Electrical Repair',
+    ],
+    'Handyman': [
+      'Furniture Assembly',
+      'Door & Lock Repair',
+      'Wall Mounting',
+      'Minor Home Repairs',
+    ],
+    'Pest Control': [
+      'Termite Control',
+      'Cockroach Control',
+      'Mosquito Control',
+      'Rat Control',
+      'General Pest Control',
+    ],
+    'Appliance Repair': [
+      'Washing Machine Repair',
+      'Refrigerator Repair',
+      'Microwave Repair',
+      'Oven Repair',
+    ],
+  },
+  'Construction & Renovation': {
+    'House Renovation': [
+      'Full House Renovation',
+      'Kitchen Renovation',
+      'Bathroom Renovation',
+      'Office Renovation',
+      'Shop Renovation',
+    ],
+    'Painting': [
+      'Interior Painting',
+      'Exterior Painting',
+      'Roof Painting',
+      'Wall Repainting',
+    ],
+    'Carpentry & Cabinet': [
+      'Kitchen Cabinet',
+      'Wardrobe',
+      'Custom Furniture',
+      'Wooden Door',
+    ],
+    'Roofing & Waterproofing': [
+      'Roof Repair',
+      'Roof Replacement',
+      'Roof Leakage Repair',
+      'Waterproofing',
+    ],
+    'Flooring & Tiling': [
+      'Tile Installation',
+      'Vinyl Flooring',
+      'Wooden Flooring',
+      'Floor Polishing',
+    ],
+    'Ceiling & Partition': [
+      'Plaster Ceiling',
+      'Gypsum Board',
+      'Glass Partition',
+      'Office Partition',
+    ],
+    'Metal & Glass Works': [
+      'Welding',
+      'Metal Gate',
+      'Window Grill',
+      'Aluminium Window',
+      'Glass Door',
+    ],
+  },
+  'Automotive Services': {
+    'Car Repair & Maintenance': [
+      'Engine Repair',
+      'General Servicing',
+      'Brake Repair',
+      'Battery Replacement',
+      'Car Diagnostics',
+    ],
+    'Car Aircond': [
+      'Aircond Servicing',
+      'Aircond Repair',
+      'Gas Refill',
+    ],
+    'Car Wash & Detailing': [
+      'Basic Car Wash',
+      'Interior Detailing',
+      'Exterior Detailing',
+      'Ceramic Coating',
+      'Car Polishing',
+    ],
+    'Tyre & Wheel': [
+      'Tyre Replacement',
+      'Puncture Repair',
+      'Wheel Alignment',
+      'Wheel Balancing',
+    ],
+    'Car Accessories': [
+      'Dashcam Installation',
+      'Car Audio Installation',
+      'Window Tinting',
+      'Android Player Installation',
+    ],
+    'Roadside Assistance': [
+      'Car Towing',
+      'Jump Start',
+      'Emergency Tyre Change',
+      'Fuel Delivery',
+    ],
+    'Motorcycle Services': [
+      'Motorcycle Repair',
+      'Motorcycle Servicing',
+      'Motorcycle Tyre Replacement',
+    ],
+  },
+  'Moving & Logistics': {
+    'Moving Services': [
+      'House Moving',
+      'Office Moving',
+      'Apartment Moving',
+      'International Moving',
+    ],
+    'Lorry & Transportation': [
+      '1-Ton Lorry',
+      '3-Ton Lorry',
+      '5-Ton Lorry',
+      '10-Ton Lorry',
+      'Van Rental with Driver',
+    ],
+    'Delivery Services': [
+      'Same-Day Delivery',
+      'Furniture Delivery',
+      'Parcel Delivery',
+      'Document Delivery',
+    ],
+    'Packing Services': [
+      'House Packing',
+      'Office Packing',
+      'Unpacking',
+      'Furniture Wrapping',
+    ],
+    'Storage': [
+      'Self Storage',
+      'Warehouse Storage',
+      'Furniture Storage',
+    ],
+  },
+  'Business & Professional Services': {
+    'Accounting & Bookkeeping': [
+      'Bookkeeping',
+      'Tax Filing',
+      'Payroll',
+      'Financial Reporting',
+      'SST Services',
+    ],
+    'Company Secretarial': [
+      'Company Registration',
+      'SSM Registration Assistance',
+      'Annual Return Filing',
+      'Corporate Compliance',
+    ],
+    'Business Consulting': [
+      'Business Strategy',
+      'Business Planning',
+      'Market Research',
+      'Business Development',
+    ],
+    'Human Resources': [
+      'Recruitment',
+      'HR Consulting',
+      'Payroll Management',
+      'Employee Training',
+    ],
+    'Legal Services': [
+      'Legal Consultation',
+      'Contract Drafting',
+      'Conveyancing',
+      'Corporate Legal Services',
+    ],
+    'Insurance Services': [
+      'Motor Insurance',
+      'Business Insurance',
+      'General Insurance',
+      'Insurance Advisory',
+    ],
+    'Real Estate': [
+      'Property Agent',
+      'Property Rental',
+      'Property Management',
+      'Property Photography',
+    ],
+  },
+  'IT & Digital Technology': {
+    'Computer & IT Support': [
+      'Computer Repair',
+      'Laptop Repair',
+      'Data Recovery',
+      'Software Installation',
+      'IT Support',
+    ],
+    'Networking': [
+      'WiFi Installation',
+      'Network Cabling',
+      'Router Configuration',
+      'Server Setup',
+    ],
+    'Website & App Development': [
+      'Website Development',
+      'E-Commerce Website',
+      'Mobile App Development',
+      'Web Application',
+      'Website Maintenance',
+    ],
+    'Software & Automation': [
+      'Business Software',
+      'CRM Development',
+      'Workflow Automation',
+      'API Integration',
+    ],
+    'AI Services': [
+      'AI Chatbot',
+      'AI Automation',
+      'AI Application Development',
+      'AI Consulting',
+    ],
+    'Smart Home & Security Technology': [
+      'CCTV Installation',
+      'Smart Door Lock',
+      'Smart Home Automation',
+      'Alarm System',
+    ],
+  },
+  'Design, Marketing & Creative': {
+    'Graphic Design': [
+      'Logo Design',
+      'Business Card Design',
+      'Poster Design',
+      'Brochure Design',
+      'Packaging Design',
+      'Branding',
+    ],
+    'Digital Marketing': [
+      'SEO',
+      'Google Ads',
+      'Facebook Ads',
+      'TikTok Ads',
+      'Social Media Marketing',
+      'Email Marketing',
+    ],
+    'Website & UI Design': [
+      'Website Design',
+      'UI/UX Design',
+      'E-Commerce Design',
+    ],
+    'Writing & Translation': [
+      'Content Writing',
+      'Copywriting',
+      'Translation',
+      'Proofreading',
+      'Resume Writing',
+    ],
+    'Video Production': [
+      'Video Editing',
+      'Commercial Video',
+      'Corporate Video',
+      'Social Media Video',
+      'Animation',
+    ],
+    'Photography': [
+      'Product Photography',
+      'Corporate Photography',
+      'Portrait Photography',
+      'Event Photography',
+      'Drone Photography',
+    ],
+    'Printing & Signage': [
+      'Banner Printing',
+      'Sticker Printing',
+      'Signboard',
+      'T-Shirt Printing',
+    ],
+  },
+  'Events & Entertainment': {
+    'Event Planning': [
+      'Corporate Events',
+      'Birthday Parties',
+      'Wedding Planning',
+      'Product Launch',
+    ],
+    'Event Catering': [
+      'Wedding Catering',
+      'Buffet Catering',
+      'Corporate Catering',
+      'Private Chef',
+    ],
+    'Event Equipment Rental': [
+      'Tables & Chairs',
+      'Canopy',
+      'Sound System',
+      'Lighting System',
+      'Stage Rental',
+    ],
+    'Entertainment': [
+      'DJ',
+      'Live Band',
+      'Emcee',
+      'Magician',
+      'Party Entertainer',
+    ],
+    'Event Decoration': [
+      'Balloon Decoration',
+      'Wedding Decoration',
+      'Flower Arrangement',
+      'Stage Decoration',
+    ],
+  },
+  'Education & Coaching': {
+    'Academic Tuition': [
+      'Primary Tuition',
+      'Secondary Tuition',
+      'Mathematics',
+      'English',
+      'Science',
+      'Chinese',
+    ],
+    'Language Classes': [
+      'English',
+      'Mandarin',
+      'Bahasa Melayu',
+      'Japanese',
+      'Korean',
+    ],
+    'Music Lessons': [
+      'Piano',
+      'Guitar',
+      'Violin',
+      'Drums',
+      'Vocal Training',
+    ],
+    'Sports Coaching': [
+      'Basketball',
+      'Football',
+      'Badminton',
+      'Swimming',
+      'Tennis',
+    ],
+    'Professional Training': [
+      'Computer Training',
+      'Digital Marketing Training',
+      'Business Training',
+      'Leadership Training',
+    ],
+    'Arts & Hobbies': [
+      'Drawing',
+      'Painting',
+      'Dance',
+      'Craft Classes',
+    ],
+  },
+  'Beauty & Personal Wellness': {
+    'Hair Services': [
+      'Haircut',
+      'Hair Coloring',
+      'Hair Treatment',
+      'Hair Styling',
+    ],
+    'Beauty Services': [
+      'Facial',
+      'Skincare',
+      'Eyebrow Services',
+      'Eyelash Extension',
+      'Makeup',
+    ],
+    'Nail Services': [
+      'Manicure',
+      'Pedicure',
+      'Gel Nails',
+      'Nail Art',
+    ],
+    'Massage & Spa': [
+      'Body Massage',
+      'Foot Massage',
+      'Spa Services',
+    ],
+    'Personal Styling': [
+      'Personal Stylist',
+      'Wardrobe Consulting',
+      'Image Consulting',
+    ],
+  },
+  'Healthcare & Caregiving': {
+    'Home Nursing': [
+      'Home Nursing',
+      'Post-Surgery Care',
+      'Elderly Nursing',
+    ],
+    'Caregiver': [
+      'Elderly Caregiver',
+      'Disabled Care Support',
+      'Respite Care',
+    ],
+    'Physiotherapy': [
+      'Sports Physiotherapy',
+      'Rehabilitation',
+      'Mobility Training',
+    ],
+    'Fitness & Nutrition': [
+      'Personal Trainer',
+      'Fitness Coaching',
+      'Nutrition Consultation',
+      'Meal Planning',
+    ],
+    'Childcare': [
+      'Babysitting',
+      'Childcare Assistance',
+      'School Pickup',
+    ],
+  },
+  'Pet Services': {
+    'Pet Grooming': [
+      'Dog Grooming',
+      'Cat Grooming',
+      'Pet Bathing',
+    ],
+    'Pet Sitting': [
+      'Pet Boarding',
+      'Pet Daycare',
+      'Home Pet Sitting',
+    ],
+    'Pet Training': [
+      'Dog Training',
+      'Puppy Training',
+      'Behaviour Training',
+    ],
+    'Pet Transportation': [
+      'Pet Taxi',
+      'Pet Relocation',
+    ],
+    'Pet Walking & Care': [
+      'Dog Walking',
+      'Pet Feeding',
+      'Pet Photography',
+    ],
+  },
+  'Gardening & Outdoor Services': {
+    'Gardening': [
+      'Lawn Mowing',
+      'Tree Trimming',
+      'Garden Maintenance',
+      'Weed Removal',
+    ],
+    'Landscape': [
+      'Landscape Design',
+      'Garden Installation',
+      'Irrigation System',
+    ],
+    'Outdoor Cleaning': [
+      'Pressure Washing',
+      'Roof Cleaning',
+      'Exterior Wall Cleaning',
+    ],
+    'Swimming Pool': [
+      'Pool Cleaning',
+      'Pool Maintenance',
+      'Pool Repair',
+    ],
+    'Solar Services': [
+      'Solar Panel Cleaning',
+      'Solar Panel Installation',
+      'Solar System Maintenance',
+    ],
+  },
+  'Laundry & Garment Care': {
+    'Laundry': [
+      'Wash & Fold',
+      'Dry Cleaning',
+      'Laundry Pickup & Delivery',
+      'Ironing',
+    ],
+    'Tailoring & Alteration': [
+      'Clothes Alteration',
+      'Suit Alteration',
+      'Dress Alteration',
+      'Custom Tailoring',
+    ],
+    'Shoe & Bag Care': [
+      'Shoe Cleaning',
+      'Shoe Repair',
+      'Bag Cleaning',
+      'Bag Repair',
+    ],
+  },
+  'Rental & Equipment Services': {
+    'Vehicle Rental': [
+      'Car Rental',
+      'Van Rental',
+      'Lorry Rental',
+      'Motorcycle Rental',
+    ],
+    'Construction Equipment': [
+      'Excavator Rental',
+      'Scaffolding Rental',
+      'Power Tools Rental',
+    ],
+    'Home Equipment': [
+      'Cleaning Equipment',
+      'Furniture Rental',
+      'Appliance Rental',
+    ],
+    'Event Equipment': [
+      'Tables & Chairs',
+      'Canopy',
+      'Sound & Lighting',
+    ],
+    'Space Rental': [
+      'Meeting Room',
+      'Event Space',
+      'Studio Rental',
+      'Storage Space',
+    ],
+  },
 };
 
-const SERVICE_CATEGORIES = Object.keys(SUB_CATEGORIES_BY_MAIN);
+const SERVICE_CATEGORIES = Object.keys(CATEGORY_HIERARCHY);
 
 const OFFICIAL_LICENSE_TYPES: Record<'Malaysia' | 'Singapore', string[]> = {
   Malaysia: [
@@ -523,8 +957,10 @@ export default function BecomeSellerScreen() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
 
+  // 3-Level Category States: Main (Single) -> Sub (Multi) -> Sub-Sub (Multi up to 10)
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
-  const [subCategory, setSubCategory] = useState('');
+  const [selectedSubCats, setSelectedSubCats] = useState<string[]>([]);
+  const [selectedSubSubCats, setSelectedSubSubCats] = useState<string[]>([]);
 
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
@@ -561,7 +997,6 @@ export default function BecomeSellerScreen() {
   const [videoLinks, setVideoLinks] = useState<string[]>(['']);
 
   const [isCatOpen, setIsCatOpen] = useState(false);
-  const [isSubCatOpen, setIsSubCatOpen] = useState(false);
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isStartTimeOpen, setIsStartTimeOpen] = useState(false);
   const [isEndTimeOpen, setIsEndTimeOpen] = useState(false);
@@ -587,10 +1022,33 @@ export default function BecomeSellerScreen() {
       resolvedMainCat = data.primary_category;
       setPrimaryCategory(data.primary_category);
     }
-    const validSubs = SUB_CATEGORIES_BY_MAIN[resolvedMainCat] || [];
-    if (data.sub_category && validSubs.includes(data.sub_category)) {
-      setSubCategory(data.sub_category);
-    }
+
+    const subMap = CATEGORY_HIERARCHY[resolvedMainCat] || {};
+    const validSubKeys = Object.keys(subMap);
+    const savedSubs = parseJsonArray(data.sub_category).filter((s) => validSubKeys.includes(s));
+    setSelectedSubCats(savedSubs);
+
+    // Restore Sub-Sub Categories from sub_sub_categories column or matched items in skills_and_expertise
+    const allValidSubSubsUnderMain = new Set<string>();
+    validSubKeys.forEach((sk) => {
+      (subMap[sk] || []).forEach((ssk) => allValidSubSubsUnderMain.add(ssk));
+    });
+
+    const explicitSubSubs = parseJsonArray(data.sub_sub_categories).filter((item) =>
+      allValidSubSubsUnderMain.has(item)
+    );
+    const skillTokens = parseJsonArray(data.skills_and_expertise);
+    const matchedFromSkills = skillTokens.filter((t) => allValidSubSubsUnderMain.has(t));
+    const mergedSubSubs = Array.from(new Set([...explicitSubSubs, ...matchedFromSkills])).slice(
+      0,
+      MAX_SUB_SUB_CATEGORIES
+    );
+    setSelectedSubSubCats(mergedSubSubs);
+
+    // Keep extra non-category custom skills in the manual skills input
+    const subSubSet = new Set(mergedSubSubs);
+    const remainingExtraSkills = skillTokens.filter((t) => !subSubSet.has(t));
+    setSkills(remainingExtraSkills.join(', '));
 
     const rawCountry = (data.country || 'Malaysia').split('·')[0].trim();
     const resolvedCountry: 'Malaysia' | 'Singapore' = rawCountry === 'Singapore' ? 'Singapore' : 'Malaysia';
@@ -634,7 +1092,6 @@ export default function BecomeSellerScreen() {
       }
     }
 
-    setSkills(data.skills_and_expertise || '');
     if (data.work_experience) setWorkExp(data.work_experience);
     setEducation(data.education || '');
     setLicenseType(data.license_type || OFFICIAL_LICENSE_TYPES[resolvedCountry][0]);
@@ -685,7 +1142,9 @@ export default function BecomeSellerScreen() {
     fetchProfile();
   }, []);
 
-  const availableSubCategories = SUB_CATEGORIES_BY_MAIN[primaryCategory] || [];
+  const currentSubCategoryDict = CATEGORY_HIERARCHY[primaryCategory] || {};
+  const availableSubCategoryKeys = Object.keys(currentSubCategoryDict);
+
   const locationDict = country === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
   const availableStates = Object.keys(locationDict);
   const currentStateDistricts = locationDict[serviceState] || [];
@@ -708,19 +1167,77 @@ export default function BecomeSellerScreen() {
 
   const strengthFields = [
     displayName,
+    selectedSubCats.length > 0 ? 'ok' : '',
     finalLangPreview,
     title,
     finalAreasPreview.length > 0 ? 'ok' : '',
     about,
     servicesOffered,
     formattedServiceHours,
-    skills,
+    selectedSubSubCats.length > 0 || skills.trim() ? 'ok' : '',
     workExp,
-    certifications,
     hasPortfolioEvidence ? 'ok' : '',
   ];
   const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
   const strengthPct = Math.round((filledCount / 11) * 100);
+
+  // Toggle a Sub Category (Level 2)
+  const toggleSubCategory = (subName: string) => {
+    setFeedback(null);
+    if (selectedSubCats.includes(subName)) {
+      const nextSubs = selectedSubCats.filter((s) => s !== subName);
+      setSelectedSubCats(nextSubs);
+
+      // Remove Sub-Sub items that no longer belong to any remaining selected Sub-Category
+      const stillValidSet = new Set<string>();
+      nextSubs.forEach((s) => {
+        (currentSubCategoryDict[s] || []).forEach((item) => stillValidSet.add(item));
+      });
+      setSelectedSubSubCats((prev) => prev.filter((item) => stillValidSet.has(item)));
+    } else {
+      setSelectedSubCats([...selectedSubCats, subName]);
+    }
+  };
+
+  // Toggle a Sub-Sub Category (Level 3) with max cap
+  const toggleSubSubCategory = (itemName: string) => {
+    setFeedback(null);
+    if (selectedSubSubCats.includes(itemName)) {
+      setSelectedSubSubCats(selectedSubSubCats.filter((i) => i !== itemName));
+      return;
+    }
+    if (selectedSubSubCats.length >= MAX_SUB_SUB_CATEGORIES) {
+      showBanner(
+        'error',
+        `You can select up to ${MAX_SUB_SUB_CATEGORIES} specific services. Remove one first to add another.`
+      );
+      return;
+    }
+    setSelectedSubSubCats([...selectedSubSubCats, itemName]);
+  };
+
+  // Select All / Clear All Sub-Sub items within a single Sub-Category group
+  const toggleAllInSubGroup = (subName: string) => {
+    setFeedback(null);
+    const groupItems = currentSubCategoryDict[subName] || [];
+    const allSelected = groupItems.every((item) => selectedSubSubCats.includes(item));
+
+    if (allSelected) {
+      const groupSet = new Set(groupItems);
+      setSelectedSubSubCats(selectedSubSubCats.filter((item) => !groupSet.has(item)));
+    } else {
+      const merged = Array.from(new Set([...selectedSubSubCats, ...groupItems]));
+      if (merged.length > MAX_SUB_SUB_CATEGORIES) {
+        setSelectedSubSubCats(merged.slice(0, MAX_SUB_SUB_CATEGORIES));
+        showBanner(
+          'error',
+          `Selected up to the maximum limit of ${MAX_SUB_SUB_CATEGORIES} specific services.`
+        );
+      } else {
+        setSelectedSubSubCats(merged);
+      }
+    }
+  };
 
   const pickAvatar = async () => {
     setFeedback(null);
@@ -984,8 +1501,13 @@ export default function BecomeSellerScreen() {
       return;
     }
 
-    if (!subCategory.trim()) {
-      showBanner('error', 'Please choose a Sub Service Category.');
+    if (selectedSubCats.length === 0) {
+      showBanner('error', `Please select at least one Sub Service Category under ${primaryCategory}.`);
+      return;
+    }
+
+    if (selectedSubSubCats.length === 0) {
+      showBanner('error', 'Please select at least one specific Sub-Sub Service Category.');
       return;
     }
 
@@ -1003,11 +1525,6 @@ export default function BecomeSellerScreen() {
 
     if (!servicesOffered.trim()) {
       showBanner('error', 'Please fill in Services Offered.');
-      return;
-    }
-
-    if (!skills.trim()) {
-      showBanner('error', 'Please enter your main skills.');
       return;
     }
 
@@ -1038,6 +1555,15 @@ export default function BecomeSellerScreen() {
       );
       const hasAnyApproved = approvedImages.length > 0;
 
+      // Combine selected Sub-Sub-Categories + extra custom skills so search & filters match immediately
+      const manualSkillTokens = skills
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const combinedSkillsString = Array.from(
+        new Set([...selectedSubSubCats, ...manualSkillTokens])
+      ).join(', ');
+
       const baseUpdates: Record<string, any> = {
         id: session.user.id,
         avatar_url: avatarUrl,
@@ -1045,7 +1571,8 @@ export default function BecomeSellerScreen() {
         full_name: displayName.trim(),
         whatsapp_number: cleanWa,
         primary_category: primaryCategory,
-        sub_category: subCategory.trim(),
+        sub_category: selectedSubCats.join(', '),
+        sub_sub_categories: selectedSubSubCats,
         speak_language: finalLangs.join(', '),
         title: title.trim(),
         country: formattedCountrySummary,
@@ -1054,7 +1581,7 @@ export default function BecomeSellerScreen() {
         about: about.trim(),
         services_offered: servicesOffered.trim(),
         service_hours: formattedServiceHours,
-        skills_and_expertise: skills.trim(),
+        skills_and_expertise: combinedSkillsString,
         work_experience: workExp,
         education: education.trim(),
         license_type: licenseType,
@@ -1070,7 +1597,9 @@ export default function BecomeSellerScreen() {
 
       const { error } = await supabase.from('profiles').upsert(baseUpdates);
       if (error) {
+        // Fallback if sub_sub_categories / service_hours / services_offered columns differ in DB
         const {
+          sub_sub_categories,
           service_hours,
           services_offered,
           ...safeUpdates
@@ -1211,9 +1740,12 @@ export default function BecomeSellerScreen() {
               <View style={[styles.progressFill, { width: `${strengthPct}%`, backgroundColor: colors.brand }]} />
             </View>
             <Text style={[styles.strengthHint, { color: secondaryText }]}>
-              {finalAreasPreview.length > 0 && about.trim() && servicesOffered.trim() && skills.trim()
+              {finalAreasPreview.length > 0 &&
+              about.trim() &&
+              servicesOffered.trim() &&
+              selectedSubSubCats.length > 0
                 ? 'Your profile is ready! Customers can view your work and contact you.'
-                : 'Select your categories, working hours, areas & work photos to attract customers.'}
+                : 'Select your categories, specialties, working hours & areas to attract customers.'}
             </Text>
           </View>
 
@@ -1245,14 +1777,14 @@ export default function BecomeSellerScreen() {
             </Text>
           </View>
 
-          {/* Section 1: Basic Info & WhatsApp */}
+          {/* Section 1: Basic Info, 3-Level Service Categories & WhatsApp */}
           <View
             style={[
               styles.formBox,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>1. Basic Info & WhatsApp</Text>
+            <Text style={styles.sectionHeader}>1. Basic Info, Categories & WhatsApp</Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>
               Your Name or Company Name <Text style={{ color: '#EF4444' }}>*</Text>
@@ -1265,15 +1797,13 @@ export default function BecomeSellerScreen() {
               onChangeText={setDisplayName}
             />
 
+            {/* LEVEL 1: Main Service Category (Single Select) */}
             <Text style={[styles.label, { color: secondaryText }]}>
               Main Service Category <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
             <TouchableOpacity
               style={triggerThemedStyle}
-              onPress={() => {
-                setIsCatOpen(!isCatOpen);
-                setIsSubCatOpen(false);
-              }}
+              onPress={() => setIsCatOpen(!isCatOpen)}
             >
               <Text style={[styles.dropdownTriggerTxt, { color: primaryText }]} numberOfLines={1}>
                 {primaryCategory}
@@ -1291,7 +1821,8 @@ export default function BecomeSellerScreen() {
                     onPress={() => {
                       if (cat !== primaryCategory) {
                         setPrimaryCategory(cat);
-                        setSubCategory('');
+                        setSelectedSubCats([]);
+                        setSelectedSubSubCats([]);
                       }
                       setIsCatOpen(false);
                     }}
@@ -1314,60 +1845,201 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <Text style={[styles.label, { color: secondaryText }]}>
-              Sub Service Category <Text style={{ color: '#EF4444' }}>*</Text>
-            </Text>
-            <TouchableOpacity
-              style={triggerThemedStyle}
-              onPress={() => {
-                setIsSubCatOpen(!isSubCatOpen);
-                setIsCatOpen(false);
-              }}
-            >
-              <Text
-                style={[
-                  styles.dropdownTriggerTxt,
-                  { color: subCategory ? primaryText : colors.textMuted },
-                  !subCategory && { fontWeight: '500' },
-                ]}
-                numberOfLines={1}
-              >
-                {subCategory || `Choose sub category under ${primaryCategory}...`}
+            {/* LEVEL 2: Sub Service Category (Multi-Select Toggle Pills) */}
+            <View style={styles.catStepHeaderRow}>
+              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                Sub Service Category (Select 1 or more) <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
-              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
-                {isSubCatOpen ? '▲' : '▼'}
+              <Text style={[styles.countMiniBadge, { color: secondaryText }]}>
+                {selectedSubCats.length} selected
               </Text>
-            </TouchableOpacity>
-            <Text style={[styles.subHelper, { color: secondaryText, marginTop: 5 }]}>
-              Displays your specialty badge on your page so matching customers find you faster.
+            </View>
+            <Text style={[styles.subHelper, { color: secondaryText }]}>
+              Tap all specialties you cover under {primaryCategory}.
             </Text>
-            {isSubCatOpen && (
-              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
-                {availableSubCategories.map((sub) => (
+
+            <View style={styles.chipsContainer}>
+              {availableSubCategoryKeys.map((subName) => {
+                const isSelected = selectedSubCats.includes(subName);
+                return (
                   <TouchableOpacity
-                    key={sub}
-                    style={[styles.menuItemRow, { borderBottomColor: hairline }]}
-                    onPress={() => {
-                      setSubCategory(sub);
-                      setIsSubCatOpen(false);
-                    }}
+                    key={subName}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.subCatPill,
+                      {
+                        backgroundColor: isSelected
+                          ? isDark
+                            ? '#27272C'
+                            : '#18181B'
+                          : colors.surfaceMuted,
+                        borderColor: isSelected
+                          ? isDark
+                            ? '#FDCB02'
+                            : '#18181B'
+                          : colors.borderStrong,
+                      },
+                    ]}
+                    onPress={() => toggleSubCategory(subName)}
                   >
                     <Text
                       style={[
-                        styles.menuItemText,
-                        { color: secondaryText },
-                        subCategory === sub && {
-                          fontWeight: '800',
-                          color: isDark ? colors.brand : '#222325',
+                        styles.subCatPillTxt,
+                        {
+                          color: isSelected
+                            ? isDark
+                              ? '#FDCB02'
+                              : '#FFFFFF'
+                            : primaryText,
                         },
                       ]}
                     >
-                      {subCategory === sub ? '✓ ' : ''}
-                      {sub}
+                      {isSelected ? '✓ ' : '+ '}
+                      {subName}
                     </Text>
                   </TouchableOpacity>
-                ))}
-              </ScrollView>
+                );
+              })}
+            </View>
+
+            {/* LEVEL 3: Sub-Sub Service Category (Grouped Multi-Select Chips up to 10) */}
+            <View style={styles.catStepHeaderRow}>
+              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                Sub-Sub Service Category (Specific Services) <Text style={{ color: '#EF4444' }}>*</Text>
+              </Text>
+              <Text
+                style={[
+                  styles.countMiniBadge,
+                  {
+                    color:
+                      selectedSubSubCats.length >= MAX_SUB_SUB_CATEGORIES
+                        ? '#D97706'
+                        : secondaryText,
+                  },
+                ]}
+              >
+                {selectedSubSubCats.length} / {MAX_SUB_SUB_CATEGORIES} max
+              </Text>
+            </View>
+
+            {selectedSubCats.length === 0 ? (
+              <View
+                style={[
+                  styles.emptyCatGuideBox,
+                  { backgroundColor: colors.surfaceMuted, borderColor: hairline },
+                ]}
+              >
+                <Text style={[styles.emptyCatGuideTxt, { color: secondaryText }]}>
+                  👆 Tap one or more Sub Service Categories above to choose your specific services.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.subSubGroupsStack}>
+                {/* Selected Summary Bar with Quick Remove */}
+                {selectedSubSubCats.length > 0 && (
+                  <View
+                    style={[
+                      styles.selectedSummaryBox,
+                      {
+                        backgroundColor: isDark ? '#242117' : '#FFFDF5',
+                        borderColor: '#FDCB02',
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.selectedSummaryLabel, { color: primaryText }]}>
+                      Selected Services ({selectedSubSubCats.length}/{MAX_SUB_SUB_CATEGORIES}):
+                    </Text>
+                    <View style={styles.selectedSummaryChips}>
+                      {selectedSubSubCats.map((item) => (
+                        <TouchableOpacity
+                          key={`sel_${item}`}
+                          activeOpacity={0.8}
+                          style={styles.selectedTagChip}
+                          onPress={() => toggleSubSubCategory(item)}
+                        >
+                          <Text style={styles.selectedTagChipTxt}>{item} ✕</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {/* Grouped Sub-Sub Categories per Selected Sub Category */}
+                {selectedSubCats.map((subName) => {
+                  const subSubOptions = currentSubCategoryDict[subName] || [];
+                  const allInGroupSelected =
+                    subSubOptions.length > 0 &&
+                    subSubOptions.every((item) => selectedSubSubCats.includes(item));
+
+                  return (
+                    <View
+                      key={`grp_${subName}`}
+                      style={[
+                        styles.subSubGroupCard,
+                        {
+                          backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+                          borderColor: hairline,
+                        },
+                      ]}
+                    >
+                      <View style={styles.subSubGroupHeader}>
+                        <Text style={[styles.subSubGroupTitle, { color: primaryText }]}>
+                          {subName}
+                        </Text>
+                        <TouchableOpacity onPress={() => toggleAllInSubGroup(subName)}>
+                          <Text
+                            style={[
+                              styles.selectAllTxt,
+                              { color: isDark ? colors.brand : '#222325' },
+                            ]}
+                          >
+                            {allInGroupSelected ? 'Clear' : 'Select All'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={styles.chipsContainer}>
+                        {subSubOptions.map((item) => {
+                          const active = selectedSubSubCats.includes(item);
+                          return (
+                            <TouchableOpacity
+                              key={item}
+                              activeOpacity={0.8}
+                              style={[
+                                styles.areaChip,
+                                {
+                                  backgroundColor: active
+                                    ? colors.brandSoft
+                                    : colors.surface,
+                                  borderColor: active ? colors.brand : colors.borderStrong,
+                                },
+                              ]}
+                              onPress={() => toggleSubSubCategory(item)}
+                            >
+                              <Text
+                                style={[
+                                  styles.areaChipTxt,
+                                  {
+                                    color: active
+                                      ? isDark
+                                        ? colors.brand
+                                        : '#18181B'
+                                      : secondaryText,
+                                  },
+                                  active && { fontWeight: '800' },
+                                ]}
+                              >
+                                {active ? '✓ ' : '+ '}
+                                {item}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
             )}
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
@@ -1668,11 +2340,11 @@ export default function BecomeSellerScreen() {
             </View>
 
             <Text style={[styles.label, { color: secondaryText }]}>
-              Main Skills (separate with commas) <Text style={{ color: '#EF4444' }}>*</Text>
+              Additional Skills or Keywords (Optional, separate with commas)
             </Text>
             <TextInput
               style={inputThemedStyle}
-              placeholder="e.g. Aircond Chemical Wash, Gas Refill, Wiring, Plumbing"
+              placeholder="e.g. Inverter Specialist, Same-Day Service, Heavy Duty Equipment"
               placeholderTextColor={colors.textMuted}
               value={skills}
               onChangeText={setSkills}
@@ -2387,6 +3059,86 @@ const styles = StyleSheet.create({
   menuGroupTitle: { fontSize: 10, fontWeight: '800', padding: 6, textTransform: 'uppercase' },
   menuItemRow: { padding: 11, borderBottomWidth: 1 },
   menuItemText: { fontSize: 13 },
+
+  // 3-Level Category Multi-Select Styles
+  catStepHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  countMiniBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  subCatPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  subCatPillTxt: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  emptyCatGuideBox: {
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    marginTop: 2,
+  },
+  emptyCatGuideTxt: {
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  subSubGroupsStack: {
+    gap: 12,
+    marginTop: 4,
+  },
+  selectedSummaryBox: {
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  selectedSummaryLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  selectedSummaryChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  selectedTagChip: {
+    backgroundColor: '#18181B',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  selectedTagChipTxt: {
+    color: '#FDCB02',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  subSubGroupCard: {
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  subSubGroupHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  subSubGroupTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+
   timeRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
   miniTimeLabel: { fontSize: 11, fontWeight: '700', marginBottom: 4 },
   hoursPreviewBox: {
