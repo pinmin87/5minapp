@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Option A: Service Category -> Service Type -> Specific Services 3-Level Multi-Select)
+// app/become-seller.tsx (5-Section Layout: 1. Basic Info -> 2. Service Category, Type & Specific Services -> 3. About & Photos -> 4. Areas -> 5. License)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -957,7 +957,7 @@ export default function BecomeSellerScreen() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
 
-  // 3-Level Category States (Option A): Service Category (Single) -> Service Type (Multi) -> Specific Services (Multi up to 10)
+  // Section 2: Service Category (Single) -> Service Type (Multi) -> Specific Services (Multi up to 10)
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
   const [selectedSubCats, setSelectedSubCats] = useState<string[]>([]);
   const [selectedSubSubCats, setSelectedSubSubCats] = useState<string[]>([]);
@@ -1498,6 +1498,13 @@ export default function BecomeSellerScreen() {
       return;
     }
 
+    const finalLangs = [...selectedLangs];
+    if (customLang.trim()) finalLangs.push(customLang.trim());
+    if (finalLangs.length === 0) {
+      showBanner('error', 'Please choose at least one language.');
+      return;
+    }
+
     if (selectedSubCats.length === 0) {
       showBanner('error', `Please select at least one Service Type under ${primaryCategory}.`);
       return;
@@ -1505,13 +1512,6 @@ export default function BecomeSellerScreen() {
 
     if (selectedSubSubCats.length === 0) {
       showBanner('error', 'Please select at least one Specific Service.');
-      return;
-    }
-
-    const finalLangs = [...selectedLangs];
-    if (customLang.trim()) finalLangs.push(customLang.trim());
-    if (finalLangs.length === 0) {
-      showBanner('error', 'Please choose at least one language.');
       return;
     }
 
@@ -1772,14 +1772,14 @@ export default function BecomeSellerScreen() {
             </Text>
           </View>
 
-          {/* Section 1: Basic Info, Categories & WhatsApp */}
+          {/* Section 1: Basic Info & WhatsApp */}
           <View
             style={[
               styles.formBox,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>1. Basic Info, Categories & WhatsApp</Text>
+            <Text style={styles.sectionHeader}>1. Basic Info & WhatsApp</Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>
               Your Name or Company Name <Text style={{ color: '#EF4444' }}>*</Text>
@@ -1791,6 +1791,120 @@ export default function BecomeSellerScreen() {
               value={displayName}
               onChangeText={setDisplayName}
             />
+
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
+              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
+                WhatsApp Number (with 60 or 65, no extra 0)
+              </Text>
+              {!isSubscribed && (
+                <View style={styles.proMiniTag}>
+                  <Text style={styles.proMiniTagTxt}>PRO</Text>
+                </View>
+              )}
+            </View>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
+              placeholderTextColor={colors.textMuted}
+              value={whatsappNumber}
+              onChangeText={setWhatsappNumber}
+              keyboardType="phone-pad"
+            />
+            <Text style={[styles.subHelper, { color: secondaryText, marginTop: 4 }]}>
+              {isSubscribed
+                ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
+                : 'Hidden on Free Plan. Subscribe in Pro Plans & Ads Boost to show your WhatsApp button.'}
+            </Text>
+
+            <Text style={[styles.label, { color: secondaryText }]}>
+              Languages You Speak <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <TouchableOpacity style={triggerThemedStyle} onPress={() => setIsLangOpen(!isLangOpen)}>
+              <Text style={[styles.dropdownTriggerTxt, { color: primaryText }]} numberOfLines={1}>
+                {selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Choose languages...'}
+              </Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isLangOpen ? '▲' : '▼'}
+              </Text>
+            </TouchableOpacity>
+
+            {isLangOpen && (
+              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
+                <Text
+                  style={[
+                    styles.menuGroupTitle,
+                    { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
+                  ]}
+                >
+                  Common Languages
+                </Text>
+                {POPULAR_LANGS.map((lang) => (
+                  <TouchableOpacity
+                    key={lang}
+                    style={[styles.menuItemRow, { borderBottomColor: hairline }]}
+                    onPress={() => toggleLanguage(lang)}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: secondaryText },
+                        selectedLangs.includes(lang) && {
+                          fontWeight: '800',
+                          color: isDark ? colors.brand : '#222325',
+                        },
+                      ]}
+                    >
+                      {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <Text
+                  style={[
+                    styles.menuGroupTitle,
+                    { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
+                  ]}
+                >
+                  Other Languages
+                </Text>
+                {OTHER_LANGS.map((lang) => (
+                  <TouchableOpacity
+                    key={lang}
+                    style={[styles.menuItemRow, { borderBottomColor: hairline }]}
+                    onPress={() => toggleLanguage(lang)}
+                  >
+                    <Text
+                      style={[
+                        styles.menuItemText,
+                        { color: secondaryText },
+                        selectedLangs.includes(lang) && {
+                          fontWeight: '800',
+                          color: isDark ? colors.brand : '#222325',
+                        },
+                      ]}
+                    >
+                      {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+            <TextInput
+              style={[...inputThemedStyle, { marginTop: 8 }]}
+              placeholder="Other language (optional)"
+              placeholderTextColor={colors.textMuted}
+              value={customLang}
+              onChangeText={setCustomLang}
+            />
+          </View>
+
+          {/* Section 2: Service Category, Service Type & Specific Services */}
+          <View
+            style={[
+              styles.formBox,
+              { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={styles.sectionHeader}>2. Service Category & Specialties</Text>
 
             {/* LEVEL 1: Service Category (Single Select) */}
             <Text style={[styles.label, { color: secondaryText }]}>
@@ -2042,120 +2156,16 @@ export default function BecomeSellerScreen() {
                 })}
               </View>
             )}
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 6 }}>
-              <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                WhatsApp Number (with 60 or 65, no extra 0)
-              </Text>
-              {!isSubscribed && (
-                <View style={styles.proMiniTag}>
-                  <Text style={styles.proMiniTagTxt}>PRO</Text>
-                </View>
-              )}
-            </View>
-            <TextInput
-              style={inputThemedStyle}
-              placeholder={country === 'Malaysia' ? 'e.g. 60123456789' : 'e.g. 6591234567'}
-              placeholderTextColor={colors.textMuted}
-              value={whatsappNumber}
-              onChangeText={setWhatsappNumber}
-              keyboardType="phone-pad"
-            />
-            <Text style={[styles.subHelper, { color: secondaryText, marginTop: 4 }]}>
-              {isSubscribed
-                ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
-                : 'Hidden on Free Plan. Subscribe in Pro Plans & Ads Boost to show your WhatsApp button.'}
-            </Text>
-
-            <Text style={[styles.label, { color: secondaryText }]}>
-              Languages You Speak <Text style={{ color: '#EF4444' }}>*</Text>
-            </Text>
-            <TouchableOpacity style={triggerThemedStyle} onPress={() => setIsLangOpen(!isLangOpen)}>
-              <Text style={[styles.dropdownTriggerTxt, { color: primaryText }]} numberOfLines={1}>
-                {selectedLangs.length > 0 ? selectedLangs.join(', ') : 'Choose languages...'}
-              </Text>
-              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
-                {isLangOpen ? '▲' : '▼'}
-              </Text>
-            </TouchableOpacity>
-
-            {isLangOpen && (
-              <ScrollView style={menuBoxThemedStyle} nestedScrollEnabled>
-                <Text
-                  style={[
-                    styles.menuGroupTitle,
-                    { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
-                  ]}
-                >
-                  Common Languages
-                </Text>
-                {POPULAR_LANGS.map((lang) => (
-                  <TouchableOpacity
-                    key={lang}
-                    style={[styles.menuItemRow, { borderBottomColor: hairline }]}
-                    onPress={() => toggleLanguage(lang)}
-                  >
-                    <Text
-                      style={[
-                        styles.menuItemText,
-                        { color: secondaryText },
-                        selectedLangs.includes(lang) && {
-                          fontWeight: '800',
-                          color: isDark ? colors.brand : '#222325',
-                        },
-                      ]}
-                    >
-                      {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-                <Text
-                  style={[
-                    styles.menuGroupTitle,
-                    { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
-                  ]}
-                >
-                  Other Languages
-                </Text>
-                {OTHER_LANGS.map((lang) => (
-                  <TouchableOpacity
-                    key={lang}
-                    style={[styles.menuItemRow, { borderBottomColor: hairline }]}
-                    onPress={() => toggleLanguage(lang)}
-                  >
-                    <Text
-                      style={[
-                        styles.menuItemText,
-                        { color: secondaryText },
-                        selectedLangs.includes(lang) && {
-                          fontWeight: '800',
-                          color: isDark ? colors.brand : '#222325',
-                        },
-                      ]}
-                    >
-                      {selectedLangs.includes(lang) ? '✓ ' : '+ '} {lang}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
-            <TextInput
-              style={[...inputThemedStyle, { marginTop: 8 }]}
-              placeholder="Other language (optional)"
-              placeholderTextColor={colors.textMuted}
-              value={customLang}
-              onChangeText={setCustomLang}
-            />
           </View>
 
-          {/* Section 2: Separated About & Services Offered, Hours & Work Photos */}
+          {/* Section 3: About, Services, Hours & Photos */}
           <View
             style={[
               styles.formBox,
               { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>2. About, Services, Hours & Photos</Text>
+            <Text style={styles.sectionHeader}>3. About, Services, Hours & Photos</Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>Short Headline</Text>
             <TextInput
@@ -2619,14 +2629,14 @@ export default function BecomeSellerScreen() {
             </View>
           </View>
 
-          {/* Section 3: Where You Work */}
+          {/* Section 4: Where You Work */}
           <View
             style={[
               styles.formBox,
               { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>3. Where You Work (Service Areas)</Text>
+            <Text style={styles.sectionHeader}>4. Where You Work (Service Areas)</Text>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
               Choose the state and areas you cover so nearby customers can find you.
             </Text>
@@ -2780,7 +2790,7 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          {/* Section 4: Business License (Verification Requires Pro Plan) */}
+          {/* Section 5: Business License (Verification Requires Pro Plan) */}
           <View
             style={[
               styles.formBox,
@@ -2792,7 +2802,7 @@ export default function BecomeSellerScreen() {
             ]}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>4. Business License (Pro Verify)</Text>
+              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>5. Business License (Pro Verify)</Text>
               <View
                 style={[
                   styles.verifyBadge,
