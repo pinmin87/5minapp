@@ -1,4 +1,4 @@
-// app/become-seller.tsx (3-Level Category Hierarchy: Main Single-Select + Multi-Select Sub & Sub-Sub Categories)
+// app/become-seller.tsx (Option A: Service Category -> Service Type -> Specific Services 3-Level Multi-Select)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -72,7 +72,7 @@ const EXPERIENCE_OPTIONS = [
 
 const MAX_SUB_SUB_CATEGORIES = 10;
 
-// Complete 3-Level Category Hierarchy (Main -> Sub -> Sub-Sub) aligned with Search Directory
+// Complete 3-Level Category Hierarchy (Service Category -> Service Type -> Specific Services)
 const CATEGORY_HIERARCHY: Record<string, Record<string, string[]>> = {
   'Home Services & Cleaning': {
     'House Cleaning': [
@@ -957,7 +957,7 @@ export default function BecomeSellerScreen() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
 
-  // 3-Level Category States: Main (Single) -> Sub (Multi) -> Sub-Sub (Multi up to 10)
+  // 3-Level Category States (Option A): Service Category (Single) -> Service Type (Multi) -> Specific Services (Multi up to 10)
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
   const [selectedSubCats, setSelectedSubCats] = useState<string[]>([]);
   const [selectedSubSubCats, setSelectedSubSubCats] = useState<string[]>([]);
@@ -1028,7 +1028,6 @@ export default function BecomeSellerScreen() {
     const savedSubs = parseJsonArray(data.sub_category).filter((s) => validSubKeys.includes(s));
     setSelectedSubCats(savedSubs);
 
-    // Restore Sub-Sub Categories from sub_sub_categories column or matched items in skills_and_expertise
     const allValidSubSubsUnderMain = new Set<string>();
     validSubKeys.forEach((sk) => {
       (subMap[sk] || []).forEach((ssk) => allValidSubSubsUnderMain.add(ssk));
@@ -1045,7 +1044,6 @@ export default function BecomeSellerScreen() {
     );
     setSelectedSubSubCats(mergedSubSubs);
 
-    // Keep extra non-category custom skills in the manual skills input
     const subSubSet = new Set(mergedSubSubs);
     const remainingExtraSkills = skillTokens.filter((t) => !subSubSet.has(t));
     setSkills(remainingExtraSkills.join(', '));
@@ -1181,14 +1179,13 @@ export default function BecomeSellerScreen() {
   const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
   const strengthPct = Math.round((filledCount / 11) * 100);
 
-  // Toggle a Sub Category (Level 2)
+  // Toggle Service Type (Level 2)
   const toggleSubCategory = (subName: string) => {
     setFeedback(null);
     if (selectedSubCats.includes(subName)) {
       const nextSubs = selectedSubCats.filter((s) => s !== subName);
       setSelectedSubCats(nextSubs);
 
-      // Remove Sub-Sub items that no longer belong to any remaining selected Sub-Category
       const stillValidSet = new Set<string>();
       nextSubs.forEach((s) => {
         (currentSubCategoryDict[s] || []).forEach((item) => stillValidSet.add(item));
@@ -1199,7 +1196,7 @@ export default function BecomeSellerScreen() {
     }
   };
 
-  // Toggle a Sub-Sub Category (Level 3) with max cap
+  // Toggle Specific Service (Level 3) with max cap
   const toggleSubSubCategory = (itemName: string) => {
     setFeedback(null);
     if (selectedSubSubCats.includes(itemName)) {
@@ -1216,7 +1213,7 @@ export default function BecomeSellerScreen() {
     setSelectedSubSubCats([...selectedSubSubCats, itemName]);
   };
 
-  // Select All / Clear All Sub-Sub items within a single Sub-Category group
+  // Select All / Clear Specific Services within a Service Type group
   const toggleAllInSubGroup = (subName: string) => {
     setFeedback(null);
     const groupItems = currentSubCategoryDict[subName] || [];
@@ -1502,12 +1499,12 @@ export default function BecomeSellerScreen() {
     }
 
     if (selectedSubCats.length === 0) {
-      showBanner('error', `Please select at least one Sub Service Category under ${primaryCategory}.`);
+      showBanner('error', `Please select at least one Service Type under ${primaryCategory}.`);
       return;
     }
 
     if (selectedSubSubCats.length === 0) {
-      showBanner('error', 'Please select at least one specific Sub-Sub Service Category.');
+      showBanner('error', 'Please select at least one Specific Service.');
       return;
     }
 
@@ -1555,7 +1552,6 @@ export default function BecomeSellerScreen() {
       );
       const hasAnyApproved = approvedImages.length > 0;
 
-      // Combine selected Sub-Sub-Categories + extra custom skills so search & filters match immediately
       const manualSkillTokens = skills
         .split(',')
         .map((s) => s.trim())
@@ -1597,7 +1593,6 @@ export default function BecomeSellerScreen() {
 
       const { error } = await supabase.from('profiles').upsert(baseUpdates);
       if (error) {
-        // Fallback if sub_sub_categories / service_hours / services_offered columns differ in DB
         const {
           sub_sub_categories,
           service_hours,
@@ -1745,7 +1740,7 @@ export default function BecomeSellerScreen() {
               servicesOffered.trim() &&
               selectedSubSubCats.length > 0
                 ? 'Your profile is ready! Customers can view your work and contact you.'
-                : 'Select your categories, specialties, working hours & areas to attract customers.'}
+                : 'Select your service category, types, specific services & areas to attract customers.'}
             </Text>
           </View>
 
@@ -1777,7 +1772,7 @@ export default function BecomeSellerScreen() {
             </Text>
           </View>
 
-          {/* Section 1: Basic Info, 3-Level Service Categories & WhatsApp */}
+          {/* Section 1: Basic Info, Categories & WhatsApp */}
           <View
             style={[
               styles.formBox,
@@ -1797,9 +1792,12 @@ export default function BecomeSellerScreen() {
               onChangeText={setDisplayName}
             />
 
-            {/* LEVEL 1: Main Service Category (Single Select) */}
+            {/* LEVEL 1: Service Category (Single Select) */}
             <Text style={[styles.label, { color: secondaryText }]}>
-              Main Service Category <Text style={{ color: '#EF4444' }}>*</Text>
+              Service Category <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <Text style={[styles.subHelper, { color: secondaryText }]}>
+              Choose your main industry
             </Text>
             <TouchableOpacity
               style={triggerThemedStyle}
@@ -1845,17 +1843,17 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            {/* LEVEL 2: Sub Service Category (Multi-Select Toggle Pills) */}
+            {/* LEVEL 2: Service Type (Multi-Select Toggle Pills) */}
             <View style={styles.catStepHeaderRow}>
               <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Sub Service Category (Select 1 or more) <Text style={{ color: '#EF4444' }}>*</Text>
+                Service Type <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
               <Text style={[styles.countMiniBadge, { color: secondaryText }]}>
                 {selectedSubCats.length} selected
               </Text>
             </View>
             <Text style={[styles.subHelper, { color: secondaryText }]}>
-              Tap all specialties you cover under {primaryCategory}.
+              Select 1 or more trades you cover under {primaryCategory}
             </Text>
 
             <View style={styles.chipsContainer}>
@@ -1902,10 +1900,10 @@ export default function BecomeSellerScreen() {
               })}
             </View>
 
-            {/* LEVEL 3: Sub-Sub Service Category (Grouped Multi-Select Chips up to 10) */}
+            {/* LEVEL 3: Specific Services (Grouped Multi-Select Chips up to 10) */}
             <View style={styles.catStepHeaderRow}>
               <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Sub-Sub Service Category (Specific Services) <Text style={{ color: '#EF4444' }}>*</Text>
+                Specific Services <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
               <Text
                 style={[
@@ -1921,6 +1919,9 @@ export default function BecomeSellerScreen() {
                 {selectedSubSubCats.length} / {MAX_SUB_SUB_CATEGORIES} max
               </Text>
             </View>
+            <Text style={[styles.subHelper, { color: secondaryText }]}>
+              Pick the exact jobs you do (up to {MAX_SUB_SUB_CATEGORIES})
+            </Text>
 
             {selectedSubCats.length === 0 ? (
               <View
@@ -1930,7 +1931,7 @@ export default function BecomeSellerScreen() {
                 ]}
               >
                 <Text style={[styles.emptyCatGuideTxt, { color: secondaryText }]}>
-                  👆 Tap one or more Sub Service Categories above to choose your specific services.
+                  👆 Tap one or more Service Types above to pick the exact jobs you do.
                 </Text>
               </View>
             ) : (
@@ -1947,7 +1948,7 @@ export default function BecomeSellerScreen() {
                     ]}
                   >
                     <Text style={[styles.selectedSummaryLabel, { color: primaryText }]}>
-                      Selected Services ({selectedSubSubCats.length}/{MAX_SUB_SUB_CATEGORIES}):
+                      Selected Specific Services ({selectedSubSubCats.length}/{MAX_SUB_SUB_CATEGORIES}):
                     </Text>
                     <View style={styles.selectedSummaryChips}>
                       {selectedSubSubCats.map((item) => (
@@ -1964,7 +1965,7 @@ export default function BecomeSellerScreen() {
                   </View>
                 )}
 
-                {/* Grouped Sub-Sub Categories per Selected Sub Category */}
+                {/* Grouped Specific Services per Selected Service Type */}
                 {selectedSubCats.map((subName) => {
                   const subSubOptions = currentSubCategoryDict[subName] || [];
                   const allInGroupSelected =
@@ -3066,7 +3067,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 16,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   countMiniBadge: {
     fontSize: 11,
