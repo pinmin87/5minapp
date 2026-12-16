@@ -1,6 +1,6 @@
-// app/(tabs)/search.tsx (Desktop Multi-Row Wrap + Mobile Horizontal Scroll with Arrow Controls + Pro Provider Cards & Packages)
+// app/(tabs)/search.tsx (Desktop Minimized Category Toggle + Mobile Fiverr iOS 2-Step Category Drawer IMG_2158 & IMG_2159 + Pro Providers & Packages)
 import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -18,82 +18,479 @@ import SubscribedProviderCard from '../../components/SubscribedProviderCard';
 import { supabase } from '../../lib/supabase';
 import { FiverrServiceCard, useResponsiveUI, useTheme } from '../../theme';
 
-const MAIN_CATEGORIES = [
-  { name: 'All', icon: '✨', subs: [] },
+interface MidCategoryGroup {
+  title: string;
+  subs: string[];
+}
+
+interface MainCategoryItem {
+  name: string;
+  icon: string;
+  summary: string;
+  tagline: string;
+  midCats: MidCategoryGroup[];
+}
+
+const COMPLETE_CATEGORIES: MainCategoryItem[] = [
   {
     name: 'Home Services & Cleaning',
     icon: '🏠',
-    subs: ['House Cleaning', 'Air Conditioning', 'Plumbing', 'Electrical', 'Handyman', 'Pest Control', 'Appliance Repair'],
+    summary: 'House Cleaning, Air Conditioning, Plumbing, Electrical',
+    tagline: 'Trusted home maintenance, cleaning & repair specialists',
+    midCats: [
+      {
+        title: 'House Cleaning',
+        subs: ['Regular House Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning', 'Post-Renovation Cleaning', 'Kitchen Cleaning', 'Bathroom Cleaning'],
+      },
+      {
+        title: 'Air Conditioning',
+        subs: ['General Aircond Servicing', 'Chemical Cleaning', 'Aircond Repair', 'Aircond Installation', 'Gas Refill'],
+      },
+      {
+        title: 'Plumbing',
+        subs: ['Pipe Repair', 'Water Leakage Repair', 'Toilet Repair', 'Water Heater Installation', 'Water Pump Repair'],
+      },
+      {
+        title: 'Electrical',
+        subs: ['Electrical Wiring', 'Lighting Installation', 'Ceiling Fan Installation', 'Socket Installation', 'Electrical Repair'],
+      },
+      {
+        title: 'Handyman',
+        subs: ['Furniture Assembly', 'Door & Lock Repair', 'Wall Mounting', 'Minor Home Repairs'],
+      },
+      {
+        title: 'Pest Control',
+        subs: ['Termite Control', 'Cockroach Control', 'Mosquito Control', 'Rat Control', 'General Pest Control'],
+      },
+      {
+        title: 'Appliance Repair',
+        subs: ['Washing Machine Repair', 'Refrigerator Repair', 'Microwave Repair', 'Oven Repair'],
+      },
+    ],
   },
   {
     name: 'Construction & Renovation',
     icon: '🏗️',
-    subs: ['House Renovation', 'Painting', 'Carpentry & Cabinet', 'Roofing & Waterproofing', 'Flooring & Tiling', 'Ceiling & Partition', 'Metal & Glass Works'],
+    summary: 'House Renovation, Painting, Carpentry, Roofing & Tiling',
+    tagline: 'Verified contractors for residential & commercial projects',
+    midCats: [
+      {
+        title: 'House Renovation',
+        subs: ['Full House Renovation', 'Kitchen Renovation', 'Bathroom Renovation', 'Office Renovation', 'Shop Renovation'],
+      },
+      {
+        title: 'Painting',
+        subs: ['Interior Painting', 'Exterior Painting', 'Roof Painting', 'Wall Repainting'],
+      },
+      {
+        title: 'Carpentry & Cabinet',
+        subs: ['Kitchen Cabinet', 'Wardrobe', 'Custom Furniture', 'Wooden Door'],
+      },
+      {
+        title: 'Roofing & Waterproofing',
+        subs: ['Roof Repair', 'Roof Replacement', 'Roof Leakage Repair', 'Waterproofing'],
+      },
+      {
+        title: 'Flooring & Tiling',
+        subs: ['Tile Installation', 'Vinyl Flooring', 'Wooden Flooring', 'Floor Polishing'],
+      },
+      {
+        title: 'Ceiling & Partition',
+        subs: ['Plaster Ceiling', 'Gypsum Board', 'Glass Partition', 'Office Partition'],
+      },
+      {
+        title: 'Metal & Glass Works',
+        subs: ['Welding', 'Metal Gate', 'Window Grill', 'Aluminium Window', 'Glass Door'],
+      },
+    ],
   },
   {
     name: 'Automotive Services',
     icon: '🚗',
-    subs: ['Car Repair & Maintenance', 'Car Aircond', 'Car Wash & Detailing', 'Tyre & Wheel', 'Car Accessories', 'Roadside Assistance', 'Motorcycle Services'],
+    summary: 'Car Repair, Car Aircond, Detailing, Tyre & Roadside',
+    tagline: 'Reliable mechanics, detailing & roadside assistance',
+    midCats: [
+      {
+        title: 'Car Repair & Maintenance',
+        subs: ['Engine Repair', 'General Servicing', 'Brake Repair', 'Battery Replacement', 'Car Diagnostics'],
+      },
+      {
+        title: 'Car Aircond',
+        subs: ['Aircond Servicing', 'Aircond Repair', 'Gas Refill'],
+      },
+      {
+        title: 'Car Wash & Detailing',
+        subs: ['Basic Car Wash', 'Interior Detailing', 'Exterior Detailing', 'Ceramic Coating', 'Car Polishing'],
+      },
+      {
+        title: 'Tyre & Wheel',
+        subs: ['Tyre Replacement', 'Puncture Repair', 'Wheel Alignment', 'Wheel Balancing'],
+      },
+      {
+        title: 'Car Accessories',
+        subs: ['Dashcam Installation', 'Car Audio Installation', 'Window Tinting', 'Android Player Installation'],
+      },
+      {
+        title: 'Roadside Assistance',
+        subs: ['Car Towing', 'Jump Start', 'Emergency Tyre Change', 'Fuel Delivery'],
+      },
+      {
+        title: 'Motorcycle Services',
+        subs: ['Motorcycle Repair', 'Motorcycle Servicing', 'Motorcycle Tyre Replacement'],
+      },
+    ],
   },
   {
     name: 'Moving & Logistics',
     icon: '🚚',
-    subs: ['Moving Services', 'Lorry & Transportation', 'Delivery Services', 'Packing Services', 'Storage'],
+    summary: 'Moving Services, Lorry Transport, Delivery & Packing',
+    tagline: 'Fast, safe house moving, lorry rental & local delivery',
+    midCats: [
+      {
+        title: 'Moving Services',
+        subs: ['House Moving', 'Office Moving', 'Apartment Moving', 'International Moving'],
+      },
+      {
+        title: 'Lorry & Transportation',
+        subs: ['1-Ton Lorry', '3-Ton Lorry', '5-Ton Lorry', '10-Ton Lorry', 'Van Rental with Driver'],
+      },
+      {
+        title: 'Delivery Services',
+        subs: ['Same-Day Delivery', 'Furniture Delivery', 'Parcel Delivery', 'Document Delivery'],
+      },
+      {
+        title: 'Packing Services',
+        subs: ['House Packing', 'Office Packing', 'Unpacking', 'Furniture Wrapping'],
+      },
+      {
+        title: 'Storage',
+        subs: ['Self Storage', 'Warehouse Storage', 'Furniture Storage'],
+      },
+    ],
   },
   {
     name: 'Business & Professional Services',
     icon: '💼',
-    subs: ['Accounting & Bookkeeping', 'Company Secretarial', 'Business Consulting', 'Human Resources', 'Legal Services', 'Insurance Services', 'Real Estate'],
+    summary: 'Accounting, Secretarial, Consulting, Legal & Insurance',
+    tagline: 'Licensed professionals to grow and protect your business',
+    midCats: [
+      {
+        title: 'Accounting & Bookkeeping',
+        subs: ['Bookkeeping', 'Tax Filing', 'Payroll', 'Financial Reporting', 'SST Services'],
+      },
+      {
+        title: 'Company Secretarial',
+        subs: ['Company Registration', 'SSM Registration Assistance', 'Annual Return Filing', 'Corporate Compliance'],
+      },
+      {
+        title: 'Business Consulting',
+        subs: ['Business Strategy', 'Business Planning', 'Market Research', 'Business Development'],
+      },
+      {
+        title: 'Human Resources',
+        subs: ['Recruitment', 'HR Consulting', 'Payroll Management', 'Employee Training'],
+      },
+      {
+        title: 'Legal Services',
+        subs: ['Legal Consultation', 'Contract Drafting', 'Conveyancing', 'Corporate Legal Services'],
+      },
+      {
+        title: 'Insurance Services',
+        subs: ['Motor Insurance', 'Business Insurance', 'General Insurance', 'Insurance Advisory'],
+      },
+      {
+        title: 'Real Estate',
+        subs: ['Property Agent', 'Property Rental', 'Property Management', 'Property Photography'],
+      },
+    ],
   },
   {
     name: 'IT & Digital Technology',
     icon: '💻',
-    subs: ['Computer & IT Support', 'Networking', 'Website & App Development', 'Software & Automation', 'AI Services', 'Smart Home & Security Technology'],
+    summary: 'PC Support, Networking, Web & App Dev, AI & CCTV',
+    tagline: 'Tech specialists for web, apps, AI & smart security',
+    midCats: [
+      {
+        title: 'Computer & IT Support',
+        subs: ['Computer Repair', 'Laptop Repair', 'Data Recovery', 'Software Installation', 'IT Support'],
+      },
+      {
+        title: 'Networking',
+        subs: ['WiFi Installation', 'Network Cabling', 'Router Configuration', 'Server Setup'],
+      },
+      {
+        title: 'Website & App Development',
+        subs: ['Website Development', 'E-Commerce Website', 'Mobile App Development', 'Web Application', 'Website Maintenance'],
+      },
+      {
+        title: 'Software & Automation',
+        subs: ['Business Software', 'CRM Development', 'Workflow Automation', 'API Integration'],
+      },
+      {
+        title: 'AI Services',
+        subs: ['AI Chatbot', 'AI Automation', 'AI Application Development', 'AI Consulting'],
+      },
+      {
+        title: 'Smart Home & Security Technology',
+        subs: ['CCTV Installation', 'Smart Door Lock', 'Smart Home Automation', 'Alarm System'],
+      },
+    ],
   },
   {
     name: 'Design, Marketing & Creative',
     icon: '🎨',
-    subs: ['Graphic Design', 'Digital Marketing', 'Website & UI Design', 'Writing & Translation', 'Video Production', 'Photography', 'Printing & Signage'],
+    summary: 'Graphic Design, Digital Marketing, Video & Photography',
+    tagline: 'A single place, millions of creative & marketing talents',
+    midCats: [
+      {
+        title: 'Graphic Design',
+        subs: ['Logo Design', 'Business Card Design', 'Poster Design', 'Brochure Design', 'Packaging Design', 'Branding'],
+      },
+      {
+        title: 'Digital Marketing',
+        subs: ['SEO', 'Google Ads', 'Facebook Ads', 'TikTok Ads', 'Social Media Marketing', 'Email Marketing'],
+      },
+      {
+        title: 'Website & UI Design',
+        subs: ['Website Design', 'UI/UX Design', 'E-Commerce Design'],
+      },
+      {
+        title: 'Writing & Translation',
+        subs: ['Content Writing', 'Copywriting', 'Translation', 'Proofreading', 'Resume Writing'],
+      },
+      {
+        title: 'Video Production',
+        subs: ['Video Editing', 'Commercial Video', 'Corporate Video', 'Social Media Video', 'Animation'],
+      },
+      {
+        title: 'Photography',
+        subs: ['Product Photography', 'Corporate Photography', 'Portrait Photography', 'Event Photography', 'Drone Photography'],
+      },
+      {
+        title: 'Printing & Signage',
+        subs: ['Banner Printing', 'Sticker Printing', 'Signboard', 'T-Shirt Printing'],
+      },
+    ],
   },
   {
     name: 'Events & Entertainment',
     icon: '🎉',
-    subs: ['Event Planning', 'Event Catering', 'Event Equipment Rental', 'Entertainment', 'Event Decoration'],
+    summary: 'Event Planning, Catering, Canopy Rental & Decoration',
+    tagline: 'Everything you need for weddings, parties & corporate events',
+    midCats: [
+      {
+        title: 'Event Planning',
+        subs: ['Corporate Events', 'Birthday Parties', 'Wedding Planning', 'Product Launch'],
+      },
+      {
+        title: 'Event Catering',
+        subs: ['Wedding Catering', 'Buffet Catering', 'Corporate Catering', 'Private Chef'],
+      },
+      {
+        title: 'Event Equipment Rental',
+        subs: ['Tables & Chairs', 'Canopy', 'Sound System', 'Lighting System', 'Stage Rental'],
+      },
+      {
+        title: 'Entertainment',
+        subs: ['DJ', 'Live Band', 'Emcee', 'Magician', 'Party Entertainer'],
+      },
+      {
+        title: 'Event Decoration',
+        subs: ['Balloon Decoration', 'Wedding Decoration', 'Flower Arrangement', 'Stage Decoration'],
+      },
+    ],
   },
   {
     name: 'Education & Coaching',
     icon: '🎓',
-    subs: ['Academic Tuition', 'Language Classes', 'Music Lessons', 'Sports Coaching', 'Professional Training', 'Arts & Hobbies'],
+    summary: 'Academic Tuition, Languages, Music & Sports Coaching',
+    tagline: 'Private tutors, language teachers & sports coaches',
+    midCats: [
+      {
+        title: 'Academic Tuition',
+        subs: ['Primary Tuition', 'Secondary Tuition', 'Mathematics', 'English', 'Science', 'Chinese'],
+      },
+      {
+        title: 'Language Classes',
+        subs: ['English', 'Mandarin', 'Bahasa Melayu', 'Japanese', 'Korean'],
+      },
+      {
+        title: 'Music Lessons',
+        subs: ['Piano', 'Guitar', 'Violin', 'Drums', 'Vocal Training'],
+      },
+      {
+        title: 'Sports Coaching',
+        subs: ['Basketball', 'Football', 'Badminton', 'Swimming', 'Tennis'],
+      },
+      {
+        title: 'Professional Training',
+        subs: ['Computer Training', 'Digital Marketing Training', 'Business Training', 'Leadership Training'],
+      },
+      {
+        title: 'Arts & Hobbies',
+        subs: ['Drawing', 'Painting', 'Dance', 'Craft Classes'],
+      },
+    ],
   },
   {
     name: 'Beauty & Personal Wellness',
     icon: '💅',
-    subs: ['Hair Services', 'Beauty Services', 'Nail Services', 'Massage & Spa', 'Personal Styling'],
+    summary: 'Hair Services, Facial & Makeup, Nails & Massage Spa',
+    tagline: 'On-demand beauty, grooming & wellness specialists',
+    midCats: [
+      {
+        title: 'Hair Services',
+        subs: ['Haircut', 'Hair Coloring', 'Hair Treatment', 'Hair Styling'],
+      },
+      {
+        title: 'Beauty Services',
+        subs: ['Facial', 'Skincare', 'Eyebrow Services', 'Eyelash Extension', 'Makeup'],
+      },
+      {
+        title: 'Nail Services',
+        subs: ['Manicure', 'Pedicure', 'Gel Nails', 'Nail Art'],
+      },
+      {
+        title: 'Massage & Spa',
+        subs: ['Body Massage', 'Foot Massage', 'Spa Services'],
+      },
+      {
+        title: 'Personal Styling',
+        subs: ['Personal Stylist', 'Wardrobe Consulting', 'Image Consulting'],
+      },
+    ],
   },
   {
     name: 'Healthcare & Caregiving',
     icon: '🩺',
-    subs: ['Home Nursing', 'Caregiver', 'Physiotherapy', 'Fitness & Nutrition', 'Childcare'],
+    summary: 'Home Nursing, Elderly Caregiver, Physio & Childcare',
+    tagline: 'Compassionate home care, nursing & rehabilitation',
+    midCats: [
+      {
+        title: 'Home Nursing',
+        subs: ['Home Nursing', 'Post-Surgery Care', 'Elderly Nursing'],
+      },
+      {
+        title: 'Caregiver',
+        subs: ['Elderly Caregiver', 'Disabled Care Support', 'Respite Care'],
+      },
+      {
+        title: 'Physiotherapy',
+        subs: ['Sports Physiotherapy', 'Rehabilitation', 'Mobility Training'],
+      },
+      {
+        title: 'Fitness & Nutrition',
+        subs: ['Personal Trainer', 'Fitness Coaching', 'Nutrition Consultation', 'Meal Planning'],
+      },
+      {
+        title: 'Childcare',
+        subs: ['Babysitting', 'Childcare Assistance', 'School Pickup'],
+      },
+    ],
   },
   {
     name: 'Pet Services',
     icon: '🐾',
-    subs: ['Pet Grooming', 'Pet Sitting', 'Pet Training', 'Pet Transportation', 'Pet Walking & Care'],
+    summary: 'Pet Grooming, Boarding & Sitting, Training & Pet Taxi',
+    tagline: 'Trusted care, grooming & transport for your pets',
+    midCats: [
+      {
+        title: 'Pet Grooming',
+        subs: ['Dog Grooming', 'Cat Grooming', 'Pet Bathing'],
+      },
+      {
+        title: 'Pet Sitting',
+        subs: ['Pet Boarding', 'Pet Daycare', 'Home Pet Sitting'],
+      },
+      {
+        title: 'Pet Training',
+        subs: ['Dog Training', 'Puppy Training', 'Behaviour Training'],
+      },
+      {
+        title: 'Pet Transportation',
+        subs: ['Pet Taxi', 'Pet Relocation'],
+      },
+      {
+        title: 'Pet Walking & Care',
+        subs: ['Dog Walking', 'Pet Feeding', 'Pet Photography'],
+      },
+    ],
   },
   {
     name: 'Gardening & Outdoor Services',
     icon: '🌿',
-    subs: ['Gardening', 'Landscape', 'Outdoor Cleaning', 'Swimming Pool', 'Solar Services'],
+    summary: 'Gardening, Landscape, Pressure Wash, Pool & Solar',
+    tagline: 'Keep your garden, pool & outdoor spaces spotless',
+    midCats: [
+      {
+        title: 'Gardening',
+        subs: ['Lawn Mowing', 'Tree Trimming', 'Garden Maintenance', 'Weed Removal'],
+      },
+      {
+        title: 'Landscape',
+        subs: ['Landscape Design', 'Garden Installation', 'Irrigation System'],
+      },
+      {
+        title: 'Outdoor Cleaning',
+        subs: ['Pressure Washing', 'Roof Cleaning', 'Exterior Wall Cleaning'],
+      },
+      {
+        title: 'Swimming Pool',
+        subs: ['Pool Cleaning', 'Pool Maintenance', 'Pool Repair'],
+      },
+      {
+        title: 'Solar Services',
+        subs: ['Solar Panel Cleaning', 'Solar Panel Installation', 'Solar System Maintenance'],
+      },
+    ],
   },
   {
     name: 'Laundry & Garment Care',
     icon: '👕',
-    subs: ['Laundry', 'Tailoring & Alteration', 'Shoe & Bag Care'],
+    summary: 'Laundry & Dry Cleaning, Tailoring & Shoe/Bag Care',
+    tagline: 'Doorstep laundry, tailoring & luxury bag restoration',
+    midCats: [
+      {
+        title: 'Laundry',
+        subs: ['Wash & Fold', 'Dry Cleaning', 'Laundry Pickup & Delivery', 'Ironing'],
+      },
+      {
+        title: 'Tailoring & Alteration',
+        subs: ['Clothes Alteration', 'Suit Alteration', 'Dress Alteration', 'Custom Tailoring'],
+      },
+      {
+        title: 'Shoe & Bag Care',
+        subs: ['Shoe Cleaning', 'Shoe Repair', 'Bag Cleaning', 'Bag Repair'],
+      },
+    ],
   },
   {
     name: 'Rental & Equipment Services',
     icon: '🚜',
-    subs: ['Vehicle Rental', 'Construction Equipment', 'Home Equipment', 'Event Equipment', 'Space Rental'],
+    summary: 'Vehicle Rental, Construction Gear, Event & Space Rental',
+    tagline: 'Flexible short-term & project equipment rentals',
+    midCats: [
+      {
+        title: 'Vehicle Rental',
+        subs: ['Car Rental', 'Van Rental', 'Lorry Rental', 'Motorcycle Rental'],
+      },
+      {
+        title: 'Construction Equipment',
+        subs: ['Excavator Rental', 'Scaffolding Rental', 'Power Tools Rental'],
+      },
+      {
+        title: 'Home Equipment',
+        subs: ['Cleaning Equipment', 'Furniture Rental', 'Appliance Rental'],
+      },
+      {
+        title: 'Event Equipment',
+        subs: ['Tables & Chairs', 'Canopy', 'Sound & Lighting'],
+      },
+      {
+        title: 'Space Rental',
+        subs: ['Meeting Room', 'Event Space', 'Studio Rental', 'Storage Space'],
+      },
+    ],
   },
 ];
 
@@ -131,15 +528,21 @@ export default function SearchDirectBrowseScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
 
-  const mainCatsScrollRef = useRef<ScrollView>(null);
-  const subCatsScrollRef = useRef<ScrollView>(null);
-  const [mainScrollX, setMainScrollX] = useState(0);
-  const [subScrollX, setSubScrollX] = useState(0);
-
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
+
+  // Category selection states
   const [selectedMainCat, setSelectedMainCat] = useState<string>('All');
+  const [selectedMidCat, setSelectedMidCat] = useState<string>('All');
   const [selectedSubCat, setSelectedSubCat] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Desktop inline minimized/expanded toggle
+  const [desktopCatsExpanded, setDesktopCatsExpanded] = useState<boolean>(false);
+
+  // Mobile Fiverr iOS 2-step Category Modal (IMG_2158 -> IMG_2159)
+  const [mobileCatModalVisible, setMobileCatModalVisible] = useState<boolean>(false);
+  const [mobileInspectMainCat, setMobileInspectMainCat] = useState<MainCategoryItem | null>(null);
+  const [modalCatSearch, setModalCatSearch] = useState<string>('');
 
   // Quick & Modal Filters
   const [selectedRegion, setSelectedRegion] = useState<string>('All Regions');
@@ -157,18 +560,8 @@ export default function SearchDirectBrowseScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
-  const currentCategoryObj =
-    MAIN_CATEGORIES.find((c) => c.name === selectedMainCat) || MAIN_CATEGORIES[0];
-  const subCategoriesList = currentCategoryObj.subs || [];
-
-  const scrollHorizontalBy = (
-    ref: React.RefObject<ScrollView | null>,
-    currentX: number,
-    delta: number
-  ) => {
-    const nextX = Math.max(0, currentX + delta);
-    ref.current?.scrollTo({ x: nextX, animated: true });
-  };
+  const activeMainObj =
+    COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || null;
 
   const fetchFilteredResults = useCallback(
     async (overrideKeyword?: string) => {
@@ -191,8 +584,14 @@ export default function SearchDirectBrowseScreen() {
 
         if (selectedSubCat !== 'All') {
           const safeSub = selectedSubCat.replace(/'/g, "''");
+          const safeMid = selectedMidCat !== 'All' ? selectedMidCat.replace(/'/g, "''") : safeSub;
           providerQuery = providerQuery.or(
-            `sub_category.ilike.%${safeSub}%,skills_and_expertise.ilike.%${safeSub}%,services_offered.ilike.%${safeSub}%,title.ilike.%${safeSub}%`
+            `sub_category.ilike.%${safeMid}%,sub_category.ilike.%${safeSub}%,skills_and_expertise.ilike.%${safeSub}%,services_offered.ilike.%${safeSub}%,title.ilike.%${safeSub}%`
+          );
+        } else if (selectedMidCat !== 'All') {
+          const safeMid = selectedMidCat.replace(/'/g, "''");
+          providerQuery = providerQuery.or(
+            `sub_category.ilike.%${safeMid}%,skills_and_expertise.ilike.%${safeMid}%,services_offered.ilike.%${safeMid}%,title.ilike.%${safeMid}%`
           );
         }
 
@@ -231,6 +630,11 @@ export default function SearchDirectBrowseScreen() {
           const safeSub = selectedSubCat.replace(/'/g, "''");
           packageQuery = packageQuery.or(
             `category_name.ilike.%${safeSub}%,title.ilike.%${safeSub}%,description.ilike.%${safeSub}%`
+          );
+        } else if (selectedMidCat !== 'All') {
+          const safeMid = selectedMidCat.replace(/'/g, "''");
+          packageQuery = packageQuery.or(
+            `category_name.ilike.%${safeMid}%,title.ilike.%${safeMid}%,description.ilike.%${safeMid}%`
           );
         }
 
@@ -277,7 +681,6 @@ export default function SearchDirectBrowseScreen() {
             .map((a: any) => a.seller_id)
         );
 
-        // Filter & Sort Pro Providers
         let filteredPros = (provRes.data || []).filter(
           (p: any) => !!p.is_subscribed && p.account_status !== 'deactivated'
         );
@@ -319,7 +722,6 @@ export default function SearchDirectBrowseScreen() {
 
         setProviders(filteredPros);
 
-        // Filter & Sort Packages
         let filteredPkgs = (pkgRes.data || []).filter((item: any) => {
           const st = (item.status || 'active').toLowerCase();
           const suspended = item.profiles?.account_status === 'deactivated';
@@ -389,6 +791,7 @@ export default function SearchDirectBrowseScreen() {
     },
     [
       selectedMainCat,
+      selectedMidCat,
       selectedSubCat,
       searchQuery,
       selectedRegion,
@@ -409,15 +812,27 @@ export default function SearchDirectBrowseScreen() {
     fetchFilteredResults();
   }, [fetchFilteredResults]);
 
-  const handleSelectMainCategory = (catName: string) => {
-    setSelectedMainCat(catName);
+  const handleSelectAllCategories = () => {
+    setSelectedMainCat('All');
+    setSelectedMidCat('All');
     setSelectedSubCat('All');
-    setSubScrollX(0);
-    subCatsScrollRef.current?.scrollTo({ x: 0, animated: false });
+    setDesktopCatsExpanded(false);
+    setMobileCatModalVisible(false);
+    setMobileInspectMainCat(null);
+  };
+
+  const handlePickCategorySelection = (mainName: string, midName = 'All', subName = 'All') => {
+    setSelectedMainCat(mainName);
+    setSelectedMidCat(midName);
+    setSelectedSubCat(subName);
+    setDesktopCatsExpanded(false);
+    setMobileCatModalVisible(false);
+    setMobileInspectMainCat(null);
   };
 
   const handleResetFilters = () => {
     setSelectedMainCat('All');
+    setSelectedMidCat('All');
     setSelectedSubCat('All');
     setSearchQuery('');
     setSelectedRegion('All Regions');
@@ -426,11 +841,13 @@ export default function SearchDirectBrowseScreen() {
     setSelectedLang('All');
     setMaxBudget('');
     setSortBy('Recommended');
+    setDesktopCatsExpanded(false);
     fetchFilteredResults('');
   };
 
   const hasActiveFilter =
     selectedMainCat !== 'All' ||
+    selectedMidCat !== 'All' ||
     selectedSubCat !== 'All' ||
     searchQuery.trim() !== '' ||
     selectedRegion !== 'All Regions' ||
@@ -445,80 +862,33 @@ export default function SearchDirectBrowseScreen() {
   const cardWidthPercent = isDesktop ? '23.6%' : isTablet ? '31.8%' : '48%';
   const currentListCount = resultTab === 'providers' ? providers.length : packages.length;
 
-  const renderMainCategoryPill = (cat: (typeof MAIN_CATEGORIES)[number]) => {
-    const isSelected = selectedMainCat === cat.name;
-    return (
-      <TouchableOpacity
-        key={cat.name}
-        activeOpacity={0.82}
-        onPress={() => handleSelectMainCategory(cat.name)}
-        style={[
-          styles.mainCatPill,
-          {
-            backgroundColor: isSelected ? colors.brand : colors.surfaceMuted,
-            borderColor: isSelected ? colors.brand : colors.border,
-          },
-        ]}
-      >
-        <Text style={styles.mainCatIcon}>{cat.icon}</Text>
-        <Text
-          style={[
-            styles.mainCatTxt,
-            { color: isSelected ? colors.brandText : primaryText },
-            isSelected && { fontWeight: '800' },
-          ]}
-        >
-          {cat.name}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+  const activeCategoryDisplay =
+    selectedSubCat !== 'All'
+      ? selectedSubCat
+      : selectedMidCat !== 'All'
+      ? selectedMidCat
+      : selectedMainCat !== 'All'
+      ? selectedMainCat
+      : '';
 
-  const renderSubCategoryPill = (sub: string) => {
-    const isSubSelected = selectedSubCat === sub;
-    return (
-      <TouchableOpacity
-        key={sub}
-        activeOpacity={0.8}
-        onPress={() => setSelectedSubCat(sub)}
-        style={[
-          styles.subCatPill,
-          {
-            backgroundColor: isSubSelected
-              ? isDark
-                ? '#27272C'
-                : '#18181B'
-              : colors.surface,
-            borderColor: isSubSelected
-              ? isDark
-                ? '#FDCB02'
-                : '#18181B'
-              : colors.borderStrong,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.subCatTxt,
-            {
-              color: isSubSelected
-                ? isDark
-                  ? '#FDCB02'
-                  : '#FFFFFF'
-                : secondaryText,
-            },
-            isSubSelected && { fontWeight: '700' },
-          ]}
-        >
-          {sub === 'All' ? `All ${selectedMainCat}` : sub}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+  const modalFilteredMainCats = !modalCatSearch.trim()
+    ? COMPLETE_CATEGORIES
+    : COMPLETE_CATEGORIES.filter((c) => {
+        const q = modalCatSearch.toLowerCase();
+        return (
+          c.name.toLowerCase().includes(q) ||
+          c.summary.toLowerCase().includes(q) ||
+          c.midCats.some(
+            (m) =>
+              m.title.toLowerCase().includes(q) ||
+              m.subs.some((s) => s.toLowerCase().includes(q))
+          )
+        );
+      });
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-      {/* Top Search Header */}
+      {/* Top Search & Compact Category Bar */}
       <View
         style={[
           styles.topHeader,
@@ -559,96 +929,198 @@ export default function SearchDirectBrowseScreen() {
               </TouchableOpacity>
             )}
           </View>
-        </View>
 
-        {/* 15 Main Categories: Multi-Row Wrap on Desktop so nothing is cut off; Scroll + Arrows on Mobile/Narrow */}
-        {isDesktop ? (
-          <View style={[styles.desktopWrapContainer, { maxWidth: containerMaxWidth }]}>
-            {MAIN_CATEGORIES.map(renderMainCategoryPill)}
-          </View>
-        ) : (
-          <View style={styles.scrollWithArrowsRow}>
-            {mainScrollX > 12 && (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => scrollHorizontalBy(mainCatsScrollRef, mainScrollX, -220)}
+          {/* Compact Category Row: Always shows "All" + 1 "Category" button (Desktop minimizes others; Mobile opens IMG_2158/2159 drawer) */}
+          <View style={styles.compactCatBarRow}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleSelectAllCategories}
+              style={[
+                styles.allPillBtn,
+                {
+                  backgroundColor: selectedMainCat === 'All' ? colors.brand : colors.surfaceMuted,
+                  borderColor: selectedMainCat === 'All' ? colors.brand : colors.borderStrong,
+                },
+              ]}
+            >
+              <Text
                 style={[
-                  styles.scrollArrowBtn,
-                  { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                  styles.allPillTxt,
+                  { color: selectedMainCat === 'All' ? colors.brandText : primaryText },
+                  selectedMainCat === 'All' && { fontWeight: '800' },
                 ]}
               >
-                <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>‹</Text>
-              </TouchableOpacity>
-            )}
-
-            <ScrollView
-              ref={mainCatsScrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              onScroll={(e) => setMainScrollX(e.nativeEvent.contentOffset.x)}
-              scrollEventThrottle={16}
-              contentContainerStyle={styles.mainCatsScroll}
-            >
-              {MAIN_CATEGORIES.map(renderMainCategoryPill)}
-            </ScrollView>
+                ✨ All
+              </Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => scrollHorizontalBy(mainCatsScrollRef, mainScrollX, 220)}
+              onPress={() => {
+                if (isDesktop) {
+                  setDesktopCatsExpanded((prev) => !prev);
+                } else {
+                  setModalCatSearch('');
+                  setMobileInspectMainCat(null);
+                  setMobileCatModalVisible(true);
+                }
+              }}
               style={[
-                styles.scrollArrowBtn,
-                { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                styles.categoryTriggerBtn,
+                {
+                  backgroundColor:
+                    selectedMainCat !== 'All'
+                      ? isDark
+                        ? '#27272C'
+                        : '#18181B'
+                      : colors.surface,
+                  borderColor:
+                    selectedMainCat !== 'All'
+                      ? isDark
+                        ? '#FDCB02'
+                        : '#18181B'
+                      : colors.borderStrong,
+                },
               ]}
             >
-              <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>›</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Secondary Sub-Categories: Multi-Row Wrap on Desktop; Scroll + Arrows on Mobile/Narrow */}
-        {subCategoriesList.length > 0 &&
-          (isDesktop ? (
-            <View style={[styles.desktopSubWrapContainer, { maxWidth: containerMaxWidth }]}>
-              {['All', ...subCategoriesList].map(renderSubCategoryPill)}
-            </View>
-          ) : (
-            <View style={styles.scrollWithArrowsRow}>
-              {subScrollX > 12 && (
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => scrollHorizontalBy(subCatsScrollRef, subScrollX, -200)}
-                  style={[
-                    styles.scrollArrowBtnSmall,
-                    { backgroundColor: colors.surface, borderColor: colors.borderStrong },
-                  ]}
-                >
-                  <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>‹</Text>
-                </TouchableOpacity>
-              )}
-
-              <ScrollView
-                ref={subCatsScrollRef}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                onScroll={(e) => setSubScrollX(e.nativeEvent.contentOffset.x)}
-                scrollEventThrottle={16}
-                contentContainerStyle={styles.subCatsScroll}
-              >
-                {['All', ...subCategoriesList].map(renderSubCategoryPill)}
-              </ScrollView>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => scrollHorizontalBy(subCatsScrollRef, subScrollX, 200)}
+              <Text
                 style={[
-                  styles.scrollArrowBtnSmall,
-                  { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                  styles.categoryTriggerTxt,
+                  {
+                    color:
+                      selectedMainCat !== 'All'
+                        ? isDark
+                          ? '#FDCB02'
+                          : '#FFFFFF'
+                        : primaryText,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                📂 {activeCategoryDisplay || 'Category'}{' '}
+                {isDesktop ? (desktopCatsExpanded ? '▲' : '⌄') : '›'}
+              </Text>
+            </TouchableOpacity>
+
+            {selectedMainCat !== 'All' && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleSelectAllCategories}
+                style={[
+                  styles.clearCatPill,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
                 ]}
               >
-                <Text style={[styles.scrollArrowTxt, { color: primaryText }]}>›</Text>
+                <Text style={[styles.clearCatTxt, { color: secondaryText }]}>✕ Clear</Text>
               </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Desktop Expandable / Minimizable Category Panel */}
+          {isDesktop && desktopCatsExpanded && (
+            <View
+              style={[
+                styles.desktopExpandedPanel,
+                {
+                  backgroundColor: isDark ? colors.bg : '#FAFAFA',
+                  borderColor: hairlineColor,
+                },
+              ]}
+            >
+              <View style={styles.desktopExpandedHeader}>
+                <Text style={[styles.desktopExpandedLabel, { color: secondaryText }]}>
+                  SELECT A CATEGORY
+                </Text>
+                <TouchableOpacity onPress={() => setDesktopCatsExpanded(false)}>
+                  <Text style={[styles.minimizeLinkTxt, { color: primaryText }]}>Minimize ▲</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.desktopCatsGrid}>
+                {COMPLETE_CATEGORIES.map((cat) => {
+                  const isSel = selectedMainCat === cat.name;
+                  return (
+                    <TouchableOpacity
+                      key={cat.name}
+                      activeOpacity={0.82}
+                      onPress={() => handlePickCategorySelection(cat.name, 'All', 'All')}
+                      style={[
+                        styles.desktopCatChip,
+                        {
+                          backgroundColor: isSel ? colors.brand : colors.surface,
+                          borderColor: isSel ? colors.brand : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 14 }}>{cat.icon}</Text>
+                      <Text
+                        style={[
+                          styles.desktopCatChipTxt,
+                          { color: isSel ? colors.brandText : primaryText },
+                          isSel && { fontWeight: '800' },
+                        ]}
+                      >
+                        {cat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {activeMainObj && activeMainObj.midCats.length > 0 && (
+                <View style={[styles.desktopSubSection, { borderTopColor: hairlineColor }]}>
+                  <Text style={[styles.desktopExpandedLabel, { color: secondaryText, marginBottom: 8 }]}>
+                    {activeMainObj.name.toUpperCase()} SPECIALTIES
+                  </Text>
+                  <View style={styles.desktopCatsGrid}>
+                    {activeMainObj.midCats.map((mid) => {
+                      const isMidSel = selectedMidCat === mid.title;
+                      return (
+                        <TouchableOpacity
+                          key={mid.title}
+                          activeOpacity={0.82}
+                          onPress={() =>
+                            handlePickCategorySelection(activeMainObj.name, mid.title, 'All')
+                          }
+                          style={[
+                            styles.desktopSubChip,
+                            {
+                              backgroundColor: isMidSel
+                                ? isDark
+                                  ? '#27272C'
+                                  : '#18181B'
+                                : colors.surface,
+                              borderColor: isMidSel
+                                ? isDark
+                                  ? '#FDCB02'
+                                  : '#18181B'
+                                : colors.borderStrong,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.desktopSubChipTxt,
+                              {
+                                color: isMidSel
+                                  ? isDark
+                                    ? '#FDCB02'
+                                    : '#FFFFFF'
+                                  : secondaryText,
+                              },
+                            ]}
+                          >
+                            {mid.title}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
             </View>
-          ))}
+          )}
+        </View>
       </View>
 
       {/* Filter Bar */}
@@ -663,7 +1135,6 @@ export default function SearchDirectBrowseScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
         >
-          {/* Region / State Filter */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
@@ -695,7 +1166,6 @@ export default function SearchDirectBrowseScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Verified License Toggle */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
@@ -724,7 +1194,6 @@ export default function SearchDirectBrowseScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Budget Filter */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
@@ -756,7 +1225,6 @@ export default function SearchDirectBrowseScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Language & Online Filter */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={[
@@ -856,7 +1324,7 @@ export default function SearchDirectBrowseScreen() {
               : currentListCount === 1
               ? 'package'
               : 'packages'}
-            {selectedMainCat !== 'All' ? ` in ${selectedMainCat}` : ''}
+            {activeCategoryDisplay ? ` in ${activeCategoryDisplay}` : ''}
           </Text>
           <TouchableOpacity onPress={() => setActiveModal('sort')}>
             <Text style={[styles.sortTxt, { color: secondaryText }]}>
@@ -991,6 +1459,220 @@ export default function SearchDirectBrowseScreen() {
           </View>
         </ScrollView>
       )}
+
+      {/* MOBILE FIVERR IOS 2-STEP CATEGORY MODAL (IMG_2158 Level 1 -> IMG_2159 Level 2) */}
+      <Modal
+        visible={mobileCatModalVisible}
+        animationType="slide"
+        onRequestClose={() => {
+          if (mobileInspectMainCat) {
+            setMobileInspectMainCat(null);
+          } else {
+            setMobileCatModalVisible(false);
+          }
+        }}
+      >
+        <SafeAreaView style={[styles.fiverrCatScreen, { backgroundColor: colors.surface }]}>
+          {!mobileInspectMainCat ? (
+            /* LEVEL 1: IMG_2158 Clean Main Categories Directory */
+            <View style={{ flex: 1 }}>
+              <View style={[styles.fiverrCatTopBar, { borderBottomColor: hairlineColor }]}>
+                <TouchableOpacity
+                  style={styles.circleIconBtn}
+                  onPress={() => setMobileCatModalVisible(false)}
+                >
+                  <Text style={[styles.circleIconTxt, { color: primaryText }]}>✕</Text>
+                </TouchableOpacity>
+                <Text style={[styles.fiverrCatHeaderTitle, { color: primaryText }]}>
+                  Categories
+                </Text>
+                <View style={{ width: 38 }} />
+              </View>
+
+              <View style={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 10 }}>
+                <View
+                  style={[
+                    styles.modalSearchPill,
+                    {
+                      backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                      borderColor: colors.borderStrong,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 15, marginRight: 8 }}>🔍</Text>
+                  <TextInput
+                    style={[styles.searchInput, { color: primaryText }]}
+                    placeholder="Search categories or services"
+                    placeholderTextColor={colors.textMuted}
+                    value={modalCatSearch}
+                    onChangeText={setModalCatSearch}
+                  />
+                  {modalCatSearch.length > 0 && (
+                    <TouchableOpacity onPress={() => setModalCatSearch('')}>
+                      <Text style={{ fontSize: 14, color: colors.textMuted, fontWeight: '700' }}>
+                        ✕
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingBottom: 60 }}
+              >
+                {/* All Categories Option */}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={[styles.fiverrMainRow, { borderBottomColor: hairlineColor }]}
+                  onPress={handleSelectAllCategories}
+                >
+                  <View style={styles.fiverrMainIconBox}>
+                    <Text style={styles.fiverrMainEmoji}>✨</Text>
+                  </View>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={[styles.fiverrMainTitle, { color: primaryText }]}>
+                      All Categories
+                    </Text>
+                    <Text style={[styles.fiverrMainSub, { color: secondaryText }]}>
+                      Browse all Pro providers & service packages
+                    </Text>
+                  </View>
+                  <Text style={[styles.fiverrRowChevron, { color: colors.textMuted }]}>›</Text>
+                </TouchableOpacity>
+
+                {modalFilteredMainCats.map((cat) => (
+                  <TouchableOpacity
+                    key={cat.name}
+                    activeOpacity={0.7}
+                    style={[styles.fiverrMainRow, { borderBottomColor: hairlineColor }]}
+                    onPress={() => setMobileInspectMainCat(cat)}
+                  >
+                    <View style={styles.fiverrMainIconBox}>
+                      <Text style={styles.fiverrMainEmoji}>{cat.icon}</Text>
+                    </View>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={[styles.fiverrMainTitle, { color: primaryText }]}>
+                        {cat.name}
+                      </Text>
+                      <Text
+                        style={[styles.fiverrMainSub, { color: secondaryText }]}
+                        numberOfLines={1}
+                      >
+                        {cat.summary}
+                      </Text>
+                    </View>
+                    <Text style={[styles.fiverrRowChevron, { color: colors.textMuted }]}>›</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          ) : (
+            /* LEVEL 2: IMG_2159 Sub-Categories Drill-Down View */
+            <View style={{ flex: 1 }}>
+              <View style={styles.fiverrDrillTopBar}>
+                <TouchableOpacity
+                  style={[
+                    styles.circleBackBtn,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.borderStrong,
+                    },
+                  ]}
+                  onPress={() => setMobileInspectMainCat(null)}
+                >
+                  <Text style={[styles.circleBackArrow, { color: primaryText }]}>‹</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.circleIconBtn}
+                  onPress={() => {
+                    setMobileCatModalVisible(false);
+                    setMobileInspectMainCat(null);
+                  }}
+                >
+                  <Text style={[styles.circleIconTxt, { color: primaryText }]}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.fiverrDrillScroll}
+              >
+                {/* Centered Hero Icon + Main Category Title + Tagline (Exact IMG_2159 layout) */}
+                <View style={styles.fiverrDrillHero}>
+                  <Text style={styles.fiverrDrillBigEmoji}>{mobileInspectMainCat.icon}</Text>
+                  <Text style={[styles.fiverrDrillTitle, { color: primaryText }]}>
+                    {mobileInspectMainCat.name}
+                  </Text>
+                  <Text style={[styles.fiverrDrillTagline, { color: secondaryText }]}>
+                    {mobileInspectMainCat.tagline}
+                  </Text>
+                </View>
+
+                {/* View All in Main Category */}
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  style={[
+                    styles.viewAllInMainBtn,
+                    {
+                      backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+                      borderColor: hairlineColor,
+                    },
+                  ]}
+                  onPress={() =>
+                    handlePickCategorySelection(mobileInspectMainCat.name, 'All', 'All')
+                  }
+                >
+                  <Text style={[styles.viewAllInMainTxt, { color: primaryText }]}>
+                    All {mobileInspectMainCat.name}
+                  </Text>
+                  <Text style={[styles.fiverrRowChevron, { color: colors.textMuted }]}>›</Text>
+                </TouchableOpacity>
+
+                {/* Uppercase Group Headers + Vertical List Items (Exact IMG_2159 layout) */}
+                {mobileInspectMainCat.midCats.map((midGroup) => (
+                  <View key={midGroup.title} style={styles.fiverrGroupSection}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() =>
+                        handlePickCategorySelection(
+                          mobileInspectMainCat.name,
+                          midGroup.title,
+                          'All'
+                        )
+                      }
+                    >
+                      <Text style={[styles.fiverrGroupOverline, { color: colors.textMuted }]}>
+                        {midGroup.title.toUpperCase()}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {midGroup.subs.map((subName) => (
+                      <TouchableOpacity
+                        key={subName}
+                        activeOpacity={0.7}
+                        style={styles.fiverrSubListRow}
+                        onPress={() =>
+                          handlePickCategorySelection(
+                            mobileInspectMainCat.name,
+                            midGroup.title,
+                            subName
+                          )
+                        }
+                      >
+                        <Text style={[styles.fiverrSubListTxt, { color: primaryText }]}>
+                          {subName}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </SafeAreaView>
+      </Modal>
 
       {/* Region / State Modal */}
       <Modal visible={activeModal === 'region'} transparent animationType="slide">
@@ -1238,7 +1920,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   topHeader: {
     paddingTop: 12,
-    paddingBottom: 10,
+    paddingBottom: 12,
     borderBottomWidth: 1,
   },
   headerInner: {
@@ -1258,86 +1940,247 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 14, ...webNoOutline },
   clearBtn: { fontSize: 14, fontWeight: '700', paddingLeft: 8 },
 
-  desktopWrapContainer: {
-    width: '100%',
-    alignSelf: 'center',
+  // Compact Category Bar ("All" + "Category" button)
+  compactCatBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    gap: 10,
+  },
+  allPillBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  allPillTxt: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  categoryTriggerBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    maxWidth: '72%',
+  },
+  categoryTriggerTxt: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  clearCatPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  clearCatTxt: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+
+  // Desktop Expanded Category Panel (Minimized by default)
+  desktopExpandedPanel: {
+    marginTop: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+  },
+  desktopExpandedHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  desktopExpandedLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  minimizeLinkTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  desktopCatsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
     gap: 8,
   },
-  desktopSubWrapContainer: {
-    width: '100%',
-    alignSelf: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 4,
-    gap: 8,
-  },
-  scrollWithArrowsRow: {
+  desktopCatChip: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingTop: 10,
-    gap: 6,
-  },
-  scrollArrowBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scrollArrowBtnSmall: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scrollArrowTxt: {
-    fontSize: 18,
-    fontWeight: '800',
-    lineHeight: 20,
-    marginTop: -2,
-  },
-
-  mainCatsScroll: {
-    paddingHorizontal: 4,
-    paddingBottom: 2,
-    gap: 8,
-  },
-  mainCatPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
     gap: 6,
   },
-  mainCatIcon: { fontSize: 14 },
-  mainCatTxt: { fontSize: 13, fontWeight: '600' },
-
-  subCatsScroll: {
-    paddingHorizontal: 4,
-    paddingBottom: 2,
-    gap: 8,
+  desktopCatChipTxt: {
+    fontSize: 13,
+    fontWeight: '600',
   },
-  subCatPill: {
-    paddingHorizontal: 12,
+  desktopSubSection: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  desktopSubChip: {
+    paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
   },
-  subCatTxt: { fontSize: 12, fontWeight: '600' },
+  desktopSubChipTxt: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
 
+  // Mobile Fiverr iOS 2-Step Category Modal (IMG_2158 & IMG_2159)
+  fiverrCatScreen: {
+    flex: 1,
+  },
+  fiverrCatTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  fiverrCatHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  circleIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  circleIconTxt: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  modalSearchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    height: 44,
+  },
+  fiverrMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 17,
+    borderBottomWidth: 1,
+  },
+  fiverrMainIconBox: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+  },
+  fiverrMainEmoji: {
+    fontSize: 24,
+  },
+  fiverrMainTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 3,
+  },
+  fiverrMainSub: {
+    fontSize: 13,
+    fontWeight: '400',
+  },
+  fiverrRowChevron: {
+    fontSize: 18,
+    fontWeight: '500',
+  },
+
+  // IMG_2159 Level 2 Drill-Down Styles
+  fiverrDrillTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  circleBackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  circleBackArrow: {
+    fontSize: 24,
+    fontWeight: '500',
+    marginTop: -2,
+  },
+  fiverrDrillScroll: {
+    paddingHorizontal: 22,
+    paddingBottom: 80,
+  },
+  fiverrDrillHero: {
+    alignItems: 'center',
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  fiverrDrillBigEmoji: {
+    fontSize: 48,
+    marginBottom: 12,
+  },
+  fiverrDrillTitle: {
+    fontSize: 23,
+    fontWeight: '800',
+    textAlign: 'center',
+    letterSpacing: -0.3,
+    marginBottom: 6,
+  },
+  fiverrDrillTagline: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  viewAllInMainBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 22,
+  },
+  viewAllInMainTxt: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  fiverrGroupSection: {
+    marginBottom: 24,
+  },
+  fiverrGroupOverline: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 12,
+  },
+  fiverrSubListRow: {
+    paddingVertical: 13,
+  },
+  fiverrSubListTxt: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+
+  // Filter & Segmented Bars
   filterBar: {
     borderBottomWidth: 1,
     paddingVertical: 10,
