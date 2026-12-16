@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 字体与配色统一 + Account Settings 内置 Light/Dark Mode + Billing 订阅状态/剩余天数/Cancel Subscribe + 全功能无损版)
+// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + Account Settings 内置 Light/Dark Mode + Billing 订阅状态/剩余天数/Cancel Subscribe + 直达跳转修复)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -140,6 +140,7 @@ if (!g.CatDoesStore) {
     activeView: 'menu',
     serviceStatusTab: 'ACTIVE',
     listeners: [],
+    viewListeners: [],
     setRole(r: any) {
       this.role = r;
       this.listeners.forEach((l: any) => l(r));
@@ -635,7 +636,7 @@ export default function ProfileScreen() {
   const { colors, isDark, setThemeMode } = useTheme();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
-  const { openView } = useLocalSearchParams<{ openView?: string }>();
+  const { openView, t } = useLocalSearchParams<{ openView?: string; t?: string }>();
 
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
@@ -660,7 +661,18 @@ export default function ProfileScreen() {
     } else if (openView) {
       setActiveView(openView);
     }
-  }, [openView]);
+  }, [openView, t]);
+
+  useEffect(() => {
+    g.CatDoesStore.viewListeners = g.CatDoesStore.viewListeners || [];
+    const listener = (v: string) => {
+      if (v) _setActiveView(v);
+    };
+    g.CatDoesStore.viewListeners.push(listener);
+    return () => {
+      g.CatDoesStore.viewListeners = g.CatDoesStore.viewListeners.filter((x: any) => x !== listener);
+    };
+  }, []);
 
   const [serviceStatusTab, _setServiceStatusTab] = useState(g.CatDoesStore.serviceStatusTab || 'ACTIVE');
   const setServiceStatusTab = (val: string) => {
@@ -680,6 +692,7 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       if (openView === 'billing' || openView === 'billing_payments') {
+        g.CatDoesStore.activeView = 'billing_payments';
         _setActiveView('billing_payments');
       } else if (g.CatDoesStore.activeView) {
         _setActiveView(g.CatDoesStore.activeView);
@@ -774,7 +787,6 @@ export default function ProfileScreen() {
   const [selectedPaymentType, setSelectedPaymentType] = useState<string | null>(null);
   const [savedPaymentMethods, setSavedPaymentMethods] = useState<any[]>([]);
 
-  // Subscription Invoices & Cancel Subscription Modal State inside Billing
   const [subInvoices, setSubInvoices] = useState<any[]>([]);
   const [cancelSubModalVisible, setCancelSubModalVisible] = useState(false);
   const [cancellingSub, setCancellingSub] = useState(false);
@@ -1278,76 +1290,6 @@ export default function ProfileScreen() {
         </TouchableOpacity>
         <Text style={[styles.billingMainTitle, { color: primaryText }]}>Billing and payments</Text>
 
-        {/* SUBSCRIPTION STATUS, DAYS REMAINING & CANCEL SUBSCRIBE SUMMARY BANNER */}
-        <View
-          style={[
-            styles.subSummaryCard,
-            {
-              backgroundColor: colors.surface,
-              borderColor: isSubscribed ? '#FDCB02' : colors.borderStrong,
-            },
-          ]}
-        >
-          <View style={styles.subSummaryTop}>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <Text style={[styles.subSummaryTitle, { color: primaryText }]}>
-                  {isSubscribed ? `👑 5minute ${planTierLabel}` : 'Free Plan'}
-                </Text>
-                <View
-                  style={[
-                    styles.subStateBadge,
-                    { backgroundColor: isSubscribed ? '#DCFCE7' : colors.surfaceMuted },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.subStateBadgeTxt,
-                      { color: isSubscribed ? '#15803D' : secondaryText },
-                    ]}
-                  >
-                    {isSubscribed ? 'ACTIVE' : 'FREE TIER'}
-                  </Text>
-                </View>
-              </View>
-
-              {isSubscribed ? (
-                <Text style={[styles.subSummaryMeta, { color: secondaryText }]}>
-                  <Text style={{ fontWeight: '800', color: primaryText }}>{daysRemaining} days remaining</Text>
-                  {expiresDateText ? ` · Valid until ${expiresDateText}` : ''}
-                </Text>
-              ) : (
-                <Text style={[styles.subSummaryMeta, { color: secondaryText }]}>
-                  In-app chat & packages enabled. Subscribe in Pro Plans & Ads Boost to unlock WhatsApp Direct & Past Work gallery.
-                </Text>
-              )}
-            </View>
-
-            {isSubscribed ? (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={cancellingSub}
-                style={styles.cancelSubPillBtn}
-                onPress={() => setCancelSubModalVisible(true)}
-              >
-                {cancellingSub ? (
-                  <ActivityIndicator size="small" color="#E11D48" />
-                ) : (
-                  <Text style={styles.cancelSubPillTxt}>Cancel Subscribe</Text>
-                )}
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.subscribeGoBtn}
-                onPress={() => router.push('/upgrade-pro')}
-              >
-                <Text style={styles.subscribeGoTxt}>Subscribe Pro →</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-
         <View style={[styles.billingTabsWrapper, { borderBottomColor: hairline }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.billingTabsContainer}>
             {BILLING_TABS.map((tab: string) => (
@@ -1706,9 +1648,14 @@ export default function ProfileScreen() {
                       <View style={{ flex: 1.2, alignItems: 'flex-end' }}>
                         <TouchableOpacity
                           style={styles.cancelSubPillBtn}
+                          disabled={cancellingSub}
                           onPress={() => setCancelSubModalVisible(true)}
                         >
-                          <Text style={styles.cancelSubPillTxt}>Cancel Subscribe</Text>
+                          {cancellingSub ? (
+                            <ActivityIndicator size="small" color="#E11D48" />
+                          ) : (
+                            <Text style={styles.cancelSubPillTxt}>Cancel Subscribe</Text>
+                          )}
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -3042,24 +2989,7 @@ const styles = StyleSheet.create({
   filterOptionBtn: { padding: 16, borderBottomWidth: 1, borderColor: '#EFEFEF', backgroundColor: '#FFF' },
   filterOptionTxt: { fontSize: 15, fontWeight: '600', color: '#222325' },
 
-  // Subscription Summary Card & Cancel Controls inside Billing
-  subSummaryCard: {
-    borderRadius: 12,
-    borderWidth: 1.5,
-    padding: 16,
-    marginBottom: 20,
-  },
-  subSummaryTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  subSummaryTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
+  // Ongoing Payments Subscription Row & Cancel Controls inside Billing
   subStateBadge: {
     paddingHorizontal: 9,
     paddingVertical: 3,
@@ -3069,10 +2999,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.4,
-  },
-  subSummaryMeta: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   cancelSubPillBtn: {
     backgroundColor: '#FFF1F2',
