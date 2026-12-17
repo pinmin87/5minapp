@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Unified Full-Page Vertical Scroll + Bounded Desktop Split Mega-Panel + Mobile Fiverr iOS 2-Step Category Modal + Pro Providers & Packages)
+// app/(tabs)/search.tsx (Desktop Category-Only View When Expanded + Independent Scrollbars + Mobile Fiverr iOS 2-Step Category Modal + Pro Providers & Packages)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,7 +12,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
@@ -527,12 +526,10 @@ const parseJsonArray = (val: any): string[] => {
 
 export default function SearchDirectBrowseScreen() {
   const { colors, isDark } = useTheme();
-  const { height: windowHeight } = useWindowDimensions();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
 
-  // Keep bottom clearance generous for floating tab bar & cap mega-panel height so filters/results remain reachable right below
+  // Keep bottom clearance generous so floating bottom tab bar never overlaps content
   const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
-  const megaPanelHeight = Math.max(260, Math.min(420, Math.round(windowHeight * 0.54)));
 
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
 
@@ -542,7 +539,7 @@ export default function SearchDirectBrowseScreen() {
   const [selectedSubCat, setSelectedSubCat] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Desktop inline minimized/expanded split mega-panel
+  // Desktop category-only toggle (hides filters, Pro Providers & Packages while open)
   const [desktopCatsExpanded, setDesktopCatsExpanded] = useState<boolean>(false);
 
   // Mobile Fiverr iOS 2-step Category Modal
@@ -566,6 +563,7 @@ export default function SearchDirectBrowseScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
+  const showDesktopCategoryOnly = isDesktop && desktopCatsExpanded;
   const desktopPreviewMainObj =
     COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || COMPLETE_CATEGORIES[0];
 
@@ -927,7 +925,10 @@ export default function SearchDirectBrowseScreen() {
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              onSubmitEditing={() => fetchFilteredResults()}
+              onSubmitEditing={() => {
+                if (desktopCatsExpanded) setDesktopCatsExpanded(false);
+                fetchFilteredResults();
+              }}
               returnKeyType="search"
             />
             {searchQuery.length > 0 && (
@@ -980,13 +981,13 @@ export default function SearchDirectBrowseScreen() {
                 styles.categoryTriggerBtn,
                 {
                   backgroundColor:
-                    selectedMainCat !== 'All'
+                    selectedMainCat !== 'All' || showDesktopCategoryOnly
                       ? isDark
                         ? '#27272C'
                         : '#18181B'
                       : colors.surface,
                   borderColor:
-                    selectedMainCat !== 'All'
+                    selectedMainCat !== 'All' || showDesktopCategoryOnly
                       ? isDark
                         ? '#FDCB02'
                         : '#18181B'
@@ -999,7 +1000,7 @@ export default function SearchDirectBrowseScreen() {
                   styles.categoryTriggerTxt,
                   {
                     color:
-                      selectedMainCat !== 'All'
+                      selectedMainCat !== 'All' || showDesktopCategoryOnly
                         ? isDark
                           ? '#FDCB02'
                           : '#FFFFFF'
@@ -1029,587 +1030,586 @@ export default function SearchDirectBrowseScreen() {
         </View>
       </View>
 
-      {/* Unified Full-Page Vertical ScrollView (Desktop Mega-Panel + Filters + Tabs + Results all scroll together!) */}
-      <ScrollView
-        style={styles.mainScroll}
-        showsVerticalScrollIndicator={true}
-        contentContainerStyle={{ paddingBottom: bottomClearance }}
-        nestedScrollEnabled
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.brand}
-            colors={[colors.brand]}
-          />
-        }
-      >
-        {/* DESKTOP SPLIT MEGA-PANEL inside main ScrollView so Filters, Pro Providers & Packages are always scrollable below */}
-        {isDesktop && desktopCatsExpanded && (
+      {showDesktopCategoryOnly ? (
+        /* DESKTOP CATEGORY-ONLY MODE: Show only the full-height Categories split panel (hide Filters, Pro Providers & Packages) */
+        <View
+          style={[
+            styles.desktopOnlyWrap,
+            { backgroundColor: colors.bg, paddingBottom: bottomClearance },
+          ]}
+        >
           <View
             style={[
-              styles.megaPanelOuterWrap,
-              { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+              styles.desktopMegaShell,
+              {
+                maxWidth: containerMaxWidth,
+                backgroundColor: colors.surface,
+                borderColor: colors.borderStrong,
+              },
             ]}
           >
+            {/* Left Column: Main Categories Rail (Independently Scrollable) */}
             <View
               style={[
-                styles.desktopMegaShell,
+                styles.desktopLeftRail,
                 {
-                  maxWidth: containerMaxWidth,
-                  height: megaPanelHeight,
-                  backgroundColor: colors.surface,
-                  borderColor: colors.borderStrong,
+                  backgroundColor: isDark ? colors.bg : '#F8FAFC',
+                  borderRightColor: hairlineColor,
                 },
               ]}
             >
-              {/* Left Column: Main Categories Rail (Independently Scrollable) */}
-              <View
-                style={[
-                  styles.desktopLeftRail,
-                  {
-                    backgroundColor: isDark ? colors.bg : '#F8FAFC',
-                    borderRightColor: hairlineColor,
-                  },
-                ]}
-              >
-                <Text style={[styles.railSectionOverline, { color: colors.textMuted }]}>
-                  MAIN CATEGORIES (15)
-                </Text>
+              <Text style={[styles.railSectionOverline, { color: colors.textMuted }]}>
+                MAIN CATEGORIES (15)
+              </Text>
 
-                <ScrollView
-                  style={styles.panelScrollArea}
-                  contentContainerStyle={styles.leftRailScrollContent}
-                  showsVerticalScrollIndicator={true}
-                  nestedScrollEnabled
-                >
-                  {COMPLETE_CATEGORIES.map((cat) => {
-                    const isActiveRail = desktopPreviewMainObj.name === cat.name;
-                    return (
-                      <TouchableOpacity
-                        key={cat.name}
-                        activeOpacity={0.8}
-                        onPress={() => handleDesktopSelectMainRail(cat.name)}
+              <ScrollView
+                style={styles.panelScrollArea}
+                contentContainerStyle={styles.leftRailScrollContent}
+                showsVerticalScrollIndicator={true}
+                nestedScrollEnabled
+              >
+                {COMPLETE_CATEGORIES.map((cat) => {
+                  const isActiveRail = desktopPreviewMainObj.name === cat.name;
+                  return (
+                    <TouchableOpacity
+                      key={cat.name}
+                      activeOpacity={0.8}
+                      onPress={() => handleDesktopSelectMainRail(cat.name)}
+                      style={[
+                        styles.desktopRailRow,
+                        isActiveRail && {
+                          backgroundColor: isDark ? '#27272C' : '#18181B',
+                        },
+                      ]}
+                    >
+                      <Text style={styles.desktopRailIcon}>{cat.icon}</Text>
+                      <Text
                         style={[
-                          styles.desktopRailRow,
-                          isActiveRail && {
-                            backgroundColor: isDark ? '#27272C' : '#18181B',
+                          styles.desktopRailTxt,
+                          {
+                            color: isActiveRail
+                              ? isDark
+                                ? '#FDCB02'
+                                : '#FFFFFF'
+                              : primaryText,
+                          },
+                          isActiveRail && { fontWeight: '700' },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {cat.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.desktopRailChevron,
+                          {
+                            color: isActiveRail
+                              ? isDark
+                                ? '#FDCB02'
+                                : '#FFFFFF'
+                              : colors.textMuted,
                           },
                         ]}
                       >
-                        <Text style={styles.desktopRailIcon}>{cat.icon}</Text>
-                        <Text
-                          style={[
-                            styles.desktopRailTxt,
-                            {
-                              color: isActiveRail
-                                ? isDark
-                                  ? '#FDCB02'
-                                  : '#FFFFFF'
-                                : primaryText,
-                            },
-                            isActiveRail && { fontWeight: '700' },
-                          ]}
-                          numberOfLines={2}
-                        >
-                          {cat.name}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.desktopRailChevron,
-                            {
-                              color: isActiveRail
-                                ? isDark
-                                  ? '#FDCB02'
-                                  : '#FFFFFF'
-                                : colors.textMuted,
-                            },
-                          ]}
-                        >
-                          ›
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-
-              {/* Right Column: Pinned Header + Independently Scrollable Sub-Categories Grid */}
-              <View style={styles.desktopRightPane}>
-                <View style={[styles.desktopRightHeader, { borderBottomColor: hairlineColor }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
-                    <Text style={{ fontSize: 24 }}>{desktopPreviewMainObj.icon}</Text>
-                    <View style={{ flexShrink: 1 }}>
-                      <Text style={[styles.desktopRightTitle, { color: primaryText }]}>
-                        {desktopPreviewMainObj.name}
-                      </Text>
-                      <Text style={[styles.desktopRightSub, { color: secondaryText }]}>
-                        {desktopPreviewMainObj.tagline}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <TouchableOpacity
-                      style={[styles.viewAllMainPill, { backgroundColor: colors.brand }]}
-                      onPress={() =>
-                        handlePickCategorySelection(desktopPreviewMainObj.name, 'All', 'All')
-                      }
-                    >
-                      <Text style={styles.viewAllMainPillTxt}>
-                        View All in {desktopPreviewMainObj.name} →
+                        ›
                       </Text>
                     </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
 
-                    <TouchableOpacity
-                      style={[
-                        styles.minimizeBtnBox,
-                        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                      ]}
-                      onPress={() => setDesktopCatsExpanded(false)}
-                    >
-                      <Text style={[styles.minimizeBtnTxt, { color: secondaryText }]}>
-                        Minimize ▲
-                      </Text>
-                    </TouchableOpacity>
+            {/* Right Column: Pinned Header + Independently Scrollable Sub-Categories Grid */}
+            <View style={styles.desktopRightPane}>
+              <View style={[styles.desktopRightHeader, { borderBottomColor: hairlineColor }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+                  <Text style={{ fontSize: 24 }}>{desktopPreviewMainObj.icon}</Text>
+                  <View style={{ flexShrink: 1 }}>
+                    <Text style={[styles.desktopRightTitle, { color: primaryText }]}>
+                      {desktopPreviewMainObj.name}
+                    </Text>
+                    <Text style={[styles.desktopRightSub, { color: secondaryText }]}>
+                      {desktopPreviewMainObj.tagline}
+                    </Text>
                   </View>
                 </View>
 
-                <ScrollView
-                  key={desktopPreviewMainObj.name}
-                  style={styles.panelScrollArea}
-                  contentContainerStyle={styles.rightPaneScrollContent}
-                  showsVerticalScrollIndicator={true}
-                  nestedScrollEnabled
-                >
-                  <View style={styles.desktopSubColumnsGrid}>
-                    {desktopPreviewMainObj.midCats.map((midGroup) => {
-                      const isMidSelected =
-                        selectedMainCat === desktopPreviewMainObj.name &&
-                        selectedMidCat === midGroup.title &&
-                        selectedSubCat === 'All';
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <TouchableOpacity
+                    style={[styles.viewAllMainPill, { backgroundColor: colors.brand }]}
+                    onPress={() =>
+                      handlePickCategorySelection(desktopPreviewMainObj.name, 'All', 'All')
+                    }
+                  >
+                    <Text style={styles.viewAllMainPillTxt}>
+                      View All in {desktopPreviewMainObj.name} →
+                    </Text>
+                  </TouchableOpacity>
 
-                      return (
-                        <View
-                          key={midGroup.title}
+                  <TouchableOpacity
+                    style={[
+                      styles.minimizeBtnBox,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                    ]}
+                    onPress={() => setDesktopCatsExpanded(false)}
+                  >
+                    <Text style={[styles.minimizeBtnTxt, { color: secondaryText }]}>
+                      Minimize ▲
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <ScrollView
+                key={desktopPreviewMainObj.name}
+                style={styles.panelScrollArea}
+                contentContainerStyle={styles.rightPaneScrollContent}
+                showsVerticalScrollIndicator={true}
+                nestedScrollEnabled
+              >
+                <View style={styles.desktopSubColumnsGrid}>
+                  {desktopPreviewMainObj.midCats.map((midGroup) => {
+                    const isMidSelected =
+                      selectedMainCat === desktopPreviewMainObj.name &&
+                      selectedMidCat === midGroup.title &&
+                      selectedSubCat === 'All';
+
+                    return (
+                      <View
+                        key={midGroup.title}
+                        style={[
+                          styles.desktopSubCard,
+                          {
+                            backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+                            borderColor: isMidSelected ? '#FDCB02' : hairlineColor,
+                          },
+                        ]}
+                      >
+                        <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={() =>
+                            handlePickCategorySelection(
+                              desktopPreviewMainObj.name,
+                              midGroup.title,
+                              'All'
+                            )
+                          }
                           style={[
-                            styles.desktopSubCard,
-                            {
-                              backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
-                              borderColor: isMidSelected ? '#FDCB02' : hairlineColor,
-                            },
+                            styles.desktopSubGroupHeader,
+                            { borderBottomColor: hairlineColor },
                           ]}
                         >
-                          <TouchableOpacity
-                            activeOpacity={0.75}
-                            onPress={() =>
-                              handlePickCategorySelection(
-                                desktopPreviewMainObj.name,
-                                midGroup.title,
-                                'All'
-                              )
-                            }
+                          <Text
                             style={[
-                              styles.desktopSubGroupHeader,
-                              { borderBottomColor: hairlineColor },
+                              styles.desktopSubGroupTitle,
+                              {
+                                color: isMidSelected
+                                  ? isDark
+                                    ? '#FDCB02'
+                                    : '#18181B'
+                                  : primaryText,
+                              },
                             ]}
                           >
-                            <Text
-                              style={[
-                                styles.desktopSubGroupTitle,
-                                {
-                                  color: isMidSelected
-                                    ? isDark
-                                      ? '#FDCB02'
-                                      : '#18181B'
-                                    : primaryText,
-                                },
-                              ]}
-                            >
-                              {midGroup.title}
-                            </Text>
-                            <Text style={[styles.desktopSubGroupArrow, { color: colors.textMuted }]}>
-                              ›
-                            </Text>
-                          </TouchableOpacity>
+                            {midGroup.title}
+                          </Text>
+                          <Text style={[styles.desktopSubGroupArrow, { color: colors.textMuted }]}>
+                            ›
+                          </Text>
+                        </TouchableOpacity>
 
-                          <View style={styles.desktopSubLinksList}>
-                            {midGroup.subs.map((subName) => {
-                              const isSubActive =
-                                selectedMainCat === desktopPreviewMainObj.name &&
-                                selectedSubCat === subName;
-                              return (
-                                <TouchableOpacity
-                                  key={subName}
-                                  activeOpacity={0.7}
+                        <View style={styles.desktopSubLinksList}>
+                          {midGroup.subs.map((subName) => {
+                            const isSubActive =
+                              selectedMainCat === desktopPreviewMainObj.name &&
+                              selectedSubCat === subName;
+                            return (
+                              <TouchableOpacity
+                                key={subName}
+                                activeOpacity={0.7}
+                                style={[
+                                  styles.desktopSubLinkRow,
+                                  isSubActive && {
+                                    backgroundColor: colors.brandSoft,
+                                  },
+                                ]}
+                                onPress={() =>
+                                  handlePickCategorySelection(
+                                    desktopPreviewMainObj.name,
+                                    midGroup.title,
+                                    subName
+                                  )
+                                }
+                              >
+                                <Text
                                   style={[
-                                    styles.desktopSubLinkRow,
-                                    isSubActive && {
-                                      backgroundColor: colors.brandSoft,
+                                    styles.desktopSubLinkTxt,
+                                    {
+                                      color: isSubActive
+                                        ? isDark
+                                          ? '#FDCB02'
+                                          : '#18181B'
+                                        : secondaryText,
                                     },
+                                    isSubActive && { fontWeight: '700' },
                                   ]}
-                                  onPress={() =>
-                                    handlePickCategorySelection(
-                                      desktopPreviewMainObj.name,
-                                      midGroup.title,
-                                      subName
-                                    )
-                                  }
                                 >
-                                  <Text
-                                    style={[
-                                      styles.desktopSubLinkTxt,
-                                      {
-                                        color: isSubActive
-                                          ? isDark
-                                            ? '#FDCB02'
-                                            : '#18181B'
-                                          : secondaryText,
-                                      },
-                                      isSubActive && { fontWeight: '700' },
-                                    ]}
-                                  >
-                                    {isSubActive ? '✓ ' : ''}
-                                    {subName}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
+                                  {isSubActive ? '✓ ' : ''}
+                                  {subName}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
                         </View>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-              </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
             </View>
           </View>
-        )}
-
-        {/* Filter Bar */}
-        <View
-          style={[
-            styles.filterBar,
-            { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
-          ]}
+        </View>
+      ) : (
+        /* NORMAL BROWSE MODE: Filters + Pro Providers / Packages */
+        <ScrollView
+          style={styles.mainScroll}
+          showsVerticalScrollIndicator={true}
+          contentContainerStyle={{ paddingBottom: bottomClearance }}
+          nestedScrollEnabled
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.brand}
+              colors={[colors.brand]}
+            />
+          }
         >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
+          {/* Filter Bar */}
+          <View
+            style={[
+              styles.filterBar,
+              { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+            ]}
           >
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor:
-                    selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
-                  borderColor:
-                    selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
-                },
-              ]}
-              onPress={() => setActiveModal('region')}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
             >
-              <Text
+              <TouchableOpacity
+                activeOpacity={0.8}
                 style={[
-                  styles.filterChipTxt,
+                  styles.filterChip,
                   {
-                    color:
-                      selectedRegion !== 'All Regions'
+                    backgroundColor:
+                      selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
+                    borderColor:
+                      selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
+                  },
+                ]}
+                onPress={() => setActiveModal('region')}
+              >
+                <Text
+                  style={[
+                    styles.filterChipTxt,
+                    {
+                      color:
+                        selectedRegion !== 'All Regions'
+                          ? isDark
+                            ? colors.brand
+                            : '#18181B'
+                          : primaryText,
+                    },
+                    selectedRegion !== 'All Regions' && { fontWeight: '800' },
+                  ]}
+                >
+                  📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
+                    borderColor: onlyVerified ? colors.brand : colors.borderStrong,
+                  },
+                ]}
+                onPress={() => setOnlyVerified(!onlyVerified)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipTxt,
+                    {
+                      color: onlyVerified
                         ? isDark
                           ? colors.brand
                           : '#18181B'
                         : primaryText,
-                  },
-                  selectedRegion !== 'All Regions' && { fontWeight: '800' },
-                ]}
-              >
-                📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
-              </Text>
-            </TouchableOpacity>
+                    },
+                    onlyVerified && { fontWeight: '800' },
+                  ]}
+                >
+                  {onlyVerified ? '✓ ' : ''}Verified License
+                </Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
-                  borderColor: onlyVerified ? colors.brand : colors.borderStrong,
-                },
-              ]}
-              onPress={() => setOnlyVerified(!onlyVerified)}
-            >
-              <Text
+              <TouchableOpacity
+                activeOpacity={0.8}
                 style={[
-                  styles.filterChipTxt,
+                  styles.filterChip,
                   {
-                    color: onlyVerified
-                      ? isDark
-                        ? colors.brand
-                        : '#18181B'
-                      : primaryText,
+                    backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
+                    borderColor: maxBudget ? colors.brand : colors.borderStrong,
                   },
-                  onlyVerified && { fontWeight: '800' },
                 ]}
+                onPress={() => {
+                  setTempBudget(maxBudget);
+                  setActiveModal('budget');
+                }}
               >
-                {onlyVerified ? '✓ ' : ''}Verified License
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
-                  borderColor: maxBudget ? colors.brand : colors.borderStrong,
-                },
-              ]}
-              onPress={() => {
-                setTempBudget(maxBudget);
-                setActiveModal('budget');
-              }}
-            >
-              <Text
-                style={[
-                  styles.filterChipTxt,
-                  {
-                    color: maxBudget
-                      ? isDark
-                        ? colors.brand
-                        : '#18181B'
-                      : primaryText,
-                  },
-                  maxBudget && { fontWeight: '800' },
-                ]}
-              >
-                {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor:
-                    selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
-                  borderColor:
-                    selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
-                },
-              ]}
-              onPress={() => setActiveModal('more')}
-            >
-              <Text
-                style={[
-                  styles.filterChipTxt,
-                  {
-                    color:
-                      selectedLang !== 'All' || onlyOnline
+                <Text
+                  style={[
+                    styles.filterChipTxt,
+                    {
+                      color: maxBudget
                         ? isDark
                           ? colors.brand
                           : '#18181B'
                         : primaryText,
+                    },
+                    maxBudget && { fontWeight: '800' },
+                  ]}
+                >
+                  {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor:
+                      selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
+                    borderColor:
+                      selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
                   },
-                  (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
                 ]}
+                onPress={() => setActiveModal('more')}
               >
-                {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-
-        {/* Segmented Switcher: Pro Providers vs Packages */}
-        <View
-          style={[
-            styles.segmentedBar,
-            { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
-          ]}
-        >
-          <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[
-                styles.segTab,
-                resultTab === 'providers' && {
-                  borderBottomColor: isDark ? colors.brand : '#18181B',
-                  borderBottomWidth: 2.5,
-                },
-              ]}
-              onPress={() => setResultTab('providers')}
-            >
-              <Text
-                style={[
-                  styles.segTabTxt,
-                  { color: resultTab === 'providers' ? primaryText : secondaryText },
-                  resultTab === 'providers' && { fontWeight: '800' },
-                ]}
-              >
-                Pro Providers ({providers.length})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[
-                styles.segTab,
-                resultTab === 'packages' && {
-                  borderBottomColor: isDark ? colors.brand : '#18181B',
-                  borderBottomWidth: 2.5,
-                },
-              ]}
-              onPress={() => setResultTab('packages')}
-            >
-              <Text
-                style={[
-                  styles.segTabTxt,
-                  { color: resultTab === 'packages' ? primaryText : secondaryText },
-                  resultTab === 'packages' && { fontWeight: '800' },
-                ]}
-              >
-                Packages ({packages.length})
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.filterChipTxt,
+                    {
+                      color:
+                        selectedLang !== 'All' || onlyOnline
+                          ? isDark
+                            ? colors.brand
+                            : '#18181B'
+                          : primaryText,
+                    },
+                    (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
+                  ]}
+                >
+                  {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
-        </View>
 
-        {/* Results Count & Sort Header */}
-        <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
-          <View style={[styles.metaRowInner, { maxWidth: containerMaxWidth }]}>
-            <Text style={[styles.countTxt, { color: secondaryText }]}>
-              {currentListCount}{' '}
-              {resultTab === 'providers'
-                ? currentListCount === 1
-                  ? 'Pro provider'
-                  : 'Pro providers'
-                : currentListCount === 1
-                ? 'package'
-                : 'packages'}
-              {activeCategoryDisplay ? ` in ${activeCategoryDisplay}` : ''}
-            </Text>
-            <TouchableOpacity onPress={() => setActiveModal('sort')}>
-              <Text style={[styles.sortTxt, { color: secondaryText }]}>
-                Sort: <Text style={{ color: primaryText, fontWeight: '800' }}>{sortBy} ⌄</Text>
-              </Text>
-            </TouchableOpacity>
+          {/* Segmented Switcher: Pro Providers vs Packages */}
+          <View
+            style={[
+              styles.segmentedBar,
+              { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+            ]}
+          >
+            <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={[
+                  styles.segTab,
+                  resultTab === 'providers' && {
+                    borderBottomColor: isDark ? colors.brand : '#18181B',
+                    borderBottomWidth: 2.5,
+                  },
+                ]}
+                onPress={() => setResultTab('providers')}
+              >
+                <Text
+                  style={[
+                    styles.segTabTxt,
+                    { color: resultTab === 'providers' ? primaryText : secondaryText },
+                    resultTab === 'providers' && { fontWeight: '800' },
+                  ]}
+                >
+                  Pro Providers ({providers.length})
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={[
+                  styles.segTab,
+                  resultTab === 'packages' && {
+                    borderBottomColor: isDark ? colors.brand : '#18181B',
+                    borderBottomWidth: 2.5,
+                  },
+                ]}
+                onPress={() => setResultTab('packages')}
+              >
+                <Text
+                  style={[
+                    styles.segTabTxt,
+                    { color: resultTab === 'packages' ? primaryText : secondaryText },
+                    resultTab === 'packages' && { fontWeight: '800' },
+                  ]}
+                >
+                  Packages ({packages.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
 
-        {/* Direct Cards Display: Pro Subscriber Cards OR Packages */}
-        <View style={styles.resultsContentWrap}>
-          <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
-            {loading && !refreshing ? (
-              <ActivityIndicator size="large" color={colors.brand} style={{ marginVertical: 48 }} />
-            ) : resultTab === 'providers' ? (
-              providers.length === 0 ? (
+          {/* Results Count & Sort Header */}
+          <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
+            <View style={[styles.metaRowInner, { maxWidth: containerMaxWidth }]}>
+              <Text style={[styles.countTxt, { color: secondaryText }]}>
+                {currentListCount}{' '}
+                {resultTab === 'providers'
+                  ? currentListCount === 1
+                    ? 'Pro provider'
+                    : 'Pro providers'
+                  : currentListCount === 1
+                  ? 'package'
+                  : 'packages'}
+                {activeCategoryDisplay ? ` in ${activeCategoryDisplay}` : ''}
+              </Text>
+              <TouchableOpacity onPress={() => setActiveModal('sort')}>
+                <Text style={[styles.sortTxt, { color: secondaryText }]}>
+                  Sort: <Text style={{ color: primaryText, fontWeight: '800' }}>{sortBy} ⌄</Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Direct Cards Display: Pro Subscriber Cards OR Packages */}
+          <View style={styles.resultsContentWrap}>
+            <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
+              {loading && !refreshing ? (
+                <ActivityIndicator size="large" color={colors.brand} style={{ marginVertical: 48 }} />
+              ) : resultTab === 'providers' ? (
+                providers.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyBox,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 36, marginBottom: 8 }}>👷</Text>
+                    <Text style={[styles.emptyTitle, { color: primaryText }]}>
+                      No Pro providers found here yet.
+                    </Text>
+                    <Text style={[styles.emptySub, { color: secondaryText }]}>
+                      {packages.length > 0
+                        ? `There are ${packages.length} fixed-price package(s) available in this category.`
+                        : 'Try selecting another category or clearing your filters.'}
+                    </Text>
+                    <View style={styles.emptyActionsRow}>
+                      {packages.length > 0 && (
+                        <TouchableOpacity
+                          style={[styles.primaryActionBtn, { backgroundColor: colors.brand }]}
+                          onPress={() => setResultTab('packages')}
+                        >
+                          <Text style={[styles.primaryActionTxt, { color: colors.brandText }]}>
+                            View {packages.length} Packages →
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {hasActiveFilter && (
+                        <TouchableOpacity
+                          style={[
+                            styles.secondaryActionBtn,
+                            { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                          ]}
+                          onPress={handleResetFilters}
+                        >
+                          <Text style={[styles.secondaryActionTxt, { color: primaryText }]}>
+                            Reset Filters
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                ) : (
+                  <View style={isDesktop ? styles.providersDesktopGrid : undefined}>
+                    {providers.map((prov) => (
+                      <View key={prov.id} style={isDesktop ? { width: '49.2%' } : undefined}>
+                        <SubscribedProviderCard provider={prov} />
+                      </View>
+                    ))}
+                  </View>
+                )
+              ) : packages.length === 0 ? (
                 <View
                   style={[
                     styles.emptyBox,
                     { backgroundColor: colors.surface, borderColor: colors.border },
                   ]}
                 >
-                  <Text style={{ fontSize: 36, marginBottom: 8 }}>👷</Text>
+                  <Text style={{ fontSize: 36, marginBottom: 8 }}>📦</Text>
                   <Text style={[styles.emptyTitle, { color: primaryText }]}>
-                    No Pro providers found here yet.
+                    No packages match this filter.
                   </Text>
                   <Text style={[styles.emptySub, { color: secondaryText }]}>
-                    {packages.length > 0
-                      ? `There are ${packages.length} fixed-price package(s) available in this category.`
-                      : 'Try selecting another category or clearing your filters.'}
+                    Try clearing your filters or posting a job request to get quotes.
                   </Text>
                   <View style={styles.emptyActionsRow}>
-                    {packages.length > 0 && (
-                      <TouchableOpacity
-                        style={[styles.primaryActionBtn, { backgroundColor: colors.brand }]}
-                        onPress={() => setResultTab('packages')}
-                      >
-                        <Text style={[styles.primaryActionTxt, { color: colors.brandText }]}>
-                          View {packages.length} Packages →
-                        </Text>
-                      </TouchableOpacity>
-                    )}
                     {hasActiveFilter && (
                       <TouchableOpacity
-                        style={[
-                          styles.secondaryActionBtn,
-                          { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
-                        ]}
+                        style={[styles.primaryActionBtn, { backgroundColor: colors.brand }]}
                         onPress={handleResetFilters}
                       >
-                        <Text style={[styles.secondaryActionTxt, { color: primaryText }]}>
+                        <Text style={[styles.primaryActionTxt, { color: colors.brandText }]}>
                           Reset Filters
                         </Text>
                       </TouchableOpacity>
                     )}
+                    <TouchableOpacity
+                      style={[
+                        styles.secondaryActionBtn,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                      ]}
+                      onPress={() => router.push('/post-brief')}
+                    >
+                      <Text style={[styles.secondaryActionTxt, { color: primaryText }]}>
+                        + Post a Job Request
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
               ) : (
-                <View style={isDesktop ? styles.providersDesktopGrid : undefined}>
-                  {providers.map((prov) => (
-                    <View key={prov.id} style={isDesktop ? { width: '49.2%' } : undefined}>
-                      <SubscribedProviderCard provider={prov} />
-                    </View>
+                <View style={styles.waterfallGrid}>
+                  {packages.map((item, idx) => (
+                    <FiverrServiceCard
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      widthStyle={{ width: cardWidthPercent }}
+                      onPress={() =>
+                        router.push({ pathname: '/service-detail', params: { id: item.id } })
+                      }
+                    />
                   ))}
                 </View>
-              )
-            ) : packages.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyBox,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={{ fontSize: 36, marginBottom: 8 }}>📦</Text>
-                <Text style={[styles.emptyTitle, { color: primaryText }]}>
-                  No packages match this filter.
-                </Text>
-                <Text style={[styles.emptySub, { color: secondaryText }]}>
-                  Try clearing your filters or posting a job request to get quotes.
-                </Text>
-                <View style={styles.emptyActionsRow}>
-                  {hasActiveFilter && (
-                    <TouchableOpacity
-                      style={[styles.primaryActionBtn, { backgroundColor: colors.brand }]}
-                      onPress={handleResetFilters}
-                    >
-                      <Text style={[styles.primaryActionTxt, { color: colors.brandText }]}>
-                        Reset Filters
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    style={[
-                      styles.secondaryActionBtn,
-                      { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
-                    ]}
-                    onPress={() => router.push('/post-brief')}
-                  >
-                    <Text style={[styles.secondaryActionTxt, { color: primaryText }]}>
-                      + Post a Job Request
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.waterfallGrid}>
-                {packages.map((item, idx) => (
-                  <FiverrServiceCard
-                    key={item.id}
-                    item={item}
-                    index={idx}
-                    widthStyle={{ width: cardWidthPercent }}
-                    onPress={() =>
-                      router.push({ pathname: '/service-detail', params: { id: item.id } })
-                    }
-                  />
-                ))}
-              </View>
-            )}
+              )}
+            </View>
           </View>
-        </View>
-      </ScrollView>
+        </ScrollView>
+      )}
 
       {/* MOBILE FIVERR IOS 2-STEP CATEGORY MODAL */}
       <Modal
@@ -2141,15 +2141,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // DESKTOP SPLIT MEGA-PANEL inside unified ScrollView
-  megaPanelOuterWrap: {
+  // DESKTOP CATEGORY-ONLY MODE: Fills viewport cleanly between header and floating tab bar
+  desktopOnlyWrap: {
+    flex: 1,
     width: '100%',
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
+    ...Platform.select({
+      web: { minHeight: 0 } as any,
+      default: {},
+    }),
   },
   desktopMegaShell: {
+    flex: 1,
     width: '100%',
     alignSelf: 'center',
     borderRadius: 14,
@@ -2161,6 +2165,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 14,
     elevation: 4,
+    ...Platform.select({
+      web: { minHeight: 0 } as any,
+      default: {},
+    }),
   },
   panelScrollArea: {
     flex: 1,
