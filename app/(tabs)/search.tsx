@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Desktop Category-Only View When Expanded + Independent Scrollbars + Mobile Fiverr iOS 2-Step Category Modal + Pro Providers & Packages)
+// app/(tabs)/search.tsx (Responsive Enlarged Desktop Category-Only Mega-Panel + Dynamic Columns + Bounded Above Bottom 5 Tabs + Mobile 2-Step Modal)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
@@ -526,10 +527,32 @@ const parseJsonArray = (val: any): string[] => {
 
 export default function SearchDirectBrowseScreen() {
   const { colors, isDark } = useTheme();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
 
-  // Keep bottom clearance generous so floating bottom tab bar never overlaps content
+  // Normal list scroll clearance so last cards clear the floating 5-button tab bar comfortably
   const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
+
+  // Tighter, adaptive clearance for the fixed Category-Only panel: stays strictly above the 5 bottom buttons without wasted blank gap
+  const categoryPanelBottomGap =
+    Platform.OS === 'web'
+      ? 94
+      : Math.max(bottomSafeSpace || 0, 102);
+
+  // Responsive dimensions for the desktop split Category panel
+  const isWideScreen = windowWidth >= 1360;
+  const isShortScreen = windowHeight < 680;
+  const sidePad = windowWidth >= 1440 ? 20 : 16;
+  const railWidth = windowWidth >= 1440 ? 320 : windowWidth >= 1180 ? 292 : 256;
+  const rightPaneHorizontalPad = isWideScreen ? 24 : 20;
+  const cardGap = isWideScreen ? 16 : 14;
+  // Reserve ~24px for borders and classic Web vertical scrollbar so cards never wrap prematurely
+  const rightInnerAvail = Math.max(
+    300,
+    windowWidth - sidePad * 2 - railWidth - rightPaneHorizontalPad * 2 - 24
+  );
+  const rightCols = rightInnerAvail >= 1060 ? 4 : rightInnerAvail >= 720 ? 3 : 2;
+  const subCardWidth = Math.floor((rightInnerAvail - cardGap * (rightCols - 1)) / rightCols);
 
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
 
@@ -903,12 +926,22 @@ export default function SearchDirectBrowseScreen() {
         style={[
           styles.topHeader,
           {
+            paddingTop: isShortScreen ? 8 : 12,
+            paddingBottom: isShortScreen ? 8 : 12,
             backgroundColor: colors.surface,
             borderBottomColor: hairlineColor,
           },
         ]}
       >
-        <View style={[styles.headerInner, { maxWidth: containerMaxWidth }]}>
+        <View
+          style={[
+            styles.headerInner,
+            {
+              maxWidth: showDesktopCategoryOnly ? '100%' : containerMaxWidth,
+              paddingHorizontal: showDesktopCategoryOnly ? sidePad : 16,
+            },
+          ]}
+        >
           <View
             style={[
               styles.searchBox,
@@ -943,7 +976,7 @@ export default function SearchDirectBrowseScreen() {
             )}
           </View>
 
-          <View style={styles.compactCatBarRow}>
+          <View style={[styles.compactCatBarRow, { marginTop: isShortScreen ? 8 : 12 }]}>
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleSelectAllCategories}
@@ -1031,34 +1064,48 @@ export default function SearchDirectBrowseScreen() {
       </View>
 
       {showDesktopCategoryOnly ? (
-        /* DESKTOP CATEGORY-ONLY MODE: Show only the full-height Categories split panel (hide Filters, Pro Providers & Packages) */
+        /* DESKTOP CATEGORY-ONLY MODE: Scales full-width & tall across screens, stops strictly above the 5 bottom buttons */
         <View
           style={[
             styles.desktopOnlyWrap,
-            { backgroundColor: colors.bg, paddingBottom: bottomClearance },
+            {
+              backgroundColor: colors.bg,
+              paddingHorizontal: sidePad,
+              paddingTop: isShortScreen ? 8 : 10,
+              paddingBottom: categoryPanelBottomGap,
+            },
           ]}
         >
           <View
             style={[
               styles.desktopMegaShell,
               {
-                maxWidth: containerMaxWidth,
                 backgroundColor: colors.surface,
                 borderColor: colors.borderStrong,
               },
             ]}
           >
-            {/* Left Column: Main Categories Rail (Independently Scrollable) */}
+            {/* Left Column: Main Categories Rail (Adaptive Width + Independently Scrollable) */}
             <View
               style={[
                 styles.desktopLeftRail,
                 {
+                  width: railWidth,
                   backgroundColor: isDark ? colors.bg : '#F8FAFC',
                   borderRightColor: hairlineColor,
+                  paddingTop: isShortScreen ? 10 : 14,
                 },
               ]}
             >
-              <Text style={[styles.railSectionOverline, { color: colors.textMuted }]}>
+              <Text
+                style={[
+                  styles.railSectionOverline,
+                  {
+                    color: colors.textMuted,
+                    fontSize: isWideScreen ? 11 : 10,
+                  },
+                ]}
+              >
                 MAIN CATEGORIES (15)
               </Text>
 
@@ -1077,16 +1124,29 @@ export default function SearchDirectBrowseScreen() {
                       onPress={() => handleDesktopSelectMainRail(cat.name)}
                       style={[
                         styles.desktopRailRow,
+                        {
+                          paddingVertical: isShortScreen ? 8 : isWideScreen ? 11 : 10,
+                          paddingHorizontal: isWideScreen ? 12 : 10,
+                        },
                         isActiveRail && {
                           backgroundColor: isDark ? '#27272C' : '#18181B',
                         },
                       ]}
                     >
-                      <Text style={styles.desktopRailIcon}>{cat.icon}</Text>
+                      <Text
+                        style={[
+                          styles.desktopRailIcon,
+                          { fontSize: isWideScreen ? 17 : 15.5 },
+                        ]}
+                      >
+                        {cat.icon}
+                      </Text>
                       <Text
                         style={[
                           styles.desktopRailTxt,
                           {
+                            fontSize: isWideScreen ? 14.5 : 13.5,
+                            lineHeight: isWideScreen ? 19 : 18,
                             color: isActiveRail
                               ? isDark
                                 ? '#FDCB02'
@@ -1119,16 +1179,51 @@ export default function SearchDirectBrowseScreen() {
               </ScrollView>
             </View>
 
-            {/* Right Column: Pinned Header + Independently Scrollable Sub-Categories Grid */}
-            <View style={styles.desktopRightPane}>
-              <View style={[styles.desktopRightHeader, { borderBottomColor: hairlineColor }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
-                  <Text style={{ fontSize: 24 }}>{desktopPreviewMainObj.icon}</Text>
+            {/* Right Column: Pinned Header + Responsive Multi-Column Sub-Categories Grid */}
+            <View
+              style={[
+                styles.desktopRightPane,
+                {
+                  paddingHorizontal: rightPaneHorizontalPad,
+                  paddingTop: isShortScreen ? 12 : 18,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.desktopRightHeader,
+                  {
+                    borderBottomColor: hairlineColor,
+                    paddingBottom: isShortScreen ? 10 : 14,
+                    marginBottom: isShortScreen ? 10 : 16,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 }}>
+                  <Text style={{ fontSize: isWideScreen ? 28 : 24 }}>
+                    {desktopPreviewMainObj.icon}
+                  </Text>
                   <View style={{ flexShrink: 1 }}>
-                    <Text style={[styles.desktopRightTitle, { color: primaryText }]}>
+                    <Text
+                      style={[
+                        styles.desktopRightTitle,
+                        {
+                          fontSize: isWideScreen ? 22 : 19,
+                          color: primaryText,
+                        },
+                      ]}
+                    >
                       {desktopPreviewMainObj.name}
                     </Text>
-                    <Text style={[styles.desktopRightSub, { color: secondaryText }]}>
+                    <Text
+                      style={[
+                        styles.desktopRightSub,
+                        {
+                          fontSize: isWideScreen ? 14 : 13,
+                          color: secondaryText,
+                        },
+                      ]}
+                    >
                       {desktopPreviewMainObj.tagline}
                     </Text>
                   </View>
@@ -1136,12 +1231,24 @@ export default function SearchDirectBrowseScreen() {
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <TouchableOpacity
-                    style={[styles.viewAllMainPill, { backgroundColor: colors.brand }]}
+                    style={[
+                      styles.viewAllMainPill,
+                      {
+                        backgroundColor: colors.brand,
+                        paddingHorizontal: isWideScreen ? 16 : 14,
+                        paddingVertical: isWideScreen ? 10 : 8,
+                      },
+                    ]}
                     onPress={() =>
                       handlePickCategorySelection(desktopPreviewMainObj.name, 'All', 'All')
                     }
                   >
-                    <Text style={styles.viewAllMainPillTxt}>
+                    <Text
+                      style={[
+                        styles.viewAllMainPillTxt,
+                        { fontSize: isWideScreen ? 13.5 : 12.5 },
+                      ]}
+                    >
                       View All in {desktopPreviewMainObj.name} →
                     </Text>
                   </TouchableOpacity>
@@ -1149,11 +1256,24 @@ export default function SearchDirectBrowseScreen() {
                   <TouchableOpacity
                     style={[
                       styles.minimizeBtnBox,
-                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        paddingHorizontal: isWideScreen ? 14 : 12,
+                        paddingVertical: isWideScreen ? 10 : 8,
+                      },
                     ]}
                     onPress={() => setDesktopCatsExpanded(false)}
                   >
-                    <Text style={[styles.minimizeBtnTxt, { color: secondaryText }]}>
+                    <Text
+                      style={[
+                        styles.minimizeBtnTxt,
+                        {
+                          fontSize: isWideScreen ? 13 : 12,
+                          color: secondaryText,
+                        },
+                      ]}
+                    >
                       Minimize ▲
                     </Text>
                   </TouchableOpacity>
@@ -1167,7 +1287,7 @@ export default function SearchDirectBrowseScreen() {
                 showsVerticalScrollIndicator={true}
                 nestedScrollEnabled
               >
-                <View style={styles.desktopSubColumnsGrid}>
+                <View style={[styles.desktopSubColumnsGrid, { gap: cardGap }]}>
                   {desktopPreviewMainObj.midCats.map((midGroup) => {
                     const isMidSelected =
                       selectedMainCat === desktopPreviewMainObj.name &&
@@ -1180,6 +1300,8 @@ export default function SearchDirectBrowseScreen() {
                         style={[
                           styles.desktopSubCard,
                           {
+                            width: subCardWidth,
+                            padding: isWideScreen ? 16 : 14,
                             backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
                             borderColor: isMidSelected ? '#FDCB02' : hairlineColor,
                           },
@@ -1203,6 +1325,7 @@ export default function SearchDirectBrowseScreen() {
                             style={[
                               styles.desktopSubGroupTitle,
                               {
+                                fontSize: isWideScreen ? 15.5 : 14.5,
                                 color: isMidSelected
                                   ? isDark
                                     ? '#FDCB02'
@@ -1229,6 +1352,9 @@ export default function SearchDirectBrowseScreen() {
                                 activeOpacity={0.7}
                                 style={[
                                   styles.desktopSubLinkRow,
+                                  {
+                                    paddingVertical: isWideScreen ? 6 : 5,
+                                  },
                                   isSubActive && {
                                     backgroundColor: colors.brandSoft,
                                   },
@@ -1245,6 +1371,8 @@ export default function SearchDirectBrowseScreen() {
                                   style={[
                                     styles.desktopSubLinkTxt,
                                     {
+                                      fontSize: isWideScreen ? 14.5 : 13.5,
+                                      lineHeight: isWideScreen ? 21 : 19,
                                       color: isSubActive
                                         ? isDark
                                           ? '#FDCB02'
@@ -2080,15 +2208,12 @@ const styles = StyleSheet.create({
     }),
   },
   topHeader: {
-    paddingTop: 12,
-    paddingBottom: 12,
     borderBottomWidth: 1,
     zIndex: 20,
   },
   headerInner: {
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: 16,
   },
   searchBox: {
     flexDirection: 'row',
@@ -2106,7 +2231,6 @@ const styles = StyleSheet.create({
   compactCatBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
     gap: 10,
   },
   allPillBtn: {
@@ -2141,12 +2265,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // DESKTOP CATEGORY-ONLY MODE: Fills viewport cleanly between header and floating tab bar
+  // DESKTOP CATEGORY-ONLY MODE: Responsive full-width, fills strictly above the bottom 5 tabs
   desktopOnlyWrap: {
     flex: 1,
     width: '100%',
-    paddingHorizontal: 16,
-    paddingTop: 12,
     ...Platform.select({
       web: { minHeight: 0 } as any,
       default: {},
@@ -2155,7 +2277,6 @@ const styles = StyleSheet.create({
   desktopMegaShell: {
     flex: 1,
     width: '100%',
-    alignSelf: 'center',
     borderRadius: 14,
     borderWidth: 1,
     flexDirection: 'row',
@@ -2181,10 +2302,8 @@ const styles = StyleSheet.create({
     }),
   },
   desktopLeftRail: {
-    width: 292,
     height: '100%',
     borderRightWidth: 1,
-    paddingTop: 12,
     ...Platform.select({
       web: { minHeight: 0 } as any,
       default: {},
@@ -2195,7 +2314,6 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   railSectionOverline: {
-    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.6,
     paddingHorizontal: 20,
@@ -2204,33 +2322,26 @@ const styles = StyleSheet.create({
   desktopRailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: 10,
     borderRadius: 8,
     marginBottom: 2,
-    gap: 9,
+    gap: 10,
   },
   desktopRailIcon: {
-    fontSize: 15,
-    width: 20,
+    width: 24,
     textAlign: 'center',
   },
   desktopRailTxt: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 17,
     fontWeight: '500',
   },
   desktopRailChevron: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
 
   desktopRightPane: {
     flex: 1,
     height: '100%',
-    paddingHorizontal: 20,
-    paddingTop: 18,
     ...Platform.select({
       web: { minHeight: 0 } as any,
       default: {},
@@ -2241,8 +2352,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
-    paddingBottom: 14,
-    marginBottom: 14,
     borderBottomWidth: 1,
     gap: 12,
   },
@@ -2250,46 +2359,35 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   desktopRightTitle: {
-    fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.2,
   },
   desktopRightSub: {
-    fontSize: 12.5,
     marginTop: 2,
   },
   viewAllMainPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
     borderRadius: 8,
   },
   viewAllMainPillTxt: {
-    fontSize: 12.5,
     fontWeight: '800',
     color: '#18181B',
   },
   minimizeBtnBox: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
   },
   minimizeBtnTxt: {
-    fontSize: 12,
     fontWeight: '700',
   },
 
   desktopSubColumnsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 14,
+    alignItems: 'stretch',
   },
   desktopSubCard: {
-    width: '31.5%',
-    minWidth: 195,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 14,
   },
   desktopSubGroupHeader: {
     flexDirection: 'row',
@@ -2300,25 +2398,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   desktopSubGroupTitle: {
-    fontSize: 13.5,
     fontWeight: '800',
+    flexShrink: 1,
   },
   desktopSubGroupArrow: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
   desktopSubLinksList: {
     gap: 3,
   },
   desktopSubLinkRow: {
-    paddingVertical: 5,
     paddingHorizontal: 6,
     borderRadius: 6,
   },
-  desktopSubLinkTxt: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
+  desktopSubLinkTxt: {},
 
   // Mobile Fiverr iOS 2-Step Category Modal
   fiverrCatScreen: {
