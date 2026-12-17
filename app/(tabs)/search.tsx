@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Immediate Borderless Desktop Split View Matching "All" Width + Left Rail Main Categories & Right Service Type / Specific Services + Mobile 2-Step Modal)
+// app/(tabs)/search.tsx (Aligned Filter Bar, Header & Borderless Desktop Split View Matching "Pro Providers" Width + Mobile 2-Step Modal)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -542,15 +542,15 @@ export default function SearchDirectBrowseScreen() {
   // Keep desktop Category view aligned to the EXACT same containerMaxWidth as the "All" screen
   const effectiveContentWidth =
     typeof containerMaxWidth === 'number'
-      ? Math.min(windowWidth, containerMaxWidth)
-      : windowWidth;
+      ? Math.min(windowWidth - 32, containerMaxWidth)
+      : windowWidth - 32;
   const desktopRailWidth = effectiveContentWidth < 960 ? 236 : 268;
   const rightColGap = 24;
   const rightPanePadLeft = 24;
   const rightPanePadRight = 12;
   const rightInnerWidth = Math.max(
     260,
-    effectiveContentWidth - 32 - desktopRailWidth - rightPanePadLeft - rightPanePadRight - 18
+    effectiveContentWidth - desktopRailWidth - rightPanePadLeft - rightPanePadRight - 18
   );
   const rightColCount = rightInnerWidth >= 660 ? 3 : rightInnerWidth >= 420 ? 2 : 1;
   const serviceTypeColWidth = Math.floor(
@@ -925,7 +925,7 @@ export default function SearchDirectBrowseScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-      {/* Fixed Slim Top Search & Compact Category Trigger Bar (ALWAYS keeps containerMaxWidth so width never jumps) */}
+      {/* Fixed Slim Top Search & Compact Category Trigger Bar (Aligned with Pro Providers) */}
       <View
         style={[
           styles.topHeader,
@@ -1058,7 +1058,7 @@ export default function SearchDirectBrowseScreen() {
       </View>
 
       {showDesktopCategoryOnly ? (
-        /* DESKTOP BORDERLESS SPLIT VIEW: Matches "All" containerMaxWidth, immediately shows Main Categories on left & Service Type / Specific Services on right */
+        /* DESKTOP BORDERLESS SPLIT VIEW: Aligned to containerMaxWidth, immediately shows Main Categories on left & Service Type / Specific Services on right */
         <View
           style={[
             styles.desktopOnlyWrap,
@@ -1314,139 +1314,141 @@ export default function SearchDirectBrowseScreen() {
             />
           }
         >
-          {/* Filter Bar */}
+          {/* Filter Bar (Aligned with Pro Providers) */}
           <View
             style={[
               styles.filterBar,
               { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
             ]}
           >
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor:
-                      selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
-                    borderColor:
-                      selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
-                  },
-                ]}
-                onPress={() => setActiveModal('region')}
+            <View style={[styles.filterBarInner, { maxWidth: containerMaxWidth }]}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterBarScroll}
               >
-                <Text
+                <TouchableOpacity
+                  activeOpacity={0.8}
                   style={[
-                    styles.filterChipTxt,
+                    styles.filterChip,
                     {
-                      color:
-                        selectedRegion !== 'All Regions'
+                      backgroundColor:
+                        selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
+                      borderColor:
+                        selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
+                    },
+                  ]}
+                  onPress={() => setActiveModal('region')}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipTxt,
+                      {
+                        color:
+                          selectedRegion !== 'All Regions'
+                            ? isDark
+                              ? colors.brand
+                              : '#18181B'
+                            : primaryText,
+                      },
+                      selectedRegion !== 'All Regions' && { fontWeight: '800' },
+                    ]}
+                  >
+                    📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
+                      borderColor: onlyVerified ? colors.brand : colors.borderStrong,
+                    },
+                  ]}
+                  onPress={() => setOnlyVerified(!onlyVerified)}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipTxt,
+                      {
+                        color: onlyVerified
                           ? isDark
                             ? colors.brand
                             : '#18181B'
                           : primaryText,
-                    },
-                    selectedRegion !== 'All Regions' && { fontWeight: '800' },
-                  ]}
-                >
-                  📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
-                </Text>
-              </TouchableOpacity>
+                      },
+                      onlyVerified && { fontWeight: '800' },
+                    ]}
+                  >
+                    {onlyVerified ? '✓ ' : ''}Verified License
+                  </Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
-                    borderColor: onlyVerified ? colors.brand : colors.borderStrong,
-                  },
-                ]}
-                onPress={() => setOnlyVerified(!onlyVerified)}
-              >
-                <Text
+                <TouchableOpacity
+                  activeOpacity={0.8}
                   style={[
-                    styles.filterChipTxt,
+                    styles.filterChip,
                     {
-                      color: onlyVerified
-                        ? isDark
-                          ? colors.brand
-                          : '#18181B'
-                        : primaryText,
+                      backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
+                      borderColor: maxBudget ? colors.brand : colors.borderStrong,
                     },
-                    onlyVerified && { fontWeight: '800' },
                   ]}
+                  onPress={() => {
+                    setTempBudget(maxBudget);
+                    setActiveModal('budget');
+                  }}
                 >
-                  {onlyVerified ? '✓ ' : ''}Verified License
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
-                    borderColor: maxBudget ? colors.brand : colors.borderStrong,
-                  },
-                ]}
-                onPress={() => {
-                  setTempBudget(maxBudget);
-                  setActiveModal('budget');
-                }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipTxt,
-                    {
-                      color: maxBudget
-                        ? isDark
-                          ? colors.brand
-                          : '#18181B'
-                        : primaryText,
-                    },
-                    maxBudget && { fontWeight: '800' },
-                  ]}
-                >
-                  {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor:
-                      selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
-                    borderColor:
-                      selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
-                  },
-                ]}
-                onPress={() => setActiveModal('more')}
-              >
-                <Text
-                  style={[
-                    styles.filterChipTxt,
-                    {
-                      color:
-                        selectedLang !== 'All' || onlyOnline
+                  <Text
+                    style={[
+                      styles.filterChipTxt,
+                      {
+                        color: maxBudget
                           ? isDark
                             ? colors.brand
                             : '#18181B'
                           : primaryText,
+                      },
+                      maxBudget && { fontWeight: '800' },
+                    ]}
+                  >
+                    {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor:
+                        selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
+                      borderColor:
+                        selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
                     },
-                    (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
                   ]}
+                  onPress={() => setActiveModal('more')}
                 >
-                  {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
+                  <Text
+                    style={[
+                      styles.filterChipTxt,
+                      {
+                        color:
+                          selectedLang !== 'All' || onlyOnline
+                            ? isDark
+                              ? colors.brand
+                              : '#18181B'
+                            : primaryText,
+                      },
+                      (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
+                    ]}
+                  >
+                    {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
           </View>
 
           {/* Segmented Switcher: Pro Providers vs Packages */}
@@ -2111,13 +2113,13 @@ const styles = StyleSheet.create({
   topHeader: {
     paddingTop: 12,
     paddingBottom: 12,
+    paddingHorizontal: 16,
     borderBottomWidth: 1,
     zIndex: 20,
   },
   headerInner: {
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: 16,
   },
   searchBox: {
     flexDirection: 'row',
@@ -2170,10 +2172,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // DESKTOP BORDERLESS SPLIT CATEGORY VIEW (Same containerMaxWidth as "All" view, no outer box)
+  // DESKTOP BORDERLESS SPLIT CATEGORY VIEW (Aligned with Pro Providers & "All" view, no outer box)
   desktopOnlyWrap: {
     flex: 1,
     width: '100%',
+    paddingHorizontal: 16,
     ...Platform.select({
       web: { minHeight: 0 } as any,
       default: {},
@@ -2183,7 +2186,6 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: 16,
     ...Platform.select({
       web: { minHeight: 0 } as any,
       default: {},
@@ -2485,13 +2487,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Filter & Segmented Bars
+  // Filter & Segmented Bars (Aligned with Pro Providers)
   filterBar: {
     borderBottomWidth: 1,
     paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  filterBarInner: {
+    width: '100%',
+    alignSelf: 'center',
   },
   filterBarScroll: {
-    paddingHorizontal: 16,
     gap: 8,
     alignItems: 'center',
   },
