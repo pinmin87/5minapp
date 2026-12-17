@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Desktop Bounded Split Mega-Panel with Independent Scrollbars + Mobile Fiverr iOS 2-Step Category Modal + Pro Providers & Packages)
+// app/(tabs)/search.tsx (Unified Full-Page Vertical Scroll + Bounded Desktop Split Mega-Panel + Mobile Fiverr iOS 2-Step Category Modal + Pro Providers & Packages)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -530,9 +530,9 @@ export default function SearchDirectBrowseScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
 
-  // Compute bounded height so Desktop Split Mega-Panel always stays above the floating bottom tab bar
-  const bottomClearance = Math.max(bottomSafeSpace || 0, 104);
-  const megaPanelHeight = Math.max(260, Math.min(540, windowHeight - bottomClearance - 150));
+  // Keep bottom clearance generous for floating tab bar & cap mega-panel height so filters/results remain reachable right below
+  const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
+  const megaPanelHeight = Math.max(260, Math.min(420, Math.round(windowHeight * 0.54)));
 
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
 
@@ -900,7 +900,7 @@ export default function SearchDirectBrowseScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-      {/* Top Search & Compact Category Bar */}
+      {/* Fixed Slim Top Search & Compact Category Trigger Bar */}
       <View
         style={[
           styles.topHeader,
@@ -942,7 +942,6 @@ export default function SearchDirectBrowseScreen() {
             )}
           </View>
 
-          {/* Compact Category Bar: "All" + "Categories" Trigger */}
           <View style={styles.compactCatBarRow}>
             <TouchableOpacity
               activeOpacity={0.85}
@@ -1027,13 +1026,37 @@ export default function SearchDirectBrowseScreen() {
               </TouchableOpacity>
             )}
           </View>
+        </View>
+      </View>
 
-          {/* DESKTOP SPLIT MEGA-PANEL: Bounded height above tab bar + independent left/right vertical scroll */}
-          {isDesktop && desktopCatsExpanded && (
+      {/* Unified Full-Page Vertical ScrollView (Desktop Mega-Panel + Filters + Tabs + Results all scroll together!) */}
+      <ScrollView
+        style={styles.mainScroll}
+        showsVerticalScrollIndicator={true}
+        contentContainerStyle={{ paddingBottom: bottomClearance }}
+        nestedScrollEnabled
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.brand}
+            colors={[colors.brand]}
+          />
+        }
+      >
+        {/* DESKTOP SPLIT MEGA-PANEL inside main ScrollView so Filters, Pro Providers & Packages are always scrollable below */}
+        {isDesktop && desktopCatsExpanded && (
+          <View
+            style={[
+              styles.megaPanelOuterWrap,
+              { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+            ]}
+          >
             <View
               style={[
                 styles.desktopMegaShell,
                 {
+                  maxWidth: containerMaxWidth,
                   height: megaPanelHeight,
                   backgroundColor: colors.surface,
                   borderColor: colors.borderStrong,
@@ -1260,239 +1283,226 @@ export default function SearchDirectBrowseScreen() {
                 </ScrollView>
               </View>
             </View>
-          )}
-        </View>
-      </View>
+          </View>
+        )}
 
-      {/* Filter Bar */}
-      <View
-        style={[
-          styles.filterBar,
-          { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
-        ]}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
+        {/* Filter Bar */}
+        <View
+          style={[
+            styles.filterBar,
+            { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+          ]}
         >
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.filterChip,
-              {
-                backgroundColor:
-                  selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
-                borderColor:
-                  selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
-              },
-            ]}
-            onPress={() => setActiveModal('region')}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={[styles.filterBarScroll, { maxWidth: containerMaxWidth }]}
           >
-            <Text
+            <TouchableOpacity
+              activeOpacity={0.8}
               style={[
-                styles.filterChipTxt,
+                styles.filterChip,
                 {
-                  color:
-                    selectedRegion !== 'All Regions'
+                  backgroundColor:
+                    selectedRegion !== 'All Regions' ? colors.brandSoft : colors.surface,
+                  borderColor:
+                    selectedRegion !== 'All Regions' ? colors.brand : colors.borderStrong,
+                },
+              ]}
+              onPress={() => setActiveModal('region')}
+            >
+              <Text
+                style={[
+                  styles.filterChipTxt,
+                  {
+                    color:
+                      selectedRegion !== 'All Regions'
+                        ? isDark
+                          ? colors.brand
+                          : '#18181B'
+                        : primaryText,
+                  },
+                  selectedRegion !== 'All Regions' && { fontWeight: '800' },
+                ]}
+              >
+                📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={[
+                styles.filterChip,
+                {
+                  backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
+                  borderColor: onlyVerified ? colors.brand : colors.borderStrong,
+                },
+              ]}
+              onPress={() => setOnlyVerified(!onlyVerified)}
+            >
+              <Text
+                style={[
+                  styles.filterChipTxt,
+                  {
+                    color: onlyVerified
                       ? isDark
                         ? colors.brand
                         : '#18181B'
                       : primaryText,
-                },
-                selectedRegion !== 'All Regions' && { fontWeight: '800' },
-              ]}
-            >
-              📍 {selectedRegion === 'All Regions' ? 'Region / State' : selectedRegion} ⌄
-            </Text>
-          </TouchableOpacity>
+                  },
+                  onlyVerified && { fontWeight: '800' },
+                ]}
+              >
+                {onlyVerified ? '✓ ' : ''}Verified License
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.filterChip,
-              {
-                backgroundColor: onlyVerified ? colors.brandSoft : colors.surface,
-                borderColor: onlyVerified ? colors.brand : colors.borderStrong,
-              },
-            ]}
-            onPress={() => setOnlyVerified(!onlyVerified)}
-          >
-            <Text
+            <TouchableOpacity
+              activeOpacity={0.8}
               style={[
-                styles.filterChipTxt,
+                styles.filterChip,
                 {
-                  color: onlyVerified
-                    ? isDark
-                      ? colors.brand
-                      : '#18181B'
-                    : primaryText,
+                  backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
+                  borderColor: maxBudget ? colors.brand : colors.borderStrong,
                 },
-                onlyVerified && { fontWeight: '800' },
               ]}
+              onPress={() => {
+                setTempBudget(maxBudget);
+                setActiveModal('budget');
+              }}
             >
-              {onlyVerified ? '✓ ' : ''}Verified License
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.filterChip,
-              {
-                backgroundColor: maxBudget ? colors.brandSoft : colors.surface,
-                borderColor: maxBudget ? colors.brand : colors.borderStrong,
-              },
-            ]}
-            onPress={() => {
-              setTempBudget(maxBudget);
-              setActiveModal('budget');
-            }}
-          >
-            <Text
-              style={[
-                styles.filterChipTxt,
-                {
-                  color: maxBudget
-                    ? isDark
-                      ? colors.brand
-                      : '#18181B'
-                    : primaryText,
-                },
-                maxBudget && { fontWeight: '800' },
-              ]}
-            >
-              {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={[
-              styles.filterChip,
-              {
-                backgroundColor:
-                  selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
-                borderColor:
-                  selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
-              },
-            ]}
-            onPress={() => setActiveModal('more')}
-          >
-            <Text
-              style={[
-                styles.filterChipTxt,
-                {
-                  color:
-                    selectedLang !== 'All' || onlyOnline
+              <Text
+                style={[
+                  styles.filterChipTxt,
+                  {
+                    color: maxBudget
                       ? isDark
                         ? colors.brand
                         : '#18181B'
                       : primaryText,
+                  },
+                  maxBudget && { fontWeight: '800' },
+                ]}
+              >
+                {maxBudget ? `Up to MYR ${maxBudget}` : 'Budget'} ⌄
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={[
+                styles.filterChip,
+                {
+                  backgroundColor:
+                    selectedLang !== 'All' || onlyOnline ? colors.brandSoft : colors.surface,
+                  borderColor:
+                    selectedLang !== 'All' || onlyOnline ? colors.brand : colors.borderStrong,
                 },
-                (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
               ]}
+              onPress={() => setActiveModal('more')}
             >
-              {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
-
-      {/* Segmented Switcher: Pro Providers vs Packages */}
-      <View
-        style={[
-          styles.segmentedBar,
-          { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
-        ]}
-      >
-        <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={[
-              styles.segTab,
-              resultTab === 'providers' && {
-                borderBottomColor: isDark ? colors.brand : '#18181B',
-                borderBottomWidth: 2.5,
-              },
-            ]}
-            onPress={() => setResultTab('providers')}
-          >
-            <Text
-              style={[
-                styles.segTabTxt,
-                { color: resultTab === 'providers' ? primaryText : secondaryText },
-                resultTab === 'providers' && { fontWeight: '800' },
-              ]}
-            >
-              Pro Providers ({providers.length})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={[
-              styles.segTab,
-              resultTab === 'packages' && {
-                borderBottomColor: isDark ? colors.brand : '#18181B',
-                borderBottomWidth: 2.5,
-              },
-            ]}
-            onPress={() => setResultTab('packages')}
-          >
-            <Text
-              style={[
-                styles.segTabTxt,
-                { color: resultTab === 'packages' ? primaryText : secondaryText },
-                resultTab === 'packages' && { fontWeight: '800' },
-              ]}
-            >
-              Packages ({packages.length})
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={[
+                  styles.filterChipTxt,
+                  {
+                    color:
+                      selectedLang !== 'All' || onlyOnline
+                        ? isDark
+                          ? colors.brand
+                          : '#18181B'
+                        : primaryText,
+                  },
+                  (selectedLang !== 'All' || onlyOnline) && { fontWeight: '800' },
+                ]}
+              >
+                {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
         </View>
-      </View>
 
-      {/* Results Count & Sort Header */}
-      <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
-        <View style={[styles.metaRowInner, { maxWidth: containerMaxWidth }]}>
-          <Text style={[styles.countTxt, { color: secondaryText }]}>
-            {currentListCount}{' '}
-            {resultTab === 'providers'
-              ? currentListCount === 1
-                ? 'Pro provider'
-                : 'Pro providers'
-              : currentListCount === 1
-              ? 'package'
-              : 'packages'}
-            {activeCategoryDisplay ? ` in ${activeCategoryDisplay}` : ''}
-          </Text>
-          <TouchableOpacity onPress={() => setActiveModal('sort')}>
-            <Text style={[styles.sortTxt, { color: secondaryText }]}>
-              Sort: <Text style={{ color: primaryText, fontWeight: '800' }}>{sortBy} ⌄</Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Direct Cards Display: Pro Subscriber Cards OR Packages */}
-      {loading && !refreshing ? (
-        <ActivityIndicator size="large" color={colors.brand} style={{ marginTop: 48 }} />
-      ) : (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 16, paddingBottom: bottomSafeSpace || 110 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.brand}
-              colors={[colors.brand]}
-            />
-          }
+        {/* Segmented Switcher: Pro Providers vs Packages */}
+        <View
+          style={[
+            styles.segmentedBar,
+            { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+          ]}
         >
+          <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                styles.segTab,
+                resultTab === 'providers' && {
+                  borderBottomColor: isDark ? colors.brand : '#18181B',
+                  borderBottomWidth: 2.5,
+                },
+              ]}
+              onPress={() => setResultTab('providers')}
+            >
+              <Text
+                style={[
+                  styles.segTabTxt,
+                  { color: resultTab === 'providers' ? primaryText : secondaryText },
+                  resultTab === 'providers' && { fontWeight: '800' },
+                ]}
+              >
+                Pro Providers ({providers.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                styles.segTab,
+                resultTab === 'packages' && {
+                  borderBottomColor: isDark ? colors.brand : '#18181B',
+                  borderBottomWidth: 2.5,
+                },
+              ]}
+              onPress={() => setResultTab('packages')}
+            >
+              <Text
+                style={[
+                  styles.segTabTxt,
+                  { color: resultTab === 'packages' ? primaryText : secondaryText },
+                  resultTab === 'packages' && { fontWeight: '800' },
+                ]}
+              >
+                Packages ({packages.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Results Count & Sort Header */}
+        <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
+          <View style={[styles.metaRowInner, { maxWidth: containerMaxWidth }]}>
+            <Text style={[styles.countTxt, { color: secondaryText }]}>
+              {currentListCount}{' '}
+              {resultTab === 'providers'
+                ? currentListCount === 1
+                  ? 'Pro provider'
+                  : 'Pro providers'
+                : currentListCount === 1
+                ? 'package'
+                : 'packages'}
+              {activeCategoryDisplay ? ` in ${activeCategoryDisplay}` : ''}
+            </Text>
+            <TouchableOpacity onPress={() => setActiveModal('sort')}>
+              <Text style={[styles.sortTxt, { color: secondaryText }]}>
+                Sort: <Text style={{ color: primaryText, fontWeight: '800' }}>{sortBy} ⌄</Text>
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Direct Cards Display: Pro Subscriber Cards OR Packages */}
+        <View style={styles.resultsContentWrap}>
           <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
-            {resultTab === 'providers' ? (
+            {loading && !refreshing ? (
+              <ActivityIndicator size="large" color={colors.brand} style={{ marginVertical: 48 }} />
+            ) : resultTab === 'providers' ? (
               providers.length === 0 ? (
                 <View
                   style={[
@@ -1598,8 +1608,8 @@ export default function SearchDirectBrowseScreen() {
               </View>
             )}
           </View>
-        </ScrollView>
-      )}
+        </View>
+      </ScrollView>
 
       {/* MOBILE FIVERR IOS 2-STEP CATEGORY MODAL */}
       <Modal
@@ -2052,7 +2062,23 @@ const webNoOutline = Platform.select({
 });
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: {
+    flex: 1,
+    ...Platform.select({
+      web: { minHeight: 0 } as any,
+      default: {},
+    }),
+  },
+  mainScroll: {
+    flex: 1,
+    ...Platform.select({
+      web: {
+        minHeight: 0,
+        overflowY: 'auto',
+      } as any,
+      default: {},
+    }),
+  },
   topHeader: {
     paddingTop: 12,
     paddingBottom: 12,
@@ -2115,9 +2141,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // DESKTOP SPLIT MEGA-PANEL (Bounded Height + Independent Vertical Scrolling)
+  // DESKTOP SPLIT MEGA-PANEL inside unified ScrollView
+  megaPanelOuterWrap: {
+    width: '100%',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+  },
   desktopMegaShell: {
-    marginTop: 14,
+    width: '100%',
+    alignSelf: 'center',
     borderRadius: 14,
     borderWidth: 1,
     flexDirection: 'row',
@@ -2471,6 +2505,10 @@ const styles = StyleSheet.create({
   countTxt: { fontSize: 12.5, fontWeight: '600' },
   sortTxt: { fontSize: 12.5, fontWeight: '500' },
 
+  resultsContentWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
   providersDesktopGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
