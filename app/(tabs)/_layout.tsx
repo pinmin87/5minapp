@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Device-Adaptive Scroll-to-Minimize Floating Tab Bar + Safe-Area PWA Support + Full 5-Button Expand on Home Tap)
+// app/(tabs)/_layout.tsx (Fixed Web Hydration Icon Squish + CSS Transition on Web + Native Animated + Device-Adaptive Scroll-to-Minimize)
 import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -86,7 +86,47 @@ const VISIBLE_TABS: Array<{
   { name: 'two', kind: 'profile' },
 ];
 
-// Hydration-safe web touch detection (distinguishes real iPad / emulated mobile vs MacBook trackpad)
+// Read real browser viewport after mount so SSR width=0 never locks inline styles to 48px
+function useViewportSize() {
+  const nativeDim = useWindowDimensions();
+  const [webSize, setWebSize] = useState<{ width: number; height: number; ready: boolean }>({
+    width: 0,
+    height: 0,
+    ready: false,
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const readSize = () => {
+      const w = window.innerWidth || document.documentElement?.clientWidth || 0;
+      const h = window.innerHeight || document.documentElement?.clientHeight || 0;
+      if (w > 0 && h > 0) {
+        setWebSize({ width: w, height: h, ready: true });
+      }
+    };
+    readSize();
+    window.addEventListener('resize', readSize);
+    window.addEventListener('orientationchange', readSize);
+    const vv = window.visualViewport;
+    if (vv && typeof vv.addEventListener === 'function') {
+      vv.addEventListener('resize', readSize);
+    }
+    return () => {
+      window.removeEventListener('resize', readSize);
+      window.removeEventListener('orientationchange', readSize);
+      if (vv && typeof vv.removeEventListener === 'function') {
+        vv.removeEventListener('resize', readSize);
+      }
+    };
+  }, []);
+
+  if (Platform.OS === 'web') {
+    return webSize;
+  }
+  return { width: nativeDim.width, height: nativeDim.height, ready: nativeDim.width > 0 };
+}
+
+// Hydration-safe web touch detection (distinguishes real iPad / mobile vs MacBook trackpad)
 function useIsTouchWeb(): boolean {
   const [isTouch, setIsTouch] = useState(false);
 
@@ -109,7 +149,7 @@ function useIsTouchWeb(): boolean {
     }
     if (typeof mq.addListener === 'function') {
       mq.addListener(update);
-      return () => mq.removeListener(update);
+      return () => mq.removeListener(mq.removeListener ? update : update);
     }
   }, []);
 
@@ -140,12 +180,14 @@ function getDeviceTabProfile(
   isTouchWeb: boolean,
   isStandalonePWA: boolean
 ): DeviceTabProfile {
+  const safeW = width > 0 ? width : 390;
+  const safeH = height > 0 ? height : 844;
   const isNativeTouch = Platform.OS === 'ios' || Platform.OS === 'android';
   const isTouchDevice = isNativeTouch || isTouchWeb;
-  const isPhoneLandscape = height < 520 && width < 960;
+  const isPhoneLandscape = safeH < 520 && safeW < 960;
 
   // 1. Small Phone (< 390px, e.g. iPhone SE / mini)
-  if (width < 390) {
+  if (safeW < 390) {
     const sideInset = 14;
     const barHeight = 48;
     return {
@@ -156,7 +198,7 @@ function getDeviceTabProfile(
       pillSize: 36,
       glyphSize: 19,
       expandedLeft: sideInset,
-      expandedWidth: Math.max(barHeight, width - sideInset * 2),
+      expandedWidth: Math.max(220, safeW - sideInset * 2),
       minimizedLeft: sideInset,
       horizontalPadding: 4,
       bottomInset: Platform.OS === 'ios' ? 14 : 10,
@@ -173,7 +215,7 @@ function getDeviceTabProfile(
   }
 
   // 2. Standard Phone (390px – 479px, e.g. iPhone 14/15/16)
-  if (width < 480) {
+  if (safeW < 480) {
     const sideInset = 22;
     const barHeight = 52;
     return {
@@ -184,7 +226,7 @@ function getDeviceTabProfile(
       pillSize: 38,
       glyphSize: 21,
       expandedLeft: sideInset,
-      expandedWidth: Math.max(barHeight, width - sideInset * 2),
+      expandedWidth: Math.max(260, safeW - sideInset * 2),
       minimizedLeft: 20,
       horizontalPadding: 6,
       bottomInset: Platform.OS === 'ios' ? 16 : 12,
@@ -203,7 +245,7 @@ function getDeviceTabProfile(
   // 3. Phone Landscape (rotated phone, e.g. 844×390 or 932×430)
   if (isPhoneLandscape) {
     const barHeight = 46;
-    const expandedWidth = Math.min(400, Math.max(barHeight, width - 88));
+    const expandedWidth = Math.min(400, Math.max(260, safeW - 88));
     return {
       tier: 'phone_landscape',
       canMinimize: true,
@@ -211,7 +253,7 @@ function getDeviceTabProfile(
       minimizedSize: barHeight,
       pillSize: 34,
       glyphSize: 19,
-      expandedLeft: Math.max(24, (width - expandedWidth) / 2),
+      expandedLeft: Math.max(24, (safeW - expandedWidth) / 2),
       expandedWidth,
       minimizedLeft: 32,
       horizontalPadding: 8,
@@ -227,9 +269,9 @@ function getDeviceTabProfile(
   }
 
   // 4. Large Phone / Foldable (480px – 767px)
-  if (width < 768) {
+  if (safeW < 768) {
     const barHeight = 54;
-    const expandedWidth = Math.min(420, Math.max(barHeight, width - 48));
+    const expandedWidth = Math.min(420, Math.max(280, safeW - 48));
     return {
       tier: 'large_phone',
       canMinimize: true,
@@ -237,7 +279,7 @@ function getDeviceTabProfile(
       minimizedSize: barHeight,
       pillSize: 40,
       glyphSize: 21,
-      expandedLeft: Math.max(20, (width - expandedWidth) / 2),
+      expandedLeft: Math.max(20, (safeW - expandedWidth) / 2),
       expandedWidth,
       minimizedLeft: 20,
       horizontalPadding: 8,
@@ -255,9 +297,9 @@ function getDeviceTabProfile(
   }
 
   // 5. Tablet Portrait (768px – 1023px) & Touch Tablet Landscape (iPad / iPad Pro ≤ 1366px)
-  if (width < 1024 || (isTouchDevice && width <= 1366)) {
+  if (safeW < 1024 || (isTouchDevice && safeW <= 1366)) {
     const barHeight = 56;
-    const expandedWidth = Math.min(460, Math.max(barHeight, width - 64));
+    const expandedWidth = Math.min(460, Math.max(300, safeW - 64));
     return {
       tier: 'tablet',
       canMinimize: true,
@@ -265,7 +307,7 @@ function getDeviceTabProfile(
       minimizedSize: barHeight,
       pillSize: 42,
       glyphSize: 22,
-      expandedLeft: Math.max(24, (width - expandedWidth) / 2),
+      expandedLeft: Math.max(24, (safeW - expandedWidth) / 2),
       expandedWidth,
       minimizedLeft: 24,
       horizontalPadding: 10,
@@ -281,7 +323,7 @@ function getDeviceTabProfile(
   }
 
   // 6. Desktop / Laptop (≥ 1024px non-touch): Always expanded, zero scroll minimize
-  const isWideDesktop = width >= 1440;
+  const isWideDesktop = safeW >= 1440;
   const barHeight = isWideDesktop ? 58 : 56;
   const expandedWidth = isWideDesktop ? 460 : 420;
   return {
@@ -291,7 +333,7 @@ function getDeviceTabProfile(
     minimizedSize: barHeight,
     pillSize: isWideDesktop ? 44 : 42,
     glyphSize: isWideDesktop ? 24 : 23,
-    expandedLeft: Math.max(24, (width - expandedWidth) / 2),
+    expandedLeft: Math.max(24, (safeW - expandedWidth) / 2),
     expandedWidth,
     minimizedLeft: 24,
     horizontalPadding: 10,
@@ -462,38 +504,49 @@ function NavGlyph({
 }
 
 function FloatingTabBar({ state, navigation }: any) {
-  const { width, height } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web';
+  const viewport = useViewportSize();
   const { colors, isDark } = useTheme();
   const isTouchWeb = useIsTouchWeb();
   const isStandalonePWA = useIsStandalonePWA();
 
   const profile = useMemo(
-    () => getDeviceTabProfile(width, height, isTouchWeb, isStandalonePWA),
-    [width, height, isTouchWeb, isStandalonePWA]
+    () => getDeviceTabProfile(viewport.width, viewport.height, isTouchWeb, isStandalonePWA),
+    [viewport.width, viewport.height, isTouchWeb, isStandalonePWA]
   );
 
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
   const [isMinimized, setIsMinimized] = useState(false);
+  const [webTransitionsReady, setWebTransitionsReady] = useState(false);
   const isMinimizedRef = useRef(false);
   const ignoreScrollUntilRef = useRef(0);
   const lastScrollMapRef = useRef<WeakMap<object, number>>(new WeakMap());
   const lastNativeScrollYRef = useRef<number | null>(null);
-  const collapseAnim = useRef(new Animated.Value(0)).current; // 0 = expanded (5 icons), 1 = minimized (Home circle)
+  const collapseAnim = useRef(new Animated.Value(0)).current; // Used on Native iOS/Android only
+
+  // Enable CSS transitions one frame after real viewport width is measured so initial paint never slides
+  useEffect(() => {
+    if (!isWeb || !viewport.ready) return;
+    const raf = requestAnimationFrame(() => setWebTransitionsReady(true));
+    return () => cancelAnimationFrame(raf);
+  }, [isWeb, viewport.ready]);
 
   const minimizeBar = useCallback(() => {
     const p = profileRef.current;
     if (!p.canMinimize || isMinimizedRef.current) return;
     isMinimizedRef.current = true;
     setIsMinimized(true);
-    Animated.timing(collapseAnim, {
-      toValue: 1,
-      duration: p.minimizeDurationMs,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [collapseAnim]);
+    if (!isWeb) {
+      Animated.timing(collapseAnim, {
+        toValue: 1,
+        duration: p.minimizeDurationMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    }
+  }, [isWeb, collapseAnim]);
 
   const expandBar = useCallback(() => {
     const p = profileRef.current;
@@ -501,22 +554,24 @@ function FloatingTabBar({ state, navigation }: any) {
     if (!isMinimizedRef.current) return;
     isMinimizedRef.current = false;
     setIsMinimized(false);
-    Animated.spring(collapseAnim, {
-      toValue: 0,
-      bounciness: 4,
-      speed: p.expandSpringSpeed,
-      useNativeDriver: false,
-    }).start();
-  }, [collapseAnim]);
+    if (!isWeb) {
+      Animated.spring(collapseAnim, {
+        toValue: 0,
+        bounciness: 4,
+        speed: p.expandSpringSpeed,
+        useNativeDriver: false,
+      }).start();
+    }
+  }, [isWeb, collapseAnim]);
 
   // Immediately restore expanded 5-button bar when moving to a non-minimizing desktop profile
   useEffect(() => {
     if (!profile.canMinimize && isMinimizedRef.current) {
       isMinimizedRef.current = false;
       setIsMinimized(false);
-      collapseAnim.setValue(0);
+      if (!isWeb) collapseAnim.setValue(0);
     }
-  }, [profile.canMinimize, collapseAnim]);
+  }, [isWeb, profile.canMinimize, collapseAnim]);
 
   // Reset scroll baselines on tab switch so reusing a scroll view never triggers a false minimize
   useEffect(() => {
@@ -554,7 +609,8 @@ function FloatingTabBar({ state, navigation }: any) {
   // Web PWA global capture-phase listener using device-specific thresholds from profileRef
   useEffect(() => {
     if (
-      Platform.OS !== 'web' ||
+      !isWeb ||
+      !viewport.ready ||
       !profile.canMinimize ||
       typeof window === 'undefined' ||
       typeof document === 'undefined'
@@ -625,9 +681,195 @@ function FloatingTabBar({ state, navigation }: any) {
     return () => {
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [profile.canMinimize, minimizeBar]);
+  }, [isWeb, viewport.ready, profile.canMinimize, minimizeBar]);
 
-  // Animate BOTH width and left so centered bars (large phones, landscape, tablets) glide smoothly into bottom-left corner
+  const showMinimized = profile.canMinimize && isMinimized;
+
+  const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
+    <View
+      style={[
+        styles.pillItem,
+        {
+          width: profile.pillSize,
+          height: profile.pillSize,
+          borderRadius: profile.pillSize / 2,
+        },
+        focused && { backgroundColor: colors.tabPillActive },
+      ]}
+    >
+      <NavGlyph
+        kind={kind}
+        focused={focused}
+        size={profile.glyphSize}
+        activeColor={colors.tabIconActive}
+        inactiveColor={colors.tabIconInactive}
+      />
+      {showBadge && !focused && (
+        <View style={[styles.badge, { borderColor: colors.tabBarBg }]}>
+          <Text style={styles.badgeText}>1</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const tabButtons = VISIBLE_TABS.map((tab) => {
+    const route = state.routes.find((r: any) => r.name === tab.name);
+    if (!route) return null;
+    const routeIndex = state.routes.indexOf(route);
+    const isFocused = state.index === routeIndex;
+
+    const onPress = () => {
+      if (showMinimized) return;
+      const event = navigation.emit({
+        type: 'tabPress',
+        target: route.key,
+        canPreventDefault: true,
+      });
+      if (!isFocused && !event.defaultPrevented) {
+        navigation.navigate(route.name, route.params);
+      }
+    };
+
+    const onLongPress = () => {
+      if (showMinimized) return;
+      navigation.emit({
+        type: 'tabLongPress',
+        target: route.key,
+      });
+    };
+
+    return (
+      <TouchableOpacity
+        key={tab.name}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityState={isFocused ? { selected: true } : {}}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        style={styles.tabItem}
+      >
+        {renderTabIcon(tab.kind, isFocused, !!tab.showBadge)}
+      </TouchableOpacity>
+    );
+  });
+
+  // WEB PWA: Plain View + CSS transition (100% immune to RN Animated SSR width=0 hydration squish)
+  if (isWeb) {
+    const shellPositionStyle = viewport.ready
+      ? {
+          bottom: profile.webBottomCss as any,
+          left: showMinimized ? profile.minimizedLeft : profile.expandedLeft,
+          width: showMinimized ? profile.minimizedSize : profile.expandedWidth,
+          height: profile.barHeight,
+          borderRadius: profile.barHeight / 2,
+        }
+      : {
+          bottom: 'max(14px, env(safe-area-inset-bottom, 0px))' as any,
+          left: 20,
+          right: 20,
+          maxWidth: 420,
+          marginLeft: 'auto' as any,
+          marginRight: 'auto' as any,
+          height: 52,
+          borderRadius: 26,
+        };
+
+    const webShellTransition = webTransitionsReady
+      ? ({
+          transition: showMinimized
+            ? `width ${profile.minimizeDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), left ${profile.minimizeDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease`
+            : 'width 260ms cubic-bezier(0.34, 1.2, 0.64, 1), left 260ms cubic-bezier(0.34, 1.2, 0.64, 1), box-shadow 180ms ease',
+        } as any)
+      : null;
+
+    return (
+      <View
+        style={[
+          styles.barShell,
+          shellPositionStyle,
+          {
+            backgroundColor: colors.tabBarBg,
+            borderColor: colors.tabBarBorder,
+            shadowOpacity: isDark ? 0.3 : showMinimized ? 0.14 : 0.08,
+          },
+          {
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+          } as any,
+          webShellTransition,
+        ]}
+      >
+        {/* Full 5-Button Row: always fills 100% width when expanded; locks width & fades out when minimized */}
+        <View
+          style={[
+            styles.expandedRow,
+            showMinimized
+              ? { width: profile.expandedWidth }
+              : { left: 0, right: 0, width: '100%' },
+            {
+              paddingHorizontal: profile.horizontalPadding,
+              opacity: showMinimized ? 0 : 1,
+            },
+            {
+              pointerEvents: showMinimized ? 'none' : 'auto',
+              transition: showMinimized
+                ? 'opacity 90ms ease-in'
+                : 'opacity 180ms ease-out 70ms',
+            } as any,
+          ]}
+        >
+          {tabButtons}
+        </View>
+
+        {/* Minimized Single Circular Home Button */}
+        {profile.canMinimize && viewport.ready && (
+          <View
+            style={[
+              styles.minimizedHomeOverlay,
+              {
+                width: profile.minimizedSize,
+                height: profile.barHeight,
+                borderRadius: profile.barHeight / 2,
+                opacity: showMinimized ? 1 : 0,
+                transform: [{ scale: showMinimized ? 1 : 0.78 }],
+              },
+              {
+                pointerEvents: showMinimized ? 'auto' : 'none',
+                transition: showMinimized
+                  ? 'opacity 160ms ease-out 90ms, transform 200ms cubic-bezier(0.34, 1.35, 0.64, 1) 70ms'
+                  : 'opacity 100ms ease-in, transform 140ms ease-in',
+              } as any,
+            ]}
+          >
+            <TouchableOpacity
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Expand navigation bar"
+              onPress={expandBar}
+              style={[
+                styles.minimizedHomeBtn,
+                {
+                  width: profile.minimizedSize,
+                  height: profile.barHeight,
+                  borderRadius: profile.barHeight / 2,
+                },
+              ]}
+            >
+              <NavGlyph
+                kind="home"
+                focused={true}
+                size={profile.glyphSize + 2}
+                activeColor={colors.tabIconActive}
+                inactiveColor={colors.tabIconInactive}
+              />
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  // NATIVE iOS / Android: Smooth React Native Animated interpolation
   const animatedWidth = profile.canMinimize
     ? collapseAnim.interpolate({
         inputRange: [0, 1],
@@ -663,119 +905,42 @@ function FloatingTabBar({ state, navigation }: any) {
       })
     : 1;
 
-  const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
-    <View
-      style={[
-        styles.pillItem,
-        {
-          width: profile.pillSize,
-          height: profile.pillSize,
-          borderRadius: profile.pillSize / 2,
-        },
-        focused && { backgroundColor: colors.tabPillActive },
-      ]}
-    >
-      <NavGlyph
-        kind={kind}
-        focused={focused}
-        size={profile.glyphSize}
-        activeColor={colors.tabIconActive}
-        inactiveColor={colors.tabIconInactive}
-      />
-      {showBadge && !focused && (
-        <View style={[styles.badge, { borderColor: colors.tabBarBg }]}>
-          <Text style={styles.badgeText}>1</Text>
-        </View>
-      )}
-    </View>
-  );
-
   return (
     <Animated.View
       style={[
         styles.barShell,
         {
-          bottom:
-            Platform.OS === 'web'
-              ? (profile.webBottomCss as any)
-              : profile.bottomInset,
+          bottom: profile.bottomInset,
           left: animatedLeft,
           width: animatedWidth,
           height: profile.barHeight,
           borderRadius: profile.barHeight / 2,
           backgroundColor: colors.tabBarBg,
           borderColor: colors.tabBarBorder,
-          elevation: isDark ? 10 : isMinimized ? 8 : 6,
-          shadowOpacity: isDark ? 0.3 : isMinimized ? 0.14 : 0.08,
+          elevation: isDark ? 10 : showMinimized ? 8 : 6,
+          shadowOpacity: isDark ? 0.3 : showMinimized ? 0.14 : 0.08,
         },
-        Platform.OS === 'web'
-          ? ({
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
-            } as any)
-          : null,
       ]}
     >
-      {/* Full 5-Button Navigation Row */}
       <Animated.View
-        pointerEvents={profile.canMinimize && isMinimized ? 'none' : 'auto'}
+        pointerEvents={showMinimized ? 'none' : 'auto'}
         style={[
           styles.expandedRow,
+          showMinimized
+            ? { width: profile.expandedWidth }
+            : { left: 0, right: 0, width: '100%' },
           {
-            width: profile.expandedWidth,
-            height: profile.barHeight,
             paddingHorizontal: profile.horizontalPadding,
             opacity: expandedOpacity,
           },
-          Platform.OS === 'web'
-            ? ({ pointerEvents: profile.canMinimize && isMinimized ? 'none' : 'auto' } as any)
-            : null,
         ]}
       >
-        {VISIBLE_TABS.map((tab) => {
-          const route = state.routes.find((r: any) => r.name === tab.name);
-          if (!route) return null;
-          const routeIndex = state.routes.indexOf(route);
-          const isFocused = state.index === routeIndex;
-
-          const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
-            }
-          };
-
-          const onLongPress = () => {
-            navigation.emit({
-              type: 'tabLongPress',
-              target: route.key,
-            });
-          };
-
-          return (
-            <TouchableOpacity
-              key={tab.name}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityState={isFocused ? { selected: true } : {}}
-              onPress={onPress}
-              onLongPress={onLongPress}
-              style={[styles.tabItem, { height: profile.barHeight }]}
-            >
-              {renderTabIcon(tab.kind, isFocused, !!tab.showBadge)}
-            </TouchableOpacity>
-          );
-        })}
+        {tabButtons}
       </Animated.View>
 
-      {/* Minimized Single Circular Home Button (Phones, Foldables, Landscape & Tablets) */}
       {profile.canMinimize && (
         <Animated.View
-          pointerEvents={isMinimized ? 'auto' : 'none'}
+          pointerEvents={showMinimized ? 'auto' : 'none'}
           style={[
             styles.minimizedHomeOverlay,
             {
@@ -785,9 +950,6 @@ function FloatingTabBar({ state, navigation }: any) {
               opacity: minimizedOpacity,
               transform: [{ scale: minimizedScale }],
             },
-            Platform.OS === 'web'
-              ? ({ pointerEvents: isMinimized ? 'auto' : 'none' } as any)
-              : null,
           ]}
         >
           <TouchableOpacity
@@ -853,13 +1015,15 @@ function TabsInner() {
     }
   }, []);
 
+  const renderTabBar = useCallback((props: any) => <FloatingTabBar {...props} />, []);
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
       }}
-      tabBar={(props) => <FloatingTabBar {...props} />}
+      tabBar={renderTabBar}
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="inbox" />
@@ -891,11 +1055,19 @@ const styles = StyleSheet.create({
     zIndex: 9999,
   },
   expandedRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
   },
   tabItem: {
     flex: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
   },
