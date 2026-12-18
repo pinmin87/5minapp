@@ -1,8 +1,9 @@
-// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 右上角 PRO 下方紧凑切换胶囊 ⇄ Buyer/Provider + 移除 Profile Strength + Account Settings 内置 Light/Dark Mode + Billing 订阅管理)
+// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 右上角 PRO 下方左右滑动 Buyer/Provider 分段开关 + 移除 Profile Strength + Account Settings 内置 Light/Dark Mode + Billing 订阅管理)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   Keyboard,
@@ -144,6 +145,152 @@ if (!g.CatDoesStore) {
       };
     },
   };
+}
+
+// Left-Right Segmented Pill Toggle for Buyer / Provider (CSS transition on Web, native spring on iOS/Android)
+function RoleSegmentedToggle({
+  role,
+  onSelectRole,
+  isDark,
+  isCompactPhone,
+  isWide,
+}: {
+  role: 'buyer' | 'seller';
+  onSelectRole: (next: 'buyer' | 'seller') => void;
+  isDark: boolean;
+  isCompactPhone: boolean;
+  isWide: boolean;
+}) {
+  const segWidth = isCompactPhone ? 58 : isWide ? 72 : 64;
+  const thumbHeight = isCompactPhone ? 24 : isWide ? 28 : 26;
+  const innerPad = 2;
+  const borderW = 1;
+  const trackWidth = segWidth * 2 + innerPad * 2 + borderW * 2;
+  const trackHeight = thumbHeight + innerPad * 2 + borderW * 2;
+  const fontSize = isCompactPhone ? 10 : isWide ? 11.5 : 11;
+  const isSeller = role === 'seller';
+
+  const slideAnim = useRef(new Animated.Value(isSeller ? segWidth : 0)).current;
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    Animated.spring(slideAnim, {
+      toValue: isSeller ? segWidth : 0,
+      bounciness: 3,
+      speed: 20,
+      useNativeDriver: true,
+    }).start();
+  }, [isSeller, segWidth, slideAnim]);
+
+  const trackBg = isDark ? '#1E1E22' : '#ECECEF';
+  const trackBorder = isDark ? '#3A3A40' : '#D4D4D8';
+  const inactiveText = isDark ? '#A1A1AA' : '#62646A';
+  const thumbBg = '#FDCB02';
+  const activeText = '#18181B';
+
+  const thumbBaseStyle = {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    width: segWidth,
+    height: thumbHeight,
+    borderRadius: thumbHeight / 2,
+    backgroundColor: thumbBg,
+    zIndex: 0,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: isDark ? 0.35 : 0.14,
+    shadowRadius: 3,
+    elevation: 2,
+  };
+
+  return (
+    <View
+      style={[
+        styles.roleToggleTrack,
+        {
+          width: trackWidth,
+          height: trackHeight,
+          borderRadius: trackHeight / 2,
+          borderWidth: borderW,
+          backgroundColor: trackBg,
+          borderColor: trackBorder,
+        },
+        Platform.OS === 'web'
+          ? ({
+              boxShadow: isDark
+                ? 'inset 0 1px 3px rgba(0,0,0,0.45)'
+                : 'inset 0 1px 2px rgba(0,0,0,0.08)',
+            } as any)
+          : null,
+      ]}
+    >
+      <View style={[styles.roleToggleInner, { margin: innerPad }]}>
+        {Platform.OS === 'web' ? (
+          <View
+            style={[
+              thumbBaseStyle,
+              {
+                transform: [{ translateX: isSeller ? segWidth : 0 }],
+                transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                pointerEvents: 'none',
+              } as any,
+            ]}
+          />
+        ) : (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              thumbBaseStyle,
+              {
+                transform: [{ translateX: slideAnim }],
+              },
+            ]}
+          />
+        )}
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Switch to Buyer"
+          accessibilityState={{ selected: !isSeller }}
+          onPress={() => onSelectRole('buyer')}
+          style={[styles.roleToggleOption, { width: segWidth, height: thumbHeight }]}
+        >
+          <Text
+            style={[
+              styles.roleToggleTxt,
+              { fontSize, color: !isSeller ? activeText : inactiveText },
+              !isSeller && styles.roleToggleTxtActive,
+            ]}
+            numberOfLines={1}
+          >
+            Buyer
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Switch to Provider"
+          accessibilityState={{ selected: isSeller }}
+          onPress={() => onSelectRole('seller')}
+          style={[styles.roleToggleOption, { width: segWidth, height: thumbHeight }]}
+        >
+          <Text
+            style={[
+              styles.roleToggleTxt,
+              { fontSize, color: isSeller ? activeText : inactiveText },
+              isSeller && styles.roleToggleTxtActive,
+            ]}
+            numberOfLines={1}
+          >
+            Provider
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 }
 
 const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors }: any) => {
@@ -628,6 +775,7 @@ export default function ProfileScreen() {
   const { colors, isDark, setThemeMode } = useTheme();
   const { width } = useWindowDimensions();
   const isCompactPhone = width > 0 && width < 390;
+  const isWide = width >= 768;
   const { openView, t } = useLocalSearchParams<{ openView?: string; t?: string }>();
 
   const [user, setUser] = useState<any>(null);
@@ -1064,12 +1212,9 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleToggleRole = () => {
-    if (role === 'buyer') {
-      setRole('seller');
-    } else {
-      setRole('buyer');
-    }
+  const handleSelectRole = (nextRole: 'buyer' | 'seller') => {
+    if (nextRole === role) return;
+    setRole(nextRole);
     setActiveView('menu');
   };
 
@@ -2154,7 +2299,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
       <View style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
-        {/* Fiverr iOS Style Profile Header with Right-Aligned PRO Badge + Compact Role Switch Pill */}
+        {/* Fiverr iOS Style Profile Header with Right-Aligned PRO Badge + Buyer/Provider Segmented Toggle */}
         <View
           style={[
             styles.profileHeader,
@@ -2224,24 +2369,13 @@ export default function ProfileScreen() {
               </View>
             )}
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[
-                styles.switchRoleCompactBtn,
-                isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3.5 },
-              ]}
-              onPress={handleToggleRole}
-            >
-              <Text
-                style={[
-                  styles.switchRoleCompactBtnTxt,
-                  isCompactPhone && { fontSize: 10.5 },
-                ]}
-                numberOfLines={1}
-              >
-                {role === 'buyer' ? '⇄ Provider' : '⇄ Buyer'}
-              </Text>
-            </TouchableOpacity>
+            <RoleSegmentedToggle
+              role={role}
+              onSelectRole={handleSelectRole}
+              isDark={isDark}
+              isCompactPhone={isCompactPhone}
+              isWide={isWide}
+            />
           </View>
         </View>
 
@@ -3133,22 +3267,31 @@ const styles = StyleSheet.create({
     color: '#FDCB02',
     letterSpacing: 0.3,
   },
-  switchRoleCompactBtn: {
-    backgroundColor: '#FDCB02',
-    paddingHorizontal: 11,
-    paddingVertical: 4.5,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#FDCB02',
+  // Left-Right Segmented Pill Toggle (Buyer | Provider)
+  roleToggleTrack: {
+    overflow: 'hidden',
+    flexShrink: 0,
   },
-  switchRoleCompactBtnTxt: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#18181B',
+  roleToggleInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  roleToggleOption: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+    flexShrink: 0,
+  },
+  roleToggleTxt: {
+    fontWeight: '700',
     letterSpacing: 0.1,
   },
+  roleToggleTxtActive: {
+    fontWeight: '800',
+  },
+
   topActionsWrap: {
     marginTop: 14,
     marginBottom: 4,
