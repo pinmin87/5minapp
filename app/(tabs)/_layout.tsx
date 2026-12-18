@@ -1,7 +1,16 @@
-// app/(tabs)/_layout.tsx
+// app/(tabs)/_layout.tsx (Mobile Scroll-to-Minimize Floating Tab Bar into Home Circle + Click Home to Expand)
 import { Tabs } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { ThemeProvider, useTheme } from '../../theme';
 
 const g = global as any;
@@ -22,6 +31,36 @@ if (!g.CatDoesStore) {
   };
 }
 
+// Optional hook for future native iOS/Android builds (pass e.nativeEvent.contentOffset.y from onScroll)
+if (!g.CatDoesStore.scrollListeners) {
+  g.CatDoesStore.scrollListeners = [];
+}
+
+export function notifyTabBarScroll(offsetY: number) {
+  const listeners = g.CatDoesStore?.scrollListeners;
+  if (Array.isArray(listeners)) {
+    listeners.forEach((fn: (y: number) => void) => fn(offsetY));
+  }
+}
+
+type GlyphKind = 'home' | 'inbox' | 'search' | 'orders' | 'profile';
+
+const VISIBLE_TABS: Array<{
+  name: string;
+  kind: GlyphKind;
+  showBadge?: boolean;
+}> = [
+  { name: 'index', kind: 'home' },
+  { name: 'inbox', kind: 'inbox', showBadge: true },
+  { name: 'search', kind: 'search' },
+  { name: 'orders', kind: 'orders' },
+  { name: 'two', kind: 'profile' },
+];
+
+const SCROLL_TRIGGER_PX = 12;
+const MIN_VERTICAL_CONTAINER_PX = 220;
+const EXPAND_COOLDOWN_MS = 550;
+
 function NavGlyph({
   kind,
   focused,
@@ -29,7 +68,7 @@ function NavGlyph({
   activeColor,
   inactiveColor,
 }: {
-  kind: 'home' | 'inbox' | 'search' | 'orders' | 'profile';
+  kind: GlyphKind;
   focused: boolean;
   size: number;
   activeColor: string;
@@ -177,8 +216,7 @@ function NavGlyph({
   );
 }
 
-function TabsInner() {
-  const [role, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
+function FloatingTabBar({ state, navigation }: any) {
   const { width } = useWindowDimensions();
   const { colors, isDark } = useTheme();
 
@@ -190,6 +228,323 @@ function TabsInner() {
   const bottomInset = Platform.OS === 'ios' ? (isMobile ? 16 : 22) : isMobile ? 12 : 20;
   const pillSize = isMobile ? 38 : 42;
   const glyphSize = isMobile ? 21 : 23;
+  const expandedWidth = Math.max(barHeight, width - sideInset * 2);
+
+  const [isMinimized, setIsMinimized] = useState(false);
+  const isMinimizedRef = useRef(false);
+  const ignoreScrollUntilRef = useRef(0);
+  const lastScrollMapRef = useRef<WeakMap<object, number>>(new WeakMap());
+  const lastNativeScrollYRef = useRef<number | null>(null);
+  const collapseAnim = useRef(new Animated.Value(0)).current; // 0 = expanded (5 icons), 1 = minimized (Home circle)
+
+  const minimizeBar = useCallback(() => {
+    if (!isMobile || isMinimizedRef.current) return;
+    isMinimizedRef.current = true;
+    setIsMinimized(true);
+    Animated.timing(collapseAnim, {
+      toValue: 1,
+      duration: 210,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [isMobile, collapseAnim]);
+
+  const expandBar = useCallback(() => {
+    ignoreScrollUntilRef.current = Date.now() + EXPAND_COOLDOWN_MS;
+    if (!isMinimizedRef.current) return;
+    isMinimizedRef.current = false;
+    setIsMinimized(false);
+    Animated.spring(collapseAnim, {
+      toValue: 0,
+      bounciness: 5,
+      speed: 18,
+      useNativeDriver: false,
+    }).start();
+  }, [collapseAnim]);
+
+  // Keep desktop permanently expanded if viewport widens past 768px
+  useEffect(() => {
+    if (!isMobile && isMinimizedRef.current) {
+      isMinimizedRef.current = false;
+      setIsMinimized(false);
+      collapseAnim.setValue(0);
+    }
+  }, [isMobile, collapseAnim]);
+
+  // Reset native scroll baseline when switching tabs
+  useEffect(() => {
+    lastNativeScrollYRef.current = null;
+  }, [state.index]);
+
+  // Listen to optional native scroll notifications (for future iOS/Android builds)
+  useEffect(() => {
+    if (!isMobile) return;
+    const handler = (rawY: number) => {
+      const y = Math.max(0, rawY);
+      if (Date.now() < ignoreScrollUntilRef.current) {
+        lastNativeScrollYRef.current = y;
+        return;
+      }
+      if (lastNativeScrollYRef.current === null) {
+        lastNativeScrollYRef.current = y;
+        return;
+      }
+      if (Math.abs(y - lastNativeScrollYRef.current) >= SCROLL_TRIGGER_PX) {
+        lastNativeScrollYRef.current = y;
+        minimizeBar();
+      }
+    };
+    g.CatDoesStore.scrollListeners.push(handler);
+    return () => {
+      g.CatDoesStore.scrollListeners = g.CatDoesStore.scrollListeners.filter(
+        (fn: any) => fn !== handler
+      );
+    };
+  }, [isMobile, minimizeBar]);
+
+  // Web PWA global capture-phase listener: detects vertical scroll up or down across all tabs without per-page edits
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !isMobile || typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+
+    const lastMap = lastScrollMapRef.current;
+
+    const handleScroll = (event: Event) => {
+      const rawTarget = event.target;
+      if (!rawTarget || typeof rawTarget !== 'object') return;
+
+      let keyObj: object = rawTarget;
+      let rawY = 0;
+      let maxScroll = 0;
+
+      if (
+        rawTarget === document ||
+        rawTarget === window ||
+        rawTarget === document.documentElement ||
+        rawTarget === document.body
+      ) {
+        keyObj = document;
+        const docEl = document.documentElement;
+        rawY = window.scrollY || docEl.scrollTop || document.body.scrollTop || 0;
+        maxScroll = Math.max(0, docEl.scrollHeight - window.innerHeight);
+        if (maxScroll < 36) return;
+      } else {
+        const el = rawTarget as HTMLElement;
+        if (typeof el.scrollTop !== 'number') return;
+
+        // Ignore small dropdown menus and horizontal-only scroll strips
+        if (el.clientHeight < MIN_VERTICAL_CONTAINER_PX) return;
+        maxScroll = el.scrollHeight - el.clientHeight;
+        if (maxScroll < 36) return;
+
+        // Ignore scroll events inside modal dialogs
+        if (typeof el.closest === 'function' && el.closest('[aria-modal="true"]')) return;
+
+        rawY = el.scrollTop;
+      }
+
+      // Clamp iOS Safari rubber-band bounce so bouncing at the edge doesn't trigger falsely
+      const currentY = Math.max(0, Math.min(rawY, maxScroll));
+
+      // Respect cooldown right after tapping Home to expand so momentum scroll keeps bar open
+      if (Date.now() < ignoreScrollUntilRef.current) {
+        lastMap.set(keyObj, currentY);
+        return;
+      }
+
+      if (!lastMap.has(keyObj)) {
+        lastMap.set(keyObj, currentY);
+        return;
+      }
+
+      const prevY = lastMap.get(keyObj) as number;
+      if (Math.abs(currentY - prevY) >= SCROLL_TRIGGER_PX) {
+        lastMap.set(keyObj, currentY);
+        minimizeBar();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [isMobile, minimizeBar]);
+
+  const animatedWidth = isMobile
+    ? collapseAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [expandedWidth, barHeight],
+      })
+    : expandedWidth;
+
+  const expandedOpacity = isMobile
+    ? collapseAnim.interpolate({
+        inputRange: [0, 0.38, 1],
+        outputRange: [1, 0, 0],
+      })
+    : 1;
+
+  const minimizedOpacity = isMobile
+    ? collapseAnim.interpolate({
+        inputRange: [0, 0.48, 1],
+        outputRange: [0, 0, 1],
+      })
+    : 0;
+
+  const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
+    <View
+      style={[
+        styles.pillItem,
+        {
+          width: pillSize,
+          height: pillSize,
+          borderRadius: pillSize / 2,
+        },
+        focused && { backgroundColor: colors.tabPillActive },
+      ]}
+    >
+      <NavGlyph
+        kind={kind}
+        focused={focused}
+        size={glyphSize}
+        activeColor={colors.tabIconActive}
+        inactiveColor={colors.tabIconInactive}
+      />
+      {showBadge && !focused && (
+        <View style={[styles.badge, { borderColor: colors.tabBarBg }]}>
+          <Text style={styles.badgeText}>1</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  return (
+    <Animated.View
+      style={[
+        styles.barShell,
+        {
+          bottom: bottomInset,
+          left: sideInset,
+          width: animatedWidth,
+          height: barHeight,
+          borderRadius: barHeight / 2,
+          backgroundColor: colors.tabBarBg,
+          borderColor: colors.tabBarBorder,
+          elevation: isDark ? 10 : isMinimized ? 8 : 6,
+          shadowOpacity: isDark ? 0.3 : isMinimized ? 0.14 : 0.08,
+        },
+        Platform.OS === 'web'
+          ? ({
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+            } as any)
+          : null,
+      ]}
+    >
+      {/* Full 5-Button Navigation Row */}
+      <Animated.View
+        pointerEvents={isMobile && isMinimized ? 'none' : 'auto'}
+        style={[
+          styles.expandedRow,
+          {
+            width: expandedWidth,
+            height: barHeight,
+            paddingHorizontal: isMobile ? 6 : 10,
+            opacity: expandedOpacity,
+          },
+          Platform.OS === 'web'
+            ? ({ pointerEvents: isMobile && isMinimized ? 'none' : 'auto' } as any)
+            : null,
+        ]}
+      >
+        {VISIBLE_TABS.map((tab) => {
+          const route = state.routes.find((r: any) => r.name === tab.name);
+          if (!route) return null;
+          const routeIndex = state.routes.indexOf(route);
+          const isFocused = state.index === routeIndex;
+
+          const onPress = () => {
+            const event = navigation.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event.defaultPrevented) {
+              navigation.navigate(route.name, route.params);
+            }
+          };
+
+          const onLongPress = () => {
+            navigation.emit({
+              type: 'tabLongPress',
+              target: route.key,
+            });
+          };
+
+          return (
+            <TouchableOpacity
+              key={tab.name}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityState={isFocused ? { selected: true } : {}}
+              onPress={onPress}
+              onLongPress={onLongPress}
+              style={[styles.tabItem, { height: barHeight }]}
+            >
+              {renderTabIcon(tab.kind, isFocused, !!tab.showBadge)}
+            </TouchableOpacity>
+          );
+        })}
+      </Animated.View>
+
+      {/* Minimized Single Circular Home Button (Mobile Only) */}
+      {isMobile && (
+        <Animated.View
+          pointerEvents={isMinimized ? 'auto' : 'none'}
+          style={[
+            styles.minimizedHomeOverlay,
+            {
+              width: barHeight,
+              height: barHeight,
+              borderRadius: barHeight / 2,
+              opacity: minimizedOpacity,
+            },
+            Platform.OS === 'web'
+              ? ({ pointerEvents: isMinimized ? 'auto' : 'none' } as any)
+              : null,
+          ]}
+        >
+          <TouchableOpacity
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Expand navigation bar"
+            onPress={expandBar}
+            style={[
+              styles.minimizedHomeBtn,
+              {
+                width: barHeight,
+                height: barHeight,
+                borderRadius: barHeight / 2,
+              },
+            ]}
+          >
+            <NavGlyph
+              kind="home"
+              focused={true}
+              size={glyphSize + 2}
+              activeColor={colors.tabIconActive}
+              inactiveColor={colors.tabIconInactive}
+            />
+          </TouchableOpacity>
+        </Animated.View>
+      )}
+    </Animated.View>
+  );
+}
+
+function TabsInner() {
+  const [, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
 
   useEffect(() => {
     const unsubscribe = g.CatDoesStore.subscribe((newRole: 'buyer' | 'seller') => {
@@ -223,76 +578,19 @@ function TabsInner() {
     }
   }, []);
 
-  const renderTabIcon = (
-    kind: 'home' | 'inbox' | 'search' | 'orders' | 'profile',
-    focused: boolean,
-    showBadge = false
-  ) => (
-    <View
-      style={[
-        styles.pillItem,
-        {
-          width: pillSize,
-          height: pillSize,
-          borderRadius: pillSize / 2,
-        },
-        focused && { backgroundColor: colors.tabPillActive },
-      ]}
-    >
-      <NavGlyph
-        kind={kind}
-        focused={focused}
-        size={glyphSize}
-        activeColor={colors.tabIconActive}
-        inactiveColor={colors.tabIconInactive}
-      />
-      {showBadge && !focused && (
-        <View style={[styles.badge, { borderColor: colors.tabBarBg }]}>
-          <Text style={styles.badgeText}>1</Text>
-        </View>
-      )}
-    </View>
-  );
-
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
-        tabBarStyle: {
-          position: 'absolute',
-          bottom: bottomInset,
-          left: sideInset,
-          right: sideInset,
-          height: barHeight,
-          borderRadius: barHeight / 2,
-          backgroundColor: colors.tabBarBg,
-          borderTopWidth: 1,
-          borderTopColor: colors.tabBarBorder,
-          borderWidth: 1,
-          borderColor: colors.tabBarBorder,
-          paddingBottom: 0,
-          paddingHorizontal: isMobile ? 6 : 10,
-          elevation: isDark ? 10 : 6,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: isDark ? 0.3 : 0.08,
-          shadowRadius: 12,
-          zIndex: 9999,
-        },
-        tabBarItemStyle: {
-          flex: 1,
-          height: barHeight,
-          justifyContent: 'center',
-          alignItems: 'center',
-        },
       }}
+      tabBar={(props) => <FloatingTabBar {...props} />}
     >
-      <Tabs.Screen name="index" options={{ tabBarIcon: ({ focused }) => renderTabIcon('home', focused) }} />
-      <Tabs.Screen name="inbox" options={{ tabBarIcon: ({ focused }) => renderTabIcon('inbox', focused, true) }} />
-      <Tabs.Screen name="search" options={{ tabBarIcon: ({ focused }) => renderTabIcon('search', focused) }} />
-      <Tabs.Screen name="orders" options={{ tabBarIcon: ({ focused }) => renderTabIcon('orders', focused) }} />
-      <Tabs.Screen name="two" options={{ tabBarIcon: ({ focused }) => renderTabIcon('profile', focused) }} />
+      <Tabs.Screen name="index" />
+      <Tabs.Screen name="inbox" />
+      <Tabs.Screen name="search" />
+      <Tabs.Screen name="orders" />
+      <Tabs.Screen name="two" />
       <Tabs.Screen name="explore" options={{ href: null }} />
       <Tabs.Screen name="edit-service" options={{ href: null }} />
     </Tabs>
@@ -308,6 +606,35 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  barShell: {
+    position: 'absolute',
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 12,
+    zIndex: 9999,
+  },
+  expandedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tabItem: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  minimizedHomeOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  minimizedHomeBtn: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   pillItem: {
     justifyContent: 'center',
     alignItems: 'center',
