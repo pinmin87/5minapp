@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Aligned Filter Bar, Header & Borderless Desktop Split View Matching "Pro Providers" Width + Mobile 2-Step Modal)
+// app/(tabs)/search.tsx (Aligned Filter Bar, Header & Borderless Desktop Split View + Sponsored > Pro > Free Package Sorting + Mobile 2-Step Modal)
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -525,6 +525,13 @@ const parseJsonArray = (val: any): string[] => {
   return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
+// Priority order for packages: Sponsored (2) > Pro Subscriber (1) > Free Seller (0)
+const getPackagePriority = (item: any): number => {
+  if (item?.isSponsored) return 2;
+  if (item?.profiles?.is_subscribed) return 1;
+  return 0;
+};
+
 export default function SearchDirectBrowseScreen() {
   const { colors, isDark } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
@@ -599,7 +606,7 @@ export default function SearchDirectBrowseScreen() {
       const keyword = (overrideKeyword !== undefined ? overrideKeyword : searchQuery).trim();
 
       try {
-        // 1. Query Pro Subscriber Providers (is_subscribed = true)
+        // 1. Query Pro Subscriber Providers ONLY (is_subscribed = true; Free sellers can only appear via Packages)
         let providerQuery = supabase
           .from('profiles')
           .select('*')
@@ -644,7 +651,7 @@ export default function SearchDirectBrowseScreen() {
             .order('created_at', { ascending: false });
         }
 
-        // 2. Query Fixed-Price Service Packages
+        // 2. Query Fixed-Price Service Packages (Both Pro and Free sellers; sorted Sponsored > Pro > Free below)
         let packageQuery = supabase
           .from('services')
           .select(
@@ -792,6 +799,7 @@ export default function SearchDirectBrowseScreen() {
           });
         }
 
+        // Preserve Supabase sort order inside each priority tier: Sponsored (2) > Pro (1) > Free (0)
         const enrichedPkgs = filteredPkgs
           .map((item: any) => {
             const sponsored =
@@ -809,7 +817,7 @@ export default function SearchDirectBrowseScreen() {
               isSponsoredService: sponsored,
             };
           })
-          .sort((a: any, b: any) => (b.isSponsored ? 1 : 0) - (a.isSponsored ? 1 : 0));
+          .sort((a: any, b: any) => getPackagePriority(b) - getPackagePriority(a));
 
         setPackages(enrichedPkgs);
       } catch (err) {
