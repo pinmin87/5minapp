@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + Account Settings 内置 Light/Dark Mode + Billing 订阅状态/剩余天数/Cancel Subscribe + 直达跳转修复)
+// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 右上角 PRO 下方紧凑切换胶囊 ⇄ Buyer/Provider + 移除 Profile Strength + Account Settings 内置 Light/Dark Mode + Billing 订阅管理)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -48,14 +48,6 @@ const MOCK_SELLERS = [
   { id: '1', logo: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=100&q=80', name: 'MASTER COOL AIRCOND', level: 'Level 2 ◆◆◆', rating: '4.9', reviews: '325', type: 'Pro Team', est: '2019', location: 'Johor Bahru, Malaysia', team: [{ name: 'Tan K.W.', role: 'Lead Technician', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=50&q=80' }], tags: ['Chemical Cleaning', 'Aircond Repair', 'Gas Refill', '+5'], portfolio: ['https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 120/unit', responsive: true },
   { id: '2', logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=100&q=80', name: 'JDI DIGITAL STUDIO', vetted: true, rating: '4.8', reviews: '187', type: 'Agency', est: '2017', location: 'Kuala Lumpur, Malaysia', team: [{ name: 'Jigar', role: 'Founder', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80' }], tags: ['Offers hourly rates', 'Website Development', 'Logo Design', '+12'], portfolio: ['https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 680/project', responsive: true },
 ];
-
-const checkIsFilled = (val: any) => {
-  if (!val) return false;
-  if (typeof val === 'string') return val.trim() !== '' && val !== '[]' && val !== '{}';
-  if (Array.isArray(val)) return val.length > 0;
-  if (typeof val === 'object') return Object.keys(val).length > 0;
-  return true;
-};
 
 const validatePassword = (pw: string) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw);
 
@@ -635,7 +627,7 @@ const SellerEarningsLocal = (props: any) => {
 export default function ProfileScreen() {
   const { colors, isDark, setThemeMode } = useTheme();
   const { width } = useWindowDimensions();
-  const isWide = width >= 768;
+  const isCompactPhone = width > 0 && width < 390;
   const { openView, t } = useLocalSearchParams<{ openView?: string; t?: string }>();
 
   const [user, setUser] = useState<any>(null);
@@ -1080,24 +1072,6 @@ export default function ProfileScreen() {
     }
     setActiveView('menu');
   };
-
-  let filledCount = 0;
-  [
-    'display_name',
-    'speak_language',
-    'title',
-    'country',
-    'about',
-    'skills_and_expertise',
-    'work_experience',
-    'education',
-    'certifications',
-    'intro_video',
-    'portfolio_website',
-  ].forEach((f) => {
-    if (checkIsFilled(profile?.[f])) filledCount++;
-  });
-  const currentStrength = Math.round((filledCount / 11) * 100);
 
   const openEditModal = (f: 'name' | 'email' | 'visibility', val: string) => {
     setEditField(f);
@@ -2180,7 +2154,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
       <View style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
-        {/* Fiverr iOS Style Profile Header */}
+        {/* Fiverr iOS Style Profile Header with Right-Aligned PRO Badge + Compact Role Switch Pill */}
         <View
           style={[
             styles.profileHeader,
@@ -2190,31 +2164,85 @@ export default function ProfileScreen() {
             },
           ]}
         >
-          <View style={styles.avatarWrap}>
-            <View style={[styles.avatarPlaceholder, { backgroundColor: colors.brandSoft, borderColor: colors.brand }]}>
+          <View style={[styles.avatarWrap, isCompactPhone && { marginRight: 10 }]}>
+            <View
+              style={[
+                styles.avatarPlaceholder,
+                isCompactPhone && { width: 48, height: 48, borderRadius: 24 },
+                { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+              ]}
+            >
               {profile?.avatar_url ? (
                 <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
               ) : (
-                <Text style={{ fontSize: 24 }}>⚡️</Text>
+                <Text style={{ fontSize: isCompactPhone ? 20 : 24 }}>⚡️</Text>
               )}
             </View>
             <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
           </View>
 
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.userName, { color: primaryText }]} numberOfLines={1}>
+          <View style={styles.headerIdentityCol}>
+            <Text
+              style={[
+                styles.userName,
+                isCompactPhone && { fontSize: 17 },
+                { color: primaryText },
+              ]}
+              numberOfLines={1}
+            >
               {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
             </Text>
-            <Text style={[styles.userEmail, { color: secondaryText }]} numberOfLines={1}>
+            <Text
+              style={[
+                styles.userEmail,
+                isCompactPhone && { fontSize: 12 },
+                { color: secondaryText },
+              ]}
+              numberOfLines={1}
+            >
               {user?.email}
             </Text>
           </View>
 
-          {profile?.is_subscribed && (
-            <View style={styles.proTagHeader}>
-              <Text style={styles.proTagHeaderTxt}>👑 PRO</Text>
-            </View>
-          )}
+          <View style={styles.headerRightCol}>
+            {profile?.is_subscribed && (
+              <View
+                style={[
+                  styles.proTagHeader,
+                  isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.proTagHeaderTxt,
+                    isCompactPhone && { fontSize: 10 },
+                  ]}
+                  numberOfLines={1}
+                >
+                  👑 PRO
+                </Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                styles.switchRoleCompactBtn,
+                isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3.5 },
+              ]}
+              onPress={handleToggleRole}
+            >
+              <Text
+                style={[
+                  styles.switchRoleCompactBtnTxt,
+                  isCompactPhone && { fontSize: 10.5 },
+                ]}
+                numberOfLines={1}
+              >
+                {role === 'buyer' ? '⇄ Provider' : '⇄ Buyer'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={{ flex: 1, width: '100%' }}>
@@ -2225,40 +2253,26 @@ export default function ProfileScreen() {
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}
             >
-              {/* Responsive Role Switch & Admin Control Bar */}
-              <View style={[styles.topActionsWrap, isWide && styles.topActionsRowWide]}>
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  style={[styles.switchRoleBtn, isWide && { flex: 1, marginBottom: 0 }]}
-                  onPress={handleToggleRole}
-                >
-                  <Text style={styles.switchRoleBtnTxt}>
-                    {role === 'buyer' ? 'Switch to Service Provider' : 'Switch to Buyer'}
-                  </Text>
-                </TouchableOpacity>
-
-                {isAdminStaff && (
+              {/* Admin Control Panel Button (Only shown for Admin Staff) */}
+              {isAdminStaff && (
+                <View style={styles.topActionsWrap}>
                   <TouchableOpacity
                     activeOpacity={0.88}
-                    style={[styles.adminPanelBtn, isWide && { flex: 1, marginBottom: 0 }]}
+                    style={[
+                      styles.adminPanelBtn,
+                      isCompactPhone && { paddingVertical: 11, paddingHorizontal: 12 },
+                    ]}
                     onPress={() => router.push('/admin')}
                   >
-                    <Text style={styles.adminPanelBtnTxt}>🛡️ Admin Control Panel (Platform Manager)</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {role === 'seller' && (
-                <View style={[styles.strengthBox, { backgroundColor: colors.surfaceMuted, borderColor: hairline }]}>
-                  <View style={styles.strengthHeader}>
-                    <Text style={[styles.strengthTitle, { color: primaryText }]}>Profile Strength</Text>
-                    <Text style={[styles.strengthPct, { color: isDark ? colors.brand : '#222325' }]}>
-                      {currentStrength}%
+                    <Text
+                      style={[
+                        styles.adminPanelBtnTxt,
+                        isCompactPhone && { fontSize: 12.5 },
+                      ]}
+                    >
+                      🛡️ Admin Control Panel (Platform Manager)
                     </Text>
-                  </View>
-                  <View style={[styles.progressBarBg, { backgroundColor: isDark ? '#27272A' : '#E4E5E7' }]}>
-                    <View style={[styles.progressBarFill, { width: `${currentStrength}%`, backgroundColor: '#FDCB02' }]} />
-                  </View>
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -2451,7 +2465,7 @@ export default function ProfileScreen() {
                 <Text style={styles.cancelImpactTxt}>• Past Work Photos & Social/Video links will be hidden</Text>
                 <Text style={styles.cancelImpactTxt}>• License Verification badge will be removed</Text>
                 <Text style={[styles.cancelImpactTxt, { fontWeight: '700', color: '#222325' }]}>
-                  • Your basic profile, Service Packages & In-App Chat stay active
+                  - Your basic profile, Service Packages & In-App Chat stay active
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -3052,13 +3066,14 @@ const styles = StyleSheet.create({
   profileHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 20,
-    paddingBottom: 18,
+    paddingTop: 18,
+    paddingBottom: 16,
     borderBottomWidth: 1,
   },
   avatarWrap: {
     position: 'relative',
     marginRight: 14,
+    flexShrink: 0,
   },
   avatarPlaceholder: {
     width: 56,
@@ -3083,6 +3098,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#22C55E',
     borderWidth: 2,
   },
+  headerIdentityCol: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 10,
+  },
   userName: {
     fontSize: 20,
     fontWeight: '800',
@@ -3093,10 +3113,16 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     marginTop: 2,
   },
+  headerRightCol: {
+    flexShrink: 0,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 6,
+  },
   proTagHeader: {
     backgroundColor: '#18181B',
     paddingHorizontal: 11,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#FDCB02',
@@ -3107,50 +3133,47 @@ const styles = StyleSheet.create({
     color: '#FDCB02',
     letterSpacing: 0.3,
   },
-  topActionsWrap: {
-    marginTop: 18,
-    marginBottom: 8,
-  },
-  topActionsRowWide: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 14,
-  },
-  switchRoleBtn: {
+  switchRoleCompactBtn: {
     backgroundColor: '#FDCB02',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 4.5,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#FDCB02',
   },
-  switchRoleBtnTxt: {
-    fontSize: 14,
+  switchRoleCompactBtnTxt: {
+    fontSize: 11,
     fontWeight: '800',
     color: '#18181B',
+    letterSpacing: 0.1,
+  },
+  topActionsWrap: {
+    marginTop: 14,
+    marginBottom: 4,
   },
   adminPanelBtn: {
     backgroundColor: '#18181B',
     borderRadius: 12,
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
     borderWidth: 1,
     borderColor: '#27272A',
   },
   adminPanelBtnTxt: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     color: '#FDCB02',
+    textAlign: 'center',
   },
   groupHeading: {
     fontSize: 19,
     fontWeight: '800',
     letterSpacing: -0.3,
-    marginTop: 18,
+    marginTop: 16,
     marginBottom: 6,
   },
   menuSectionWrapper: {
@@ -3198,13 +3221,6 @@ const styles = StyleSheet.create({
   customCheckbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1.5, borderColor: '#DADBDD', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
   customCheckboxChecked: { backgroundColor: '#FDCB02', borderColor: '#FDCB02' },
   customCheckmark: { color: '#18181B', fontSize: 12, fontWeight: '900' },
-
-  strengthBox: { padding: 14, borderRadius: 12, borderWidth: 1, marginTop: 10, marginBottom: 10 },
-  strengthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  strengthTitle: { fontSize: 12, fontWeight: '700' },
-  strengthPct: { fontSize: 12, fontWeight: '800' },
-  progressBarBg: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  progressBarFill: { height: 6, borderRadius: 3 },
 
   createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },
   createNewBtnTxtLocal: { color: '#18181B', fontSize: 13, fontWeight: '800' },
