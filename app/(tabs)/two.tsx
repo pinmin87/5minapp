@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 右上角 PRO 下方左右滑动 Buyer/Provider 分段开关 + 移除 Profile Strength + Account Settings 内置 Light/Dark Mode + Billing 订阅管理)
+// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 右上角 PRO 下方 [Admin Panel] + [Buyer | Provider] 滑动开关 + Buyer/Provider 分组标题 + Account Settings 内置 Light/Dark Mode + Billing 订阅管理)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -776,6 +776,7 @@ export default function ProfileScreen() {
   const { width } = useWindowDimensions();
   const isCompactPhone = width > 0 && width < 390;
   const isWide = width >= 768;
+  const toggleTrackHeight = isCompactPhone ? 30 : isWide ? 34 : 32;
   const { openView, t } = useLocalSearchParams<{ openView?: string; t?: string }>();
 
   const [user, setUser] = useState<any>(null);
@@ -1344,6 +1345,36 @@ export default function ProfileScreen() {
       });
     }
   }
+
+  const adminCompactButton = isAdminStaff ? (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel="Open Admin Control Panel"
+      style={[
+        styles.adminCompactBtn,
+        {
+          height: toggleTrackHeight,
+          borderRadius: toggleTrackHeight / 2,
+          paddingHorizontal: isCompactPhone ? 10 : isWide ? 13 : 11,
+          borderColor: isDark ? 'rgba(253, 203, 2, 0.55)' : '#27272A',
+        },
+      ]}
+      onPress={() => router.push('/admin')}
+    >
+      <Text
+        style={[
+          styles.adminCompactBtnTxt,
+          { fontSize: isCompactPhone ? 10.5 : isWide ? 11.5 : 11 },
+        ]}
+        numberOfLines={1}
+      >
+        {isWide ? '🛡️ Admin Panel' : '🛡️ Admin'}
+      </Text>
+    </TouchableOpacity>
+  ) : null;
+
+  const showHeaderRightCol = isWide || !isAdminStaff || !!profile?.is_subscribed;
 
   const renderBillingPayments = () => {
     const allInvoices = [...subInvoices, ...MOCK_INVOICES];
@@ -2299,84 +2330,107 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
       <View style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
-        {/* Fiverr iOS Style Profile Header with Right-Aligned PRO Badge + Buyer/Provider Segmented Toggle */}
+        {/* Fiverr iOS Style Profile Header with Right-Aligned PRO Badge + Compact Admin Pill + Buyer/Provider Toggle */}
         <View
           style={[
-            styles.profileHeader,
+            styles.profileHeaderWrap,
             {
               backgroundColor: isDark ? colors.surface : '#FFFFFF',
               borderBottomColor: hairline,
             },
           ]}
         >
-          <View style={[styles.avatarWrap, isCompactPhone && { marginRight: 10 }]}>
-            <View
-              style={[
-                styles.avatarPlaceholder,
-                isCompactPhone && { width: 48, height: 48, borderRadius: 24 },
-                { backgroundColor: colors.brandSoft, borderColor: colors.brand },
-              ]}
-            >
-              {profile?.avatar_url ? (
-                <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
-              ) : (
-                <Text style={{ fontSize: isCompactPhone ? 20 : 24 }}>⚡️</Text>
-              )}
-            </View>
-            <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
-          </View>
-
-          <View style={styles.headerIdentityCol}>
-            <Text
-              style={[
-                styles.userName,
-                isCompactPhone && { fontSize: 17 },
-                { color: primaryText },
-              ]}
-              numberOfLines={1}
-            >
-              {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
-            </Text>
-            <Text
-              style={[
-                styles.userEmail,
-                isCompactPhone && { fontSize: 12 },
-                { color: secondaryText },
-              ]}
-              numberOfLines={1}
-            >
-              {user?.email}
-            </Text>
-          </View>
-
-          <View style={styles.headerRightCol}>
-            {profile?.is_subscribed && (
+          <View style={styles.profileHeaderRow}>
+            <View style={[styles.avatarWrap, isCompactPhone && { marginRight: 10 }]}>
               <View
                 style={[
-                  styles.proTagHeader,
-                  isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3 },
+                  styles.avatarPlaceholder,
+                  isCompactPhone && { width: 48, height: 48, borderRadius: 24 },
+                  { backgroundColor: colors.brandSoft, borderColor: colors.brand },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.proTagHeaderTxt,
-                    isCompactPhone && { fontSize: 10 },
-                  ]}
-                  numberOfLines={1}
-                >
-                  👑 PRO
-                </Text>
+                {profile?.avatar_url ? (
+                  <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
+                ) : (
+                  <Text style={{ fontSize: isCompactPhone ? 20 : 24 }}>⚡️</Text>
+                )}
+              </View>
+              <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
+            </View>
+
+            <View style={[styles.headerIdentityCol, !showHeaderRightCol && { paddingRight: 0 }]}>
+              <Text
+                style={[
+                  styles.userName,
+                  isCompactPhone && { fontSize: 17 },
+                  { color: primaryText },
+                ]}
+                numberOfLines={1}
+              >
+                {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
+              </Text>
+              <Text
+                style={[
+                  styles.userEmail,
+                  isCompactPhone && { fontSize: 12 },
+                  { color: secondaryText },
+                ]}
+                numberOfLines={1}
+              >
+                {user?.email}
+              </Text>
+            </View>
+
+            {showHeaderRightCol && (
+              <View style={styles.headerRightCol}>
+                {profile?.is_subscribed && (
+                  <View
+                    style={[
+                      styles.proTagHeader,
+                      isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3 },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.proTagHeaderTxt,
+                        isCompactPhone && { fontSize: 10 },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      👑 PRO
+                    </Text>
+                  </View>
+                )}
+
+                {(isWide || !isAdminStaff) && (
+                  <View style={styles.headerRightBottomRow}>
+                    {isWide && adminCompactButton}
+                    <RoleSegmentedToggle
+                      role={role}
+                      onSelectRole={handleSelectRole}
+                      isDark={isDark}
+                      isCompactPhone={isCompactPhone}
+                      isWide={isWide}
+                    />
+                  </View>
+                )}
               </View>
             )}
-
-            <RoleSegmentedToggle
-              role={role}
-              onSelectRole={handleSelectRole}
-              isDark={isDark}
-              isCompactPhone={isCompactPhone}
-              isWide={isWide}
-            />
           </View>
+
+          {/* On narrow/phone screens, keep Admin pill + Buyer/Provider toggle side by side below identity so email stays readable */}
+          {!isWide && isAdminStaff && (
+            <View style={styles.mobileHeaderActionRow}>
+              {adminCompactButton}
+              <RoleSegmentedToggle
+                role={role}
+                onSelectRole={handleSelectRole}
+                isDark={isDark}
+                isCompactPhone={isCompactPhone}
+                isWide={isWide}
+              />
+            </View>
+          )}
         </View>
 
         <View style={{ flex: 1, width: '100%' }}>
@@ -2387,33 +2441,10 @@ export default function ProfileScreen() {
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}
             >
-              {/* Admin Control Panel Button (Only shown for Admin Staff) */}
-              {isAdminStaff && (
-                <View style={styles.topActionsWrap}>
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    style={[
-                      styles.adminPanelBtn,
-                      isCompactPhone && { paddingVertical: 11, paddingHorizontal: 12 },
-                    ]}
-                    onPress={() => router.push('/admin')}
-                  >
-                    <Text
-                      style={[
-                        styles.adminPanelBtnTxt,
-                        isCompactPhone && { fontSize: 12.5 },
-                      ]}
-                    >
-                      🛡️ Admin Control Panel (Platform Manager)
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
               {/* Fiverr iOS Grouped Menu Sections */}
               {role === 'buyer' ? (
                 <>
-                  <Text style={[styles.groupHeading, { color: primaryText }]}>My 5minute</Text>
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>Buyer</Text>
                   <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
                     <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
                     <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
@@ -2447,7 +2478,7 @@ export default function ProfileScreen() {
                 </>
               ) : (
                 <>
-                  <Text style={[styles.groupHeading, { color: primaryText }]}>Seller Workspace</Text>
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>Provider</Text>
                   <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
                     <MenuItem
                       colors={colors}
@@ -3197,12 +3228,14 @@ const styles = StyleSheet.create({
   },
 
   // Fiverr iOS Grouped Menu & Profile Header Styles
-  profileHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  profileHeaderWrap: {
     paddingTop: 18,
     paddingBottom: 16,
     borderBottomWidth: 1,
+  },
+  profileHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   avatarWrap: {
     position: 'relative',
@@ -3253,6 +3286,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
+  headerRightBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mobileHeaderActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 12,
+  },
   proTagHeader: {
     backgroundColor: '#18181B',
     paddingHorizontal: 11,
@@ -3266,6 +3311,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FDCB02',
     letterSpacing: 0.3,
+  },
+  adminCompactBtn: {
+    backgroundColor: '#18181B',
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  adminCompactBtnTxt: {
+    fontWeight: '800',
+    color: '#FDCB02',
+    letterSpacing: 0.1,
   },
   // Left-Right Segmented Pill Toggle (Buyer | Provider)
   roleToggleTrack: {
@@ -3292,26 +3349,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  topActionsWrap: {
-    marginTop: 14,
-    marginBottom: 4,
-  },
-  adminPanelBtn: {
-    backgroundColor: '#18181B',
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#27272A',
-  },
-  adminPanelBtnTxt: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#FDCB02',
-    textAlign: 'center',
-  },
   groupHeading: {
     fontSize: 19,
     fontWeight: '800',
