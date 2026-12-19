@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Horizontal-Only Card + Full-Bleed Stretched Media on Multi-Col Desktop/Tablet Rows with Zero Top/Bottom White Gaps + Strictly Locked 4:3 on Mobile + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Fiverr Desktop Borderless Top-Image Vertical Card for 4-Col/2-Col Grids + Fiverr Mobile iOS Locked 4:3 Horizontal Card + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -131,7 +131,17 @@ function StarIcon({ filled, size, color }: { filled: boolean; size: number; colo
 }
 
 // Zero-dependency crisp Heart icon (SVG on Web, text glyph on Native)
-function HeartIcon({ saved, size, color }: { saved: boolean; size: number; color: string }) {
+function HeartIcon({
+  saved,
+  size,
+  color,
+  strokeWidth = 1.9,
+}: {
+  saved: boolean;
+  size: number;
+  color: string;
+  strokeWidth?: number;
+}) {
   if (Platform.OS === 'web') {
     return createElement(
       'svg' as any,
@@ -141,7 +151,7 @@ function HeartIcon({ saved, size, color }: { saved: boolean; size: number; color
         viewBox: '0 0 24 24',
         fill: saved ? color : 'none',
         stroke: color,
-        strokeWidth: 1.9,
+        strokeWidth,
         strokeLinecap: 'round',
         strokeLinejoin: 'round',
         style: { display: 'block', flexShrink: 0 },
@@ -165,6 +175,7 @@ interface SubscribedProviderCardProps {
   cardWidth?: number;
   fillHeight?: boolean;
   noBottomMargin?: boolean;
+  layout?: 'auto' | 'vertical' | 'horizontal';
 }
 
 export default function SubscribedProviderCard({
@@ -174,6 +185,7 @@ export default function SubscribedProviderCard({
   cardWidth,
   fillHeight = false,
   noBottomMargin = false,
+  layout = 'auto',
 }: SubscribedProviderCardProps) {
   const { colors, isDark } = useTheme();
   const viewportWidth = useViewportWidth();
@@ -209,276 +221,18 @@ export default function SubscribedProviderCard({
 
   const gridWidth = typeof cardWidth === 'number' && cardWidth > 0 ? cardWidth : 0;
   const hasExplicitGridWidth = gridWidth > 0;
+
+  // Desktop 4-col / Tablet 2-col grids use Fiverr Desktop style (image on top, clean info below);
+  // Mobile single-column stays Fiverr Mobile iOS horizontal style (locked 4:3 left image)
+  const isVertical =
+    layout === 'vertical' || (layout === 'auto' && hasExplicitGridWidth);
+
   const isTinyPhone = viewportWidth > 0 && viewportWidth < 365;
   const isSmallPhone = viewportWidth >= 365 && viewportWidth < 390;
   const isStandardPhone = viewportWidth === 0 || (viewportWidth >= 390 && viewportWidth < 430);
   const isPlusPhone = viewportWidth >= 430 && viewportWidth < 480;
   const isLargePhone = viewportWidth >= 480 && viewportWidth < 680;
-
-  let mediaWidth = 164;
-  let cardRadius = 12;
-  let rightPadV = 6;
-  let rightPadLeft = 9;
-  let rightPadRight = 8;
-  let rightSectionGap = 3;
-  let rightTopGroupGap = 2;
-  let ratingRowMinH = 16;
-  let ratingFontSize = 10.5;
-  let starSize = 11;
-  let heartSize = 16.5;
-  let heartBtnSize = 26;
-  let heartReserveWidth = 20;
-  let headlineFontSize = 11.5;
-  let headlineLineHeight = 14.5;
-  let metaFontSize = 9.5;
-  let metaLineHeight = 12;
-  let verifyFontSize = 9;
-  let verifyLineHeight = 11;
-  let verifyPadH = 4.5;
-  let verifyPadV = 1.5;
-  let fallbackInitialSize = 30;
-  let badgeInset = 5;
-  let isUltraCompactBadges = true;
-  let maxAreasShown = 1;
-
-  if (hasExplicitGridWidth) {
-    // Multi-column horizontal cards (Laptop/Desktop 4-col & Tablet 2-col)
-    if (gridWidth < 220) {
-      // Split-screen or zoomed laptop 4-col (~600px–900px viewport)
-      mediaWidth = 72;
-      cardRadius = 9;
-      rightPadV = 4;
-      rightPadLeft = 5;
-      rightPadRight = 5;
-      rightSectionGap = 2;
-      rightTopGroupGap = 1;
-      ratingRowMinH = 12;
-      ratingFontSize = 8;
-      starSize = 8.5;
-      heartSize = 12.5;
-      heartBtnSize = 18;
-      heartReserveWidth = 15;
-      headlineFontSize = 8.5;
-      headlineLineHeight = 10.5;
-      metaFontSize = 7.5;
-      metaLineHeight = 9.5;
-      verifyFontSize = 7;
-      verifyLineHeight = 9;
-      verifyPadH = 3;
-      verifyPadV = 1;
-      fallbackInitialSize = 20;
-      badgeInset = 3;
-      isUltraCompactBadges = true;
-      maxAreasShown = 1;
-    } else if (gridWidth < 250) {
-      // Narrow laptop 4-col (~900px–1050px container)
-      mediaWidth = 88;
-      cardRadius = 10;
-      rightPadV = 5;
-      rightPadLeft = 6.5;
-      rightPadRight = 6;
-      rightSectionGap = 2.5;
-      rightTopGroupGap = 1.5;
-      ratingRowMinH = 14;
-      ratingFontSize = 9;
-      starSize = 9.5;
-      heartSize = 14;
-      heartBtnSize = 22;
-      heartReserveWidth = 18;
-      headlineFontSize = 9.5;
-      headlineLineHeight = 12;
-      metaFontSize = 8;
-      metaLineHeight = 10.5;
-      verifyFontSize = 7.5;
-      verifyLineHeight = 9.5;
-      verifyPadH = 3.5;
-      verifyPadV = 1;
-      fallbackInitialSize = 24;
-      badgeInset = 4;
-      isUltraCompactBadges = true;
-      maxAreasShown = 1;
-    } else if (gridWidth < 280) {
-      // Medium laptop 4-col (~1050px–1180px container)
-      mediaWidth = 100;
-      cardRadius = 10;
-      rightPadV = 5.5;
-      rightPadLeft = 7.5;
-      rightPadRight = 6.5;
-      rightSectionGap = 3;
-      rightTopGroupGap = 1.5;
-      ratingRowMinH = 15;
-      ratingFontSize = 9.5;
-      starSize = 10;
-      heartSize = 14.5;
-      heartBtnSize = 22;
-      heartReserveWidth = 18;
-      headlineFontSize = 10;
-      headlineLineHeight = 12.5;
-      metaFontSize = 8.5;
-      metaLineHeight = 11;
-      verifyFontSize = 8;
-      verifyLineHeight = 10;
-      verifyPadH = 4;
-      verifyPadV = 1;
-      fallbackInitialSize = 26;
-      badgeInset = 4;
-      isUltraCompactBadges = true;
-      maxAreasShown = 1;
-    } else if (gridWidth < 320) {
-      // Standard MacBook Air 1280px 4-col (~303px per card)
-      mediaWidth = 112;
-      cardRadius = 11;
-      rightPadV = 5.5;
-      rightPadLeft = 8;
-      rightPadRight = 7;
-      rightSectionGap = 3;
-      rightTopGroupGap = 1.5;
-      ratingRowMinH = 14;
-      ratingFontSize = 10;
-      starSize = 10.5;
-      heartSize = 15.5;
-      heartBtnSize = 24;
-      heartReserveWidth = 20;
-      headlineFontSize = 10;
-      headlineLineHeight = 13;
-      metaFontSize = 8.5;
-      metaLineHeight = 11;
-      verifyFontSize = 8;
-      verifyLineHeight = 10;
-      verifyPadH = 4.5;
-      verifyPadV = 1;
-      fallbackInitialSize = 28;
-      badgeInset = 4.5;
-      isUltraCompactBadges = true;
-      maxAreasShown = 1;
-    } else if (gridWidth < 400) {
-      // Spacious MacBook Air 1440/1470px 4-col (~330px–355px per card) or portrait tablet 2-col
-      mediaWidth = 132;
-      cardRadius = 11;
-      rightPadV = 6;
-      rightPadLeft = 9;
-      rightPadRight = 8;
-      rightSectionGap = 3;
-      rightTopGroupGap = 2;
-      ratingRowMinH = 15;
-      ratingFontSize = 10.5;
-      starSize = 11;
-      heartSize = 16.5;
-      heartBtnSize = 25;
-      heartReserveWidth = 21;
-      headlineFontSize = 11;
-      headlineLineHeight = 14;
-      metaFontSize = 9;
-      metaLineHeight = 11.5;
-      verifyFontSize = 8.5;
-      verifyLineHeight = 10.5;
-      verifyPadH = 4.5;
-      verifyPadV = 1.5;
-      fallbackInitialSize = 32;
-      badgeInset = 5;
-      isUltraCompactBadges = false;
-      maxAreasShown = 1;
-    } else {
-      // Roomy landscape tablet 2-col or ultra-wide desktop 4-col (400px+)
-      mediaWidth = 156;
-      cardRadius = 12;
-      rightPadV = 10;
-      rightPadLeft = 12;
-      rightPadRight = 12;
-      rightSectionGap = 6;
-      rightTopGroupGap = 3.5;
-      ratingRowMinH = 19;
-      ratingFontSize = 12;
-      starSize = 12.5;
-      heartSize = 18.5;
-      heartBtnSize = 28;
-      heartReserveWidth = 24;
-      headlineFontSize = 13.5;
-      headlineLineHeight = 18;
-      metaFontSize = 11;
-      metaLineHeight = 14.5;
-      verifyFontSize = 10;
-      verifyLineHeight = 12.5;
-      verifyPadH = 6;
-      verifyPadV = 2;
-      fallbackInitialSize = 36;
-      badgeInset = 6;
-      isUltraCompactBadges = false;
-      maxAreasShown = 2;
-    }
-  } else {
-    // Mobile single-column horizontal card (strictly locked 4:3)
-    const isCompactMobile = isTinyPhone || isSmallPhone || isStandardPhone || isPlusPhone;
-    mediaWidth = isTinyPhone
-      ? 144
-      : isSmallPhone
-      ? 152
-      : isStandardPhone
-      ? 164
-      : isPlusPhone
-      ? 176
-      : 184;
-    cardRadius = 12;
-    rightPadV = isTinyPhone
-      ? 5
-      : isSmallPhone || isStandardPhone
-      ? 6
-      : isPlusPhone
-      ? 8
-      : isLargePhone
-      ? 10
-      : 11;
-    rightPadLeft = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 9 : isPlusPhone ? 10 : 14;
-    rightPadRight = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 8 : isPlusPhone ? 10 : 14;
-    rightSectionGap = isTinyPhone ? 2.5 : isStandardPhone || isSmallPhone ? 3 : isPlusPhone ? 4 : 6;
-    rightTopGroupGap = isTinyPhone ? 1.5 : isStandardPhone || isSmallPhone ? 2 : isPlusPhone ? 3 : 4;
-    ratingRowMinH = isTinyPhone || isSmallPhone ? 15 : isCompactMobile ? 16 : 20;
-    ratingFontSize = isTinyPhone
-      ? 10
-      : isSmallPhone
-      ? 10
-      : isStandardPhone
-      ? 10.5
-      : isPlusPhone
-      ? 11.5
-      : 12.5;
-    starSize = isTinyPhone ? 10 : isCompactMobile ? 11 : 13;
-    heartSize = isTinyPhone ? 15 : isCompactMobile ? 16.5 : 19;
-    heartBtnSize = isTinyPhone ? 24 : isCompactMobile ? 26 : 30;
-    heartReserveWidth = isCompactMobile ? 20 : heartBtnSize - 2;
-    headlineFontSize = isTinyPhone
-      ? 10.5
-      : isSmallPhone
-      ? 11
-      : isStandardPhone
-      ? 11.5
-      : isPlusPhone
-      ? 12.5
-      : 14;
-    headlineLineHeight = isTinyPhone
-      ? 13
-      : isSmallPhone
-      ? 13.5
-      : isStandardPhone
-      ? 14.5
-      : isPlusPhone
-      ? 16
-      : 18.5;
-    metaFontSize = isTinyPhone ? 9 : isSmallPhone || isStandardPhone ? 9.5 : isPlusPhone ? 10.5 : 11.5;
-    metaLineHeight = isTinyPhone ? 11 : isSmallPhone || isStandardPhone ? 12 : isPlusPhone ? 13.5 : 16;
-    verifyFontSize = isTinyPhone ? 8.5 : isSmallPhone || isStandardPhone ? 9 : isPlusPhone ? 9.5 : 11;
-    verifyLineHeight = isTinyPhone ? 10.5 : isSmallPhone || isStandardPhone ? 11 : isPlusPhone ? 12 : 14;
-    verifyPadH = isCompactMobile ? 4.5 : 7;
-    verifyPadV = isCompactMobile ? 1.5 : 2.5;
-    fallbackInitialSize = isTinyPhone ? 26 : isSmallPhone ? 28 : isStandardPhone ? 30 : isPlusPhone ? 34 : 40;
-    badgeInset = isCompactMobile ? 5 : 7;
-    isUltraCompactBadges = isCompactMobile;
-    maxAreasShown = isCompactMobile ? 1 : 2;
-  }
-
-  // Baseline 4:3 (1200x900) height; multi-col grid stretches seamlessly with taller rows to prevent white strips
-  const mediaHeight = Math.round((mediaWidth * 3) / 4);
-  const innerCornerRadius = Math.max(0, cardRadius - 1);
+  const isCompactMobile = isTinyPhone || isSmallPhone || isStandardPhone || isPlusPhone;
 
   // Used only for fallback letter tile when avatar_url is empty (name text is removed from card)
   const fallbackName = provider.display_name || provider.full_name || 'Service Provider';
@@ -495,9 +249,18 @@ export default function SubscribedProviderCard({
     provider.review_count ?? provider.reviews_count ?? provider.comments_count ?? 0
   );
   const hasRating = Number.isFinite(rawRating) && rawRating > 0;
-  const safeCount = Number.isFinite(rawReviewCount) && rawReviewCount >= 0 ? Math.floor(rawReviewCount) : 0;
+  const safeCount =
+    Number.isFinite(rawReviewCount) && rawReviewCount >= 0 ? Math.floor(rawReviewCount) : 0;
   const ratingText = hasRating ? rawRating.toFixed(1) : 'New';
   const commentCountText = `(${safeCount})`;
+
+  const maxAreasShown = isVertical
+    ? gridWidth === 0 || gridWidth >= 285
+      ? 2
+      : 1
+    : isCompactMobile
+    ? 1
+    : 2;
 
   const areas = parseAreas(provider.service_areas);
   const stateLabel = (provider.service_state || '').trim();
@@ -517,7 +280,6 @@ export default function SubscribedProviderCard({
   const mutedText = isDark ? '#71717A' : '#95979D';
   const starActiveColor = isDark ? '#FDCB02' : '#222325';
   const starMutedColor = isDark ? '#52525B' : '#CBD5E1';
-  const heartColor = isSaved ? '#EF4444' : isDark ? '#71717A' : '#C5C6C9';
 
   const verifyBg = isLicenseVerified
     ? isDark
@@ -543,7 +305,344 @@ export default function SubscribedProviderCard({
     ? '#FDCB02'
     : '#854D0E';
 
-  const isGridCompactBadges = hasExplicitGridWidth && gridWidth < 320;
+  // ==================== FIVERR DESKTOP STYLE (Image on Top, Borderless Info Below) ====================
+  if (isVertical) {
+    const isTight = gridWidth > 0 && gridWidth < 235;
+    const isMedium = gridWidth >= 235 && gridWidth < 290;
+
+    const vMediaRadius = isTight ? 8 : 10;
+    const vBadgeInset = isTight ? 6 : 8;
+    const vHeadlineFont = isTight ? 12.5 : isMedium ? 13.5 : 14.5;
+    const vHeadlineLH = isTight ? 17 : isMedium ? 18.5 : 20;
+    const vRatingFont = isTight ? 11.5 : isMedium ? 12 : 13;
+    const vStarSize = isTight ? 11.5 : isMedium ? 12.5 : 13.5;
+    const vHeartBtnSize = isTight ? 28 : 32;
+    const vHeartSize = isTight ? 16 : 18;
+    const vMetaFont = isTight ? 10.5 : isMedium ? 11 : 12;
+    const vMetaLH = isTight ? 14 : isMedium ? 15 : 16;
+    const vVerifyFont = isTight ? 9.5 : isMedium ? 10 : 10.5;
+    const vVerifyLH = isTight ? 12 : isMedium ? 12.5 : 13.5;
+    const vFallbackInitial = isTight ? 40 : isMedium ? 48 : 56;
+    const vInfoPadTop = isTight ? 8 : 10;
+    const vCardPadBottom = isTight ? 10 : isMedium ? 12 : 14;
+
+    const imageHairlineColor = isDark
+      ? 'rgba(255, 255, 255, 0.1)'
+      : 'rgba(24, 24, 27, 0.08)';
+    const overlayHeartColor = isSaved ? '#EF4444' : '#FFFFFF';
+    const overlayHeartBg = isSaved
+      ? 'rgba(255, 255, 255, 0.94)'
+      : 'rgba(24, 24, 27, 0.36)';
+
+    return (
+      <View
+        style={[
+          styles.verticalCardRoot,
+          fillHeight && styles.verticalFillHeight,
+          {
+            marginBottom: noBottomMargin ? 0 : 16,
+            paddingBottom: vCardPadBottom,
+          },
+        ]}
+      >
+        {/* Top: Full-Width 4:3 Rounded Showcase Image (Matches Fiverr desktop card ratio) */}
+        <View style={styles.verticalMediaWrap}>
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={handleOpenFullProfile}
+            style={[
+              styles.verticalMediaTouch,
+              {
+                borderRadius: vMediaRadius,
+                backgroundColor: isDark ? '#18181B' : '#F4F4F5',
+                borderWidth: provider.avatar_url ? 1 : 1.5,
+                borderColor: provider.avatar_url ? imageHairlineColor : colors.brand,
+              },
+            ]}
+          >
+            {provider.avatar_url ? (
+              <Image
+                source={{ uri: provider.avatar_url }}
+                resizeMode="cover"
+                style={styles.mediaImgFill}
+                // @ts-ignore
+                onContextMenu={(e: any) => e?.preventDefault?.()}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.mediaFallbackFill,
+                  { backgroundColor: colors.brandSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.fallbackInitial,
+                    {
+                      fontSize: vFallbackInitial,
+                      color: isDark ? colors.brand : '#18181B',
+                    },
+                  ]}
+                >
+                  {fallbackName.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+
+            {/* Top-Left Overlay Badges (AD + PRO) */}
+            <View
+              style={[
+                styles.badgeRowTopLeft,
+                { top: vBadgeInset, left: vBadgeInset, gap: 4 },
+              ]}
+            >
+              {isSponsored && (
+                <View
+                  style={[
+                    styles.adCornerPill,
+                    isTight && styles.cornerPillCompact,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.adCornerTxt,
+                      isTight && styles.cornerTxtCompact,
+                    ]}
+                  >
+                    AD
+                  </Text>
+                </View>
+              )}
+
+              <View
+                style={[
+                  styles.proCornerPill,
+                  isTight && styles.cornerPillCompact,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.proCornerTxt,
+                    isTight && styles.cornerTxtCompact,
+                  ]}
+                >
+                  PRO
+                </Text>
+              </View>
+            </View>
+          </TouchableOpacity>
+
+          {/* Top-Right Independent Saved Heart Button (Sibling so taps never trigger card navigation) */}
+          <TouchableOpacity
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? 'Remove from saved providers' : 'Save provider'}
+            accessibilityState={{ selected: isSaved }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            onPress={handleToggleSave}
+            style={[
+              styles.verticalHeartOverlayBtn,
+              {
+                width: vHeartBtnSize,
+                height: vHeartBtnSize,
+                borderRadius: vHeartBtnSize / 2,
+                top: vBadgeInset,
+                right: vBadgeInset,
+                backgroundColor: overlayHeartBg,
+              },
+              Platform.OS === 'web' && !isSaved
+                ? ({ backdropFilter: 'blur(4px)' } as any)
+                : null,
+            ]}
+          >
+            <HeartIcon
+              saved={isSaved}
+              size={vHeartSize}
+              color={overlayHeartColor}
+              strokeWidth={2}
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Bottom: Clean Borderless Info Area (No Name, No About, Zero Truncation) */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleOpenFullProfile}
+          style={[styles.verticalInfoTouch, { paddingTop: vInfoPadTop }]}
+        >
+          {/* Row 1: Full Short Headline */}
+          <Text
+            style={[
+              styles.verticalHeadlineTxt,
+              {
+                fontSize: vHeadlineFont,
+                lineHeight: vHeadlineLH,
+                color: primaryText,
+              },
+            ]}
+          >
+            {shortHeadline}
+          </Text>
+
+          {/* Row 2: Star Rating & Comment Count Slot */}
+          <View style={[styles.verticalRatingRow, { marginTop: isTight ? 5 : 6 }]}>
+            <StarIcon
+              filled={hasRating}
+              size={vStarSize}
+              color={hasRating ? starActiveColor : starMutedColor}
+            />
+            <Text
+              style={[
+                styles.ratingScoreTxt,
+                {
+                  fontSize: vRatingFont,
+                  color: hasRating ? primaryText : mutedText,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {ratingText}
+            </Text>
+            <Text
+              style={[
+                styles.ratingCountTxt,
+                {
+                  fontSize: vRatingFont,
+                  color: secondaryText,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {commentCountText}
+            </Text>
+          </View>
+
+          {/* Row 3: Service Area + Verification Tag (inline wrap, zero truncation) */}
+          <View
+            style={[
+              styles.bottomMetaWrap,
+              {
+                marginTop: isTight ? 6 : 7,
+                columnGap: 7,
+                rowGap: 4,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.areaTxt,
+                {
+                  fontSize: vMetaFont,
+                  lineHeight: vMetaLH,
+                  color: secondaryText,
+                },
+              ]}
+            >
+              📍 {areaText}
+            </Text>
+
+            <View
+              style={[
+                styles.verifyInlineTag,
+                {
+                  backgroundColor: verifyBg,
+                  borderColor: verifyBorder,
+                  borderRadius: 5,
+                  paddingHorizontal: isTight ? 5 : 6.5,
+                  paddingVertical: 2,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.verifyBadgeTxt,
+                  {
+                    fontSize: vVerifyFont,
+                    lineHeight: vVerifyLH,
+                    color: verifyTextColor,
+                  },
+                ]}
+              >
+                {verificationText}
+              </Text>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // ==================== FIVERR MOBILE iOS STYLE (Single-Column Horizontal Card, Locked 4:3) ====================
+  const heartColor = isSaved ? '#EF4444' : isDark ? '#71717A' : '#C5C6C9';
+  const mediaWidth = isTinyPhone
+    ? 144
+    : isSmallPhone
+    ? 152
+    : isStandardPhone
+    ? 164
+    : isPlusPhone
+    ? 176
+    : 184;
+  const mediaHeight = Math.round((mediaWidth * 3) / 4); // Exact 4:3
+  const cardRadius = 12;
+  const innerCornerRadius = Math.max(0, cardRadius - 1);
+
+  const rightPadV = isTinyPhone
+    ? 5
+    : isSmallPhone || isStandardPhone
+    ? 6
+    : isPlusPhone
+    ? 8
+    : isLargePhone
+    ? 10
+    : 11;
+  const rightPadLeft = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 9 : isPlusPhone ? 10 : 14;
+  const rightPadRight = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 8 : isPlusPhone ? 10 : 14;
+  const rightSectionGap = isTinyPhone ? 2.5 : isStandardPhone || isSmallPhone ? 3 : isPlusPhone ? 4 : 6;
+  const rightTopGroupGap = isTinyPhone ? 1.5 : isStandardPhone || isSmallPhone ? 2 : isPlusPhone ? 3 : 4;
+
+  const ratingRowMinH = isTinyPhone || isSmallPhone ? 15 : isCompactMobile ? 16 : 20;
+  const ratingFontSize = isTinyPhone
+    ? 10
+    : isSmallPhone
+    ? 10
+    : isStandardPhone
+    ? 10.5
+    : isPlusPhone
+    ? 11.5
+    : 12.5;
+  const starSize = isTinyPhone ? 10 : isCompactMobile ? 11 : 13;
+  const heartSize = isTinyPhone ? 15 : isCompactMobile ? 16.5 : 19;
+  const heartBtnSize = isTinyPhone ? 24 : isCompactMobile ? 26 : 30;
+  const heartReserveWidth = isCompactMobile ? 20 : heartBtnSize - 2;
+
+  const headlineFontSize = isTinyPhone
+    ? 10.5
+    : isSmallPhone
+    ? 11
+    : isStandardPhone
+    ? 11.5
+    : isPlusPhone
+    ? 12.5
+    : 14;
+  const headlineLineHeight = isTinyPhone
+    ? 13
+    : isSmallPhone
+    ? 13.5
+    : isStandardPhone
+    ? 14.5
+    : isPlusPhone
+    ? 16
+    : 18.5;
+
+  const metaFontSize = isTinyPhone ? 9 : isSmallPhone || isStandardPhone ? 9.5 : isPlusPhone ? 10.5 : 11.5;
+  const metaLineHeight = isTinyPhone ? 11 : isSmallPhone || isStandardPhone ? 12 : isPlusPhone ? 13.5 : 16;
+  const verifyFontSize = isTinyPhone ? 8.5 : isSmallPhone || isStandardPhone ? 9 : isPlusPhone ? 9.5 : 11;
+  const verifyLineHeight = isTinyPhone ? 10.5 : isSmallPhone || isStandardPhone ? 11 : isPlusPhone ? 12 : 14;
+  const verifyPadH = isCompactMobile ? 4.5 : 7;
+  const verifyPadV = isCompactMobile ? 1.5 : 2.5;
+  const fallbackInitialSize = isTinyPhone ? 26 : isSmallPhone ? 28 : isStandardPhone ? 30 : isPlusPhone ? 34 : 40;
+  const badgeInset = isCompactMobile ? 5 : 7;
 
   return (
     <View
@@ -553,14 +652,12 @@ export default function SubscribedProviderCard({
           borderRadius: cardRadius,
           marginBottom: noBottomMargin ? 0 : 12,
         },
-        fillHeight && styles.fillFlex,
         !isDark && styles.cardShadowLight,
       ]}
     >
       <View
         style={[
           styles.cardInner,
-          fillHeight && styles.fillFlex,
           {
             borderRadius: cardRadius,
             backgroundColor: colors.surface,
@@ -568,38 +665,25 @@ export default function SubscribedProviderCard({
           },
         ]}
       >
-        {/* Main Pressable Horizontal Card Body (Heart sits outside as sibling so taps never bubble into navigation) */}
         <TouchableOpacity
           activeOpacity={0.88}
           onPress={handleOpenFullProfile}
-          style={[
-            styles.cardMainTouch,
-            fillHeight && styles.fillFlex,
-            {
-              minHeight: mediaHeight,
-              alignItems: hasExplicitGridWidth ? 'stretch' : 'center',
-            },
-          ]}
+          style={[styles.cardMainTouch, { minHeight: mediaHeight }]}
         >
-          {/* Left: Full-Bleed Image (stretches with row height on desktop/tablet grids; locked 4:3 on mobile) */}
+          {/* Left: Strictly Locked 4:3 (1200x900) Showcase Image */}
           <View
             style={[
               styles.leftMediaBox,
               {
                 width: mediaWidth,
+                height: mediaHeight,
                 minHeight: mediaHeight,
+                maxHeight: mediaHeight,
+                aspectRatio: 4 / 3,
                 borderTopLeftRadius: innerCornerRadius,
                 borderBottomLeftRadius: innerCornerRadius,
                 backgroundColor: isDark ? '#18181B' : '#F4F4F5',
               },
-              hasExplicitGridWidth
-                ? styles.leftMediaStretch
-                : {
-                    height: mediaHeight,
-                    maxHeight: mediaHeight,
-                    aspectRatio: 4 / 3,
-                    alignSelf: 'center',
-                  },
             ]}
           >
             {provider.avatar_url ? (
@@ -635,30 +719,23 @@ export default function SubscribedProviderCard({
               </View>
             )}
 
-            {/* Top-Left Overlay Badges (Matches Fiverr iOS AD + PRO placement) */}
             <View
               style={[
                 styles.badgeRowTopLeft,
-                {
-                  top: badgeInset,
-                  left: badgeInset,
-                  gap: isGridCompactBadges ? 2.5 : 4,
-                },
+                { top: badgeInset, left: badgeInset, gap: 4 },
               ]}
             >
               {isSponsored && (
                 <View
                   style={[
                     styles.adCornerPill,
-                    isUltraCompactBadges && styles.cornerPillCompact,
-                    isGridCompactBadges && styles.cornerPillMini,
+                    isCompactMobile && styles.cornerPillCompact,
                   ]}
                 >
                   <Text
                     style={[
                       styles.adCornerTxt,
-                      isUltraCompactBadges && styles.cornerTxtCompact,
-                      isGridCompactBadges && styles.cornerTxtMini,
+                      isCompactMobile && styles.cornerTxtCompact,
                     ]}
                   >
                     AD
@@ -669,15 +746,13 @@ export default function SubscribedProviderCard({
               <View
                 style={[
                   styles.proCornerPill,
-                  isUltraCompactBadges && styles.cornerPillCompact,
-                  isGridCompactBadges && styles.cornerPillMini,
+                  isCompactMobile && styles.cornerPillCompact,
                 ]}
               >
                 <Text
                   style={[
                     styles.proCornerTxt,
-                    isUltraCompactBadges && styles.cornerTxtCompact,
-                    isGridCompactBadges && styles.cornerTxtMini,
+                    isCompactMobile && styles.cornerTxtCompact,
                   ]}
                 >
                   PRO
@@ -702,15 +777,10 @@ export default function SubscribedProviderCard({
             ]}
           >
             <View style={{ gap: rightTopGroupGap, minWidth: 0 }}>
-              {/* Row 1: Reserved Star Rating & Comment Count (leaves space on right for Saved Heart) */}
               <View
                 style={[
                   styles.ratingRow,
-                  {
-                    minHeight: ratingRowMinH,
-                    paddingRight: heartReserveWidth,
-                    gap: isGridCompactBadges ? 2.5 : 4,
-                  },
+                  { minHeight: ratingRowMinH, paddingRight: heartReserveWidth, gap: 4 },
                 ]}
               >
                 <StarIcon
@@ -744,7 +814,6 @@ export default function SubscribedProviderCard({
                 </Text>
               </View>
 
-              {/* Row 2: Full Short Headline (zero truncation, no Name, no About) */}
               <Text
                 style={[
                   styles.headlineTxt,
@@ -759,13 +828,12 @@ export default function SubscribedProviderCard({
               </Text>
             </View>
 
-            {/* Row 3: Service Area + Verification Tag (inline wrap, zero truncation) */}
             <View
               style={[
                 styles.bottomMetaWrap,
                 {
-                  columnGap: isUltraCompactBadges ? 4 : 6,
-                  rowGap: isUltraCompactBadges ? 2 : 3,
+                  columnGap: isCompactMobile ? 4 : 6,
+                  rowGap: isCompactMobile ? 2 : 3,
                 },
               ]}
             >
@@ -788,7 +856,7 @@ export default function SubscribedProviderCard({
                   {
                     backgroundColor: verifyBg,
                     borderColor: verifyBorder,
-                    borderRadius: isUltraCompactBadges ? 4 : 5,
+                    borderRadius: isCompactMobile ? 4 : 5,
                     paddingHorizontal: verifyPadH,
                     paddingVertical: verifyPadV,
                   },
@@ -826,7 +894,7 @@ export default function SubscribedProviderCard({
               height: heartBtnSize,
               borderRadius: heartBtnSize / 2,
               top: Math.max(1, rightPadV + ratingRowMinH / 2 - heartBtnSize / 2),
-              right: Math.max(1, rightPadRight - (isUltraCompactBadges ? 4 : 6)),
+              right: Math.max(1, rightPadRight - (isCompactMobile ? 4 : 6)),
             },
           ]}
         >
@@ -838,17 +906,52 @@ export default function SubscribedProviderCard({
 }
 
 const styles = StyleSheet.create({
+  // ===== Fiverr Desktop Vertical Borderless Styles =====
+  verticalCardRoot: {
+    width: '100%',
+    minWidth: 0,
+    flexDirection: 'column',
+    backgroundColor: 'transparent',
+  },
+  verticalFillHeight: {
+    flex: 1,
+  },
+  verticalMediaWrap: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    position: 'relative',
+    flexShrink: 0,
+  },
+  verticalMediaTouch: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
+  verticalHeartOverlayBtn: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 5,
+  },
+  verticalInfoTouch: {
+    width: '100%',
+    minWidth: 0,
+    justifyContent: 'flex-start',
+  },
+  verticalHeadlineTxt: {
+    fontWeight: '600',
+    letterSpacing: -0.15,
+  },
+  verticalRatingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 0,
+  },
+
+  // ===== Fiverr Mobile iOS Horizontal Card Styles =====
   cardShadowWrap: {
     width: '100%',
     minWidth: 0,
-  },
-  fillFlex: {
-    flex: 1,
-    minWidth: 0,
-    ...Platform.select({
-      web: { height: '100%' } as any,
-      default: {},
-    }),
   },
   cardShadowLight: {
     shadowColor: '#000',
@@ -866,16 +969,15 @@ const styles = StyleSheet.create({
   },
   cardMainTouch: {
     flexDirection: 'row',
+    alignItems: 'center',
     width: '100%',
     minWidth: 0,
   },
   leftMediaBox: {
+    alignSelf: 'center',
     flexShrink: 0,
     position: 'relative',
     overflow: 'hidden',
-  },
-  leftMediaStretch: {
-    alignSelf: 'stretch',
   },
   mediaImgFill: {
     ...StyleSheet.absoluteFillObject,
@@ -933,15 +1035,6 @@ const styles = StyleSheet.create({
   cornerTxtCompact: {
     fontSize: 7.5,
     letterSpacing: 0.3,
-  },
-  cornerPillMini: {
-    paddingHorizontal: 3.5,
-    paddingVertical: 1,
-    borderRadius: 3,
-  },
-  cornerTxtMini: {
-    fontSize: 6.5,
-    letterSpacing: 0.2,
   },
 
   rightContentBox: {
