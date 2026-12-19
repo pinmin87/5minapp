@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Fiverr iOS-Style Full-Bleed Left Image + AD/PRO Overlay + Star/Comment Slot + Working Saved Heart + Full Short Headline & Non-Truncated Area/Verification)
+// components/SubscribedProviderCard.tsx (Locked 4:3 Landscape Media Matching Desktop 1200x900 Across Mobile/Tablet/Desktop + Full-Bleed Edges + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -201,31 +201,115 @@ export default function SubscribedProviderCard({
   // Only Pro Plan subscribers have their provider profile card displayed directly
   if (!provider || !provider.is_subscribed) return null;
 
-  const isSmallPhone = viewportWidth > 0 && viewportWidth < 390;
-  const isStandardPhone = viewportWidth === 0 || (viewportWidth >= 390 && viewportWidth < 480);
+  const isTinyPhone = viewportWidth > 0 && viewportWidth < 365;
+  const isSmallPhone = viewportWidth >= 365 && viewportWidth < 390;
+  const isStandardPhone = viewportWidth === 0 || (viewportWidth >= 390 && viewportWidth < 430);
+  const isPlusPhone = viewportWidth >= 430 && viewportWidth < 480;
   const isLargePhone = viewportWidth >= 480 && viewportWidth < 768;
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
-  const isMobile = isSmallPhone || isStandardPhone || isLargePhone;
+  const isCompactMobile = isTinyPhone || isSmallPhone || isStandardPhone || isPlusPhone;
+  const isMobile = isCompactMobile || isLargePhone;
 
-  // Fiverr Mobile iOS full-bleed left media sizing (stretches automatically if headline wraps taller)
+  // Strictly locked 4:3 (1200x900) dimensions on EVERY device — never stretches into portrait 3:4
+  const mediaWidth = isTinyPhone
+    ? 144
+    : isSmallPhone
+    ? 152
+    : isStandardPhone
+    ? 164
+    : isPlusPhone
+    ? 176
+    : 184;
+  const mediaHeight = Math.round((mediaWidth * 3) / 4); // Exact 4:3 -> 108, 114, 123, 132, 138
+
   const cardRadius = isMobile ? 12 : 13;
-  const mediaWidth = isSmallPhone ? 122 : isStandardPhone ? 142 : isLargePhone ? 158 : isTablet ? 168 : 184;
-  const minMediaHeight = isSmallPhone ? 108 : isStandardPhone ? 120 : isLargePhone ? 128 : isTablet ? 132 : 138;
+  const rightPadV = isTinyPhone
+    ? 5
+    : isSmallPhone
+    ? 6
+    : isStandardPhone
+    ? 6
+    : isPlusPhone
+    ? 8
+    : isLargePhone
+    ? 10
+    : 11;
+  const rightPadLeft = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 9 : isPlusPhone ? 10 : 14;
+  const rightPadRight = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 8 : isPlusPhone ? 10 : 14;
+  const rightSectionGap = isTinyPhone ? 2.5 : isStandardPhone || isSmallPhone ? 3 : isPlusPhone ? 4 : 6;
+  const rightTopGroupGap = isTinyPhone ? 1.5 : isStandardPhone || isSmallPhone ? 2 : isPlusPhone ? 3 : 4;
 
-  const rightPadV = isSmallPhone ? 9 : isMobile ? 11 : 12;
-  const rightPadLeft = isSmallPhone ? 10 : isMobile ? 12 : 14;
-  const rightPadRight = isSmallPhone ? 10 : isMobile ? 12 : 14;
+  const ratingRowMinH = isTinyPhone || isSmallPhone ? 15 : isCompactMobile ? 16 : 20;
+  const ratingFontSize = isTinyPhone ? 10 : isSmallPhone ? 10 : isStandardPhone ? 10.5 : isPlusPhone ? 11.5 : isTablet ? 12.5 : 13;
+  const starSize = isTinyPhone ? 10 : isCompactMobile ? 11 : 13.5;
+  const heartSize = isTinyPhone ? 15 : isCompactMobile ? 16.5 : 20;
+  const heartBtnSize = isTinyPhone ? 24 : isCompactMobile ? 26 : 32;
+  const heartReserveWidth = isCompactMobile ? 20 : heartBtnSize - 2;
 
-  const ratingFontSize = isSmallPhone ? 11.5 : isStandardPhone ? 12 : isLargePhone ? 12.5 : isTablet ? 12.5 : 13;
-  const starSize = isSmallPhone ? 12 : isMobile ? 13 : 13.5;
-  const heartSize = isSmallPhone ? 18 : isMobile ? 19 : 20;
-  const heartBtnSize = isSmallPhone ? 30 : 32;
-  const heartReserveWidth = heartBtnSize - 2;
+  const headlineFontSize = isTinyPhone
+    ? 10.5
+    : isSmallPhone
+    ? 11
+    : isStandardPhone
+    ? 11.5
+    : isPlusPhone
+    ? 12.5
+    : isLargePhone
+    ? 14
+    : isTablet
+    ? 15
+    : 15.5;
+  const headlineLineHeight = isTinyPhone
+    ? 13
+    : isSmallPhone
+    ? 13.5
+    : isStandardPhone
+    ? 14.5
+    : isPlusPhone
+    ? 16
+    : isLargePhone
+    ? 18.5
+    : isTablet
+    ? 20
+    : 21;
 
-  const headlineFontSize = isSmallPhone ? 13 : isStandardPhone ? 14 : isLargePhone ? 14.5 : isTablet ? 15 : 15.5;
-  const metaFontSize = isSmallPhone ? 10.5 : isStandardPhone ? 11 : isLargePhone ? 11.5 : isTablet ? 12 : 12;
-  const verifyFontSize = isSmallPhone ? 10 : isStandardPhone ? 10.5 : isLargePhone ? 11 : isTablet ? 11 : 11.5;
-  const fallbackInitialSize = isSmallPhone ? 28 : isStandardPhone ? 32 : isMobile ? 36 : 40;
+  const metaFontSize = isTinyPhone
+    ? 9
+    : isSmallPhone
+    ? 9.5
+    : isStandardPhone
+    ? 9.5
+    : isPlusPhone
+    ? 10.5
+    : isLargePhone
+    ? 11.5
+    : 12;
+  const metaLineHeight = isTinyPhone ? 11 : isSmallPhone || isStandardPhone ? 12 : isPlusPhone ? 13.5 : 16;
+
+  const verifyFontSize = isTinyPhone
+    ? 8.5
+    : isSmallPhone
+    ? 9
+    : isStandardPhone
+    ? 9
+    : isPlusPhone
+    ? 9.5
+    : isLargePhone
+    ? 11
+    : 11.5;
+  const verifyLineHeight = isTinyPhone ? 10.5 : isSmallPhone || isStandardPhone ? 11 : isPlusPhone ? 12 : 14;
+  const verifyPadH = isCompactMobile ? 4.5 : 7;
+  const verifyPadV = isCompactMobile ? 1.5 : 2.5;
+
+  const fallbackInitialSize = isTinyPhone
+    ? 26
+    : isSmallPhone
+    ? 28
+    : isStandardPhone
+    ? 30
+    : isPlusPhone
+    ? 34
+    : 40;
 
   // Used only for fallback letter tile when avatar_url is empty (name text is removed from card)
   const fallbackName = provider.display_name || provider.full_name || 'Service Provider';
@@ -247,7 +331,7 @@ export default function SubscribedProviderCard({
   const commentCountText = `(${safeCount})`;
 
   // Show 1 town + remaining count on compact phones (< 480px) so location & verification stay neat
-  const maxAreasShown = isSmallPhone || isStandardPhone ? 1 : 2;
+  const maxAreasShown = isCompactMobile ? 1 : 2;
   const areas = parseAreas(provider.service_areas);
   const stateLabel = (provider.service_state || '').trim();
   let areaText = stateLabel || 'Malaysia';
@@ -293,6 +377,7 @@ export default function SubscribedProviderCard({
     : '#854D0E';
 
   const leftCornerRadius = Math.max(0, cardRadius - 1);
+  const badgeInset = isCompactMobile ? 5 : 7;
 
   return (
     <View
@@ -316,15 +401,18 @@ export default function SubscribedProviderCard({
         <TouchableOpacity
           activeOpacity={0.88}
           onPress={handleOpenFullProfile}
-          style={styles.cardMainTouch}
+          style={[styles.cardMainTouch, { minHeight: mediaHeight }]}
         >
-          {/* Left: Full-Bleed Showcase Image (Zero top/left/bottom gap, stretches with card height) */}
+          {/* Left: Strictly Locked 4:3 (1200x900) Full-Bleed Showcase Image */}
           <View
             style={[
               styles.leftMediaBox,
               {
                 width: mediaWidth,
-                minHeight: minMediaHeight,
+                height: mediaHeight,
+                minHeight: mediaHeight,
+                maxHeight: mediaHeight,
+                aspectRatio: 4 / 3,
                 borderTopLeftRadius: leftCornerRadius,
                 borderBottomLeftRadius: leftCornerRadius,
                 backgroundColor: isDark ? '#18181B' : '#F4F4F5',
@@ -368,23 +456,20 @@ export default function SubscribedProviderCard({
             <View
               style={[
                 styles.badgeRowTopLeft,
-                {
-                  top: isSmallPhone ? 6 : 7,
-                  left: isSmallPhone ? 6 : 7,
-                },
+                { top: badgeInset, left: badgeInset },
               ]}
             >
               {isSponsored && (
                 <View
                   style={[
                     styles.adCornerPill,
-                    isSmallPhone ? styles.cornerPillCompact : null,
+                    isCompactMobile ? styles.cornerPillCompact : null,
                   ]}
                 >
                   <Text
                     style={[
                       styles.adCornerTxt,
-                      isSmallPhone ? styles.cornerTxtCompact : null,
+                      isCompactMobile ? styles.cornerTxtCompact : null,
                     ]}
                   >
                     AD
@@ -395,13 +480,13 @@ export default function SubscribedProviderCard({
               <View
                 style={[
                   styles.proCornerPill,
-                  isSmallPhone ? styles.cornerPillCompact : null,
+                  isCompactMobile ? styles.cornerPillCompact : null,
                 ]}
               >
                 <Text
                   style={[
                     styles.proCornerTxt,
-                    isSmallPhone ? styles.cornerTxtCompact : null,
+                    isCompactMobile ? styles.cornerTxtCompact : null,
                   ]}
                 >
                   PRO
@@ -415,17 +500,23 @@ export default function SubscribedProviderCard({
             style={[
               styles.rightContentBox,
               {
+                minHeight: mediaHeight,
                 paddingTop: rightPadV,
                 paddingBottom: rightPadV,
                 paddingLeft: rightPadLeft,
                 paddingRight: rightPadRight,
-                gap: isMobile ? 6 : 8,
+                gap: rightSectionGap,
               },
             ]}
           >
-            <View style={{ gap: isMobile ? 4 : 5 }}>
+            <View style={{ gap: rightTopGroupGap }}>
               {/* Row 1: Reserved Star Rating & Comment Count (leaves space on right for Saved Heart) */}
-              <View style={[styles.ratingRow, { paddingRight: heartReserveWidth }]}>
+              <View
+                style={[
+                  styles.ratingRow,
+                  { minHeight: ratingRowMinH, paddingRight: heartReserveWidth },
+                ]}
+              >
                 <StarIcon
                   filled={hasRating}
                   size={starSize}
@@ -463,7 +554,7 @@ export default function SubscribedProviderCard({
                   styles.headlineTxt,
                   {
                     fontSize: headlineFontSize,
-                    lineHeight: Math.round(headlineFontSize * 1.34),
+                    lineHeight: headlineLineHeight,
                     color: primaryText,
                   },
                 ]}
@@ -477,8 +568,8 @@ export default function SubscribedProviderCard({
               style={[
                 styles.bottomMetaWrap,
                 {
-                  columnGap: isMobile ? 6 : 8,
-                  rowGap: 4,
+                  columnGap: isCompactMobile ? 4 : 8,
+                  rowGap: isCompactMobile ? 2 : 4,
                 },
               ]}
             >
@@ -487,7 +578,7 @@ export default function SubscribedProviderCard({
                   styles.areaTxt,
                   {
                     fontSize: metaFontSize,
-                    lineHeight: Math.round(metaFontSize * 1.35),
+                    lineHeight: metaLineHeight,
                     color: secondaryText,
                   },
                 ]}
@@ -501,8 +592,9 @@ export default function SubscribedProviderCard({
                   {
                     backgroundColor: verifyBg,
                     borderColor: verifyBorder,
-                    paddingHorizontal: isMobile ? 6 : 7,
-                    paddingVertical: isMobile ? 2 : 2.5,
+                    borderRadius: isCompactMobile ? 4 : 5,
+                    paddingHorizontal: verifyPadH,
+                    paddingVertical: verifyPadV,
                   },
                 ]}
               >
@@ -511,7 +603,7 @@ export default function SubscribedProviderCard({
                     styles.verifyBadgeTxt,
                     {
                       fontSize: verifyFontSize,
-                      lineHeight: Math.round(verifyFontSize * 1.25),
+                      lineHeight: verifyLineHeight,
                       color: verifyTextColor,
                     },
                   ]}
@@ -537,8 +629,8 @@ export default function SubscribedProviderCard({
               width: heartBtnSize,
               height: heartBtnSize,
               borderRadius: heartBtnSize / 2,
-              top: Math.max(2, rightPadV + 10 - heartBtnSize / 2),
-              right: Math.max(2, rightPadRight - 6),
+              top: Math.max(1, rightPadV + ratingRowMinH / 2 - heartBtnSize / 2),
+              right: Math.max(2, rightPadRight - (isCompactMobile ? 6 : 8)),
             },
           ]}
         >
@@ -567,11 +659,11 @@ const styles = StyleSheet.create({
   },
   cardMainTouch: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
     width: '100%',
   },
   leftMediaBox: {
-    alignSelf: 'stretch',
+    alignSelf: 'center',
     flexShrink: 0,
     position: 'relative',
     overflow: 'hidden',
@@ -644,7 +736,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    minHeight: 20,
   },
   ratingScoreTxt: {
     fontWeight: '800',
@@ -670,7 +761,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   verifyInlineTag: {
-    borderRadius: 5,
     borderWidth: 1,
     flexShrink: 0,
   },
