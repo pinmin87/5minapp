@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Fiverr-Style Compact Inline Layout: Single-Line Name · Headline & Area + License Verified with Zero Truncation + Device-Adaptive Sizing)
+// components/SubscribedProviderCard.tsx (Fiverr iOS-Style Enlarged Landscape Thumbnail + Short Headline Only + Non-Truncated Area & License Verified, Name & About Removed)
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -65,29 +65,33 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
 
   const isSmallPhone = viewportWidth > 0 && viewportWidth < 390;
   const isStandardPhone = viewportWidth === 0 || (viewportWidth >= 390 && viewportWidth < 480);
-  const isMobile = viewportWidth === 0 || viewportWidth < 768;
+  const isLargePhone = viewportWidth >= 480 && viewportWidth < 768;
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
+  const isMobile = isSmallPhone || isStandardPhone || isLargePhone;
 
-  // Fiverr-style compact proportions across phone / tablet / desktop
-  const avatarSize = isSmallPhone ? 56 : isStandardPhone ? 62 : isMobile ? 68 : isTablet ? 76 : 84;
-  const cardPadding = isSmallPhone ? 10 : isStandardPhone ? 11 : isMobile ? 12 : isTablet ? 13 : 14;
-  const contentGap = isSmallPhone ? 10 : isStandardPhone ? 11 : isMobile ? 12 : 13;
+  // Fiverr Mobile iOS-style enlarged landscape thumbnail (~1.38:1 to 1.45:1) across devices
+  const mediaWidth = isSmallPhone ? 116 : isStandardPhone ? 134 : isLargePhone ? 150 : isTablet ? 158 : 168;
+  const mediaHeight = isSmallPhone ? 84 : isStandardPhone ? 94 : isLargePhone ? 104 : isTablet ? 110 : 116;
+  const mediaRadius = isMobile ? 9 : 10;
 
-  const nameFontSize = isSmallPhone ? 13 : isStandardPhone ? 13.5 : isMobile ? 14.5 : isTablet ? 15.5 : 16;
-  const headlineFontSize = isSmallPhone ? 12 : isStandardPhone ? 12.5 : isMobile ? 13.5 : isTablet ? 14.5 : 15;
-  const metaFontSize = isSmallPhone ? 10.5 : isStandardPhone ? 11 : isMobile ? 11.5 : isTablet ? 12 : 12.5;
-  const verifyFontSize = isSmallPhone ? 10 : isStandardPhone ? 10.5 : isMobile ? 11 : 11.5;
-  const aboutFontSize = isSmallPhone ? 11.5 : isStandardPhone ? 12 : isMobile ? 12 : 12.5;
+  const cardPadding = isSmallPhone ? 10 : isStandardPhone ? 11 : isMobile ? 11 : isTablet ? 12 : 12;
+  const contentGap = isSmallPhone ? 10 : isStandardPhone ? 11 : isLargePhone ? 12 : isTablet ? 13 : 14;
 
-  const sellerName = provider.display_name || provider.full_name || 'Service Provider';
+  const headlineFontSize = isSmallPhone ? 13 : isStandardPhone ? 14 : isLargePhone ? 15 : isTablet ? 15.5 : 16;
+  const metaFontSize = isSmallPhone ? 10.5 : isStandardPhone ? 11 : isLargePhone ? 11.5 : isTablet ? 12 : 12.5;
+  const verifyFontSize = isSmallPhone ? 10 : isStandardPhone ? 10.5 : isLargePhone ? 11 : isTablet ? 11 : 11.5;
+  const fallbackInitialSize = isSmallPhone ? 24 : isStandardPhone ? 28 : isMobile ? 30 : 34;
+
+  // Used only for fallback letter thumbnail when avatar_url is empty (name text is removed from card)
+  const fallbackName = provider.display_name || provider.full_name || 'Service Provider';
   const shortHeadline = (
     provider.title ||
     provider.sub_category ||
     provider.primary_category ||
-    ''
+    'Local Service Specialist'
   ).trim();
 
-  // Show 1 town + remaining count on compact phones (< 480px) so location & verification fit on 1 row cleanly
+  // Show 1 town + remaining count on compact phones (< 480px) so location & verification fit cleanly
   const maxAreasShown = isSmallPhone || isStandardPhone ? 1 : 2;
   const areas = parseAreas(provider.service_areas);
   const stateLabel = (provider.service_state || '').trim();
@@ -101,16 +105,7 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
   const isLicenseVerified = !!provider.is_subscribed && !!provider.license_verified;
   const verificationText = isLicenseVerified ? '✓ License Verified' : '👑 Pro Verified';
 
-  // About summary (stays concise at 2 lines for clean list scanning)
-  const aboutText = (
-    provider.about ||
-    provider.services_offered ||
-    provider.skills_and_expertise ||
-    'Trusted local service specialist on 5minute.'
-  ).trim();
-
   const primaryText = isDark ? colors.text : '#222325';
-  const headlineColor = isDark ? '#E4E4E7' : '#3F3F46';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
 
   const verifyBg = isLicenseVerified
@@ -155,14 +150,14 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
         !isDark && styles.cardShadowLight,
       ]}
     >
-      {/* Left: Compact Rounded-Square Logo / Avatar */}
+      {/* Left: Fiverr iOS-Style Enlarged Landscape Showcase Image */}
       <View
         style={[
           styles.leftMediaBox,
           {
-            width: avatarSize,
-            height: avatarSize,
-            borderRadius: isMobile ? 9 : 10,
+            width: mediaWidth,
+            height: mediaHeight,
+            borderRadius: mediaRadius,
           },
         ]}
       >
@@ -170,10 +165,10 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
           <Image
             source={{ uri: provider.avatar_url }}
             style={[
-              styles.avatarSquareImg,
+              styles.mediaImg,
               {
-                width: avatarSize,
-                height: avatarSize,
+                width: mediaWidth,
+                height: mediaHeight,
               },
             ]}
             // @ts-ignore
@@ -182,11 +177,11 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
         ) : (
           <View
             style={[
-              styles.avatarSquareFallback,
+              styles.mediaFallback,
               {
-                width: avatarSize,
-                height: avatarSize,
-                borderRadius: isMobile ? 9 : 10,
+                width: mediaWidth,
+                height: mediaHeight,
+                borderRadius: mediaRadius,
                 backgroundColor: colors.brandSoft,
                 borderColor: colors.brand,
               },
@@ -194,14 +189,14 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
           >
             <Text
               style={[
-                styles.avatarInitial,
+                styles.fallbackInitial,
                 {
-                  fontSize: isSmallPhone ? 20 : isMobile ? 22 : 28,
+                  fontSize: fallbackInitialSize,
                   color: isDark ? colors.brand : '#18181B',
                 },
               ]}
             >
-              {sellerName.charAt(0).toUpperCase()}
+              {fallbackName.charAt(0).toUpperCase()}
             </Text>
           </View>
         )}
@@ -209,13 +204,13 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
         <View
           style={[
             styles.proCornerPill,
-            isMobile && styles.proCornerPillCompact,
+            isSmallPhone ? styles.proCornerPillCompact : null,
           ]}
         >
           <Text
             style={[
               styles.proCornerTxt,
-              isMobile && styles.proCornerTxtCompact,
+              isSmallPhone ? styles.proCornerTxtCompact : null,
             ]}
           >
             PRO
@@ -223,53 +218,38 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
         </View>
       </View>
 
-      {/* Right: 3 Compact Inline Rows (Natural wrap if extra long, zero ellipsis on title/meta) */}
+      {/* Right: Short Headline + Location & Verification Badge (Centered beside showcase image; no Name, no About) */}
       <View
         style={[
           styles.rightContentBox,
           {
             marginLeft: contentGap,
-            minHeight: avatarSize,
-            gap: isMobile ? 3.5 : 5,
+            minHeight: mediaHeight,
+            gap: isMobile ? 6 : 8,
           },
         ]}
       >
-        {/* Row 1: Name · Short Headline (Single inline flowing text, wraps naturally only when needed) */}
+        {/* Row 1: Full Short Headline (zero truncation) */}
         <Text
           style={[
-            styles.row1Title,
+            styles.headlineTxt,
             {
-              fontSize: nameFontSize,
-              lineHeight: Math.round(nameFontSize * 1.32),
+              fontSize: headlineFontSize,
+              lineHeight: Math.round(headlineFontSize * 1.34),
               color: primaryText,
             },
           ]}
         >
-          {sellerName}
-          {shortHeadline ? (
-            <Text
-              style={[
-                styles.row1Headline,
-                {
-                  fontSize: headlineFontSize,
-                  lineHeight: Math.round(headlineFontSize * 1.34),
-                  color: headlineColor,
-                },
-              ]}
-            >
-              {' '}
-              · {shortHeadline}
-            </Text>
-          ) : null}
+          {shortHeadline}
         </Text>
 
-        {/* Row 2: Service Area + Compact Inline Verification Tag (No forced 2-row stack, no truncation) */}
+        {/* Row 2: Service Area + Verification Tag (inline wrapping, zero truncation) */}
         <View
           style={[
             styles.row2InlineWrap,
             {
               columnGap: isMobile ? 6 : 8,
-              rowGap: 3,
+              rowGap: 4,
             },
           ]}
         >
@@ -292,8 +272,8 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
               {
                 backgroundColor: verifyBg,
                 borderColor: verifyBorder,
-                paddingHorizontal: isMobile ? 5 : 7,
-                paddingVertical: isMobile ? 1.5 : 2,
+                paddingHorizontal: isMobile ? 6 : 7,
+                paddingVertical: isMobile ? 2 : 2.5,
               },
             ]}
           >
@@ -311,21 +291,6 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
             </Text>
           </View>
         </View>
-
-        {/* Row 3: About */}
-        <Text
-          style={[
-            styles.row3AboutTxt,
-            {
-              fontSize: aboutFontSize,
-              lineHeight: Math.round(aboutFontSize * 1.42),
-              color: secondaryText,
-            },
-          ]}
-          numberOfLines={2}
-        >
-          {aboutText}
-        </Text>
       </View>
     </TouchableOpacity>
   );
@@ -334,10 +299,10 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     borderRadius: 12,
     borderWidth: 1,
-    marginBottom: 11,
+    marginBottom: 12,
   },
   cardShadowLight: {
     shadowColor: '#000',
@@ -352,22 +317,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4F4F5',
     flexShrink: 0,
   },
-  avatarSquareImg: {
+  mediaImg: {
     resizeMode: 'cover',
     ...Platform.select({ web: { userSelect: 'none' as any }, default: {} }),
   },
-  avatarSquareFallback: {
+  mediaFallback: {
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarInitial: {
+  fallbackInitial: {
     fontWeight: '800',
   },
   proCornerPill: {
     position: 'absolute',
-    bottom: 5,
-    left: 5,
+    bottom: 6,
+    left: 6,
     backgroundColor: '#18181B',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -376,20 +341,20 @@ const styles = StyleSheet.create({
     borderColor: '#FDCB02',
   },
   proCornerPillCompact: {
-    bottom: 3,
-    left: 3,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
+    bottom: 4,
+    left: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
     borderRadius: 3.5,
   },
   proCornerTxt: {
-    fontSize: 8,
+    fontSize: 8.5,
     fontWeight: '900',
     color: '#FDCB02',
     letterSpacing: 0.5,
   },
   proCornerTxtCompact: {
-    fontSize: 7,
+    fontSize: 7.5,
     letterSpacing: 0.3,
   },
 
@@ -398,13 +363,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
     justifyContent: 'center',
   },
-  row1Title: {
-    fontWeight: '800',
+  headlineTxt: {
+    fontWeight: '700',
     letterSpacing: -0.2,
     flexShrink: 1,
-  },
-  row1Headline: {
-    fontWeight: '600',
   },
 
   row2InlineWrap: {
@@ -418,17 +380,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   verifyInlineTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
     borderRadius: 5,
     borderWidth: 1,
     flexShrink: 0,
   },
   verifyBadgeTxt: {
     fontWeight: '700',
-  },
-
-  row3AboutTxt: {
-    fontWeight: '400',
   },
 });
