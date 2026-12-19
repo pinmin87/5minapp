@@ -1,6 +1,6 @@
-// app/(tabs)/search.tsx (Aligned Filter Bar, Header & Borderless Desktop Split View + Sponsored > Pro > Free Package Sorting + Mobile 2-Step Modal)
+// app/(tabs)/search.tsx (Native CSS Grid 4 Horizontal Provider Cards on ANY Laptop/Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting + Borderless Desktop Split View + Mobile 2-Step Modal)
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -532,10 +532,113 @@ const getPackagePriority = (item: any): number => {
   return 0;
 };
 
+// Hydration-safe viewport width so Expo Web reads the live browser width
+function useViewportWidth(): number {
+  const nativeDim = useWindowDimensions();
+  const [webWidth, setWebWidth] = useState<number>(0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const readWidth = () => {
+      const w = window.innerWidth || document.documentElement?.clientWidth || 0;
+      if (w > 0) setWebWidth(w);
+    };
+    readWidth();
+    window.addEventListener('resize', readWidth);
+    window.addEventListener('orientationchange', readWidth);
+    const vv = window.visualViewport;
+    if (vv && typeof vv.addEventListener === 'function') {
+      vv.addEventListener('resize', readWidth);
+    }
+    return () => {
+      window.removeEventListener('resize', readWidth);
+      window.removeEventListener('orientationchange', readWidth);
+      if (vv && typeof vv.removeEventListener === 'function') {
+        vv.removeEventListener('resize', readWidth);
+      }
+    };
+  }, []);
+
+  return Platform.OS === 'web' ? webWidth : nativeDim.width;
+}
+
+// Detects MacBook Air / laptops / desktops reliably (even when zoomed or split-screen)
+// while keeping phones, narrow mobile previews (<600px) & iPad (maxTouchPoints > 1) separated
+function useIsDesktopOrLaptop(viewportWidth: number): boolean {
+  const [isWebDesktop, setIsWebDesktop] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const detect = () => {
+      try {
+        const ua = (navigator.userAgent || '').toLowerCase();
+        const isMobileUA =
+          /iphone|ipod|android.*mobile|windows phone|blackberry|iemobile|opera mini/i.test(ua);
+        // iPadOS Safari reports Macintosh with maxTouchPoints > 1
+        const isTabletUA =
+          /ipad|tablet|playbook|silk/i.test(ua) ||
+          (ua.includes('macintosh') && (navigator.maxTouchPoints || 0) > 1);
+        if (isMobileUA || isTabletUA) {
+          setIsWebDesktop(false);
+          return;
+        }
+        const hasFinePointer =
+          window.matchMedia?.('(pointer: fine)')?.matches ||
+          window.matchMedia?.('(any-pointer: fine)')?.matches ||
+          false;
+        const hasHover = window.matchMedia?.('(hover: hover)')?.matches ?? false;
+        if (hasFinePointer || hasHover) {
+          setIsWebDesktop(true);
+          return;
+        }
+        const w = window.innerWidth || document.documentElement?.clientWidth || 0;
+        setIsWebDesktop(w >= 1024 && (navigator.maxTouchPoints || 0) === 0);
+      } catch {
+        const w = window.innerWidth || document.documentElement?.clientWidth || 0;
+        setIsWebDesktop(w >= 1024);
+      }
+    };
+    detect();
+    window.addEventListener('resize', detect);
+    const mq = window.matchMedia?.('(pointer: fine)');
+    if (mq && typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', detect);
+      return () => {
+        window.removeEventListener('resize', detect);
+        mq.removeEventListener('change', detect);
+      };
+    }
+    return () => {
+      window.removeEventListener('resize', detect);
+    };
+  }, []);
+
+  if (Platform.OS === 'web') {
+    return isWebDesktop && viewportWidth >= 600;
+  }
+  return viewportWidth >= 1024;
+}
+
 export default function SearchDirectBrowseScreen() {
   const { colors, isDark } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
-  const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
+  const viewportWidth = useViewportWidth();
+  const isDesktopOrLaptop = useIsDesktopOrLaptop(viewportWidth);
+  const { isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
+
+  const [measuredGridWidth, setMeasuredGridWidth] = useState<number>(0);
+
+  const isDesktopView = isDesktopOrLaptop || viewportWidth >= 1024;
+  const baseMaxWidth =
+    typeof containerMaxWidth === 'number' && containerMaxWidth > 0 ? containerMaxWidth : 1200;
+
+  // Widen desktop content container so 4 horizontal cards on MacBook Air / laptops have crisp breathing room
+  const pageMaxWidth = isDesktopView
+    ? viewportWidth >= 1440
+      ? 1480
+      : viewportWidth >= 1200
+      ? Math.max(baseMaxWidth, 1380)
+      : Math.max(baseMaxWidth, 1280)
+    : baseMaxWidth;
 
   // Normal list scroll clearance so last cards clear the floating 5-button tab bar comfortably
   const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
@@ -546,11 +649,9 @@ export default function SearchDirectBrowseScreen() {
       ? 94
       : Math.max(bottomSafeSpace || 0, 102);
 
-  // Keep desktop Category view aligned to the EXACT same containerMaxWidth as the "All" screen
+  // Keep desktop Category view aligned to the EXACT same pageMaxWidth as header & provider grid
   const effectiveContentWidth =
-    typeof containerMaxWidth === 'number'
-      ? Math.min(windowWidth - 32, containerMaxWidth)
-      : windowWidth - 32;
+    viewportWidth > 0 ? Math.min(viewportWidth - 32, pageMaxWidth) : pageMaxWidth;
   const desktopRailWidth = effectiveContentWidth < 960 ? 236 : 268;
   const rightColGap = 24;
   const rightPanePadLeft = 24;
@@ -563,6 +664,26 @@ export default function SearchDirectBrowseScreen() {
   const serviceTypeColWidth = Math.floor(
     (rightInnerWidth - rightColGap * (rightColCount - 1)) / rightColCount
   );
+
+  // 4 horizontal cards on any Laptop / Desktop (MacBook Air, split-screen >= 600px, zoomed browsers);
+  // Real tablets get 2 horizontal cards; Mobile phones & narrow mobile preview (< 600px) get 1 horizontal card
+  const providerCols = isDesktopOrLaptop ? 4 : viewportWidth >= 680 ? 2 : 1;
+  const providerGridGap =
+    providerCols === 4
+      ? viewportWidth >= 1200
+        ? 12
+        : viewportWidth >= 900
+        ? 10
+        : 8
+      : providerCols === 2
+      ? 12
+      : 0;
+  const activeGridWidth =
+    measuredGridWidth > 0 ? measuredGridWidth : Math.max(320, effectiveContentWidth);
+  const estimatedProviderCardWidth =
+    providerCols > 1
+      ? Math.floor((activeGridWidth - providerGridGap * (providerCols - 1)) / providerCols)
+      : undefined;
 
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
 
@@ -596,9 +717,17 @@ export default function SearchDirectBrowseScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
-  const showDesktopCategoryOnly = isDesktop && desktopCatsExpanded;
+  const showDesktopCategoryOnly = isDesktopView && desktopCatsExpanded;
   const desktopPreviewMainObj =
     COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || COMPLETE_CATEGORIES[0];
+
+  const providerRows = useMemo(() => {
+    const rows: any[][] = [];
+    for (let i = 0; i < providers.length; i += providerCols) {
+      rows.push(providers.slice(i, i + providerCols));
+    }
+    return rows;
+  }, [providers, providerCols]);
 
   const fetchFilteredResults = useCallback(
     async (overrideKeyword?: string) => {
@@ -904,7 +1033,7 @@ export default function SearchDirectBrowseScreen() {
   const hairlineColor = (colors as any).divider || colors.border;
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
-  const cardWidthPercent = isDesktop ? '23.6%' : isTablet ? '31.8%' : '48%';
+  const cardWidthPercent = isDesktopView ? '23.6%' : isTablet ? '31.8%' : '48%';
   const currentListCount = resultTab === 'providers' ? providers.length : packages.length;
 
   const activeCategoryDisplay =
@@ -931,6 +1060,82 @@ export default function SearchDirectBrowseScreen() {
         );
       });
 
+  // Render Pro Providers grid: native CSS Grid on Web (4 equal horizontal columns on laptop/desktop);
+  // row-chunked Flex on Native iOS/Android
+  const renderProvidersGrid = () => {
+    if (Platform.OS === 'web' && providerCols > 1) {
+      return createElement(
+        'div' as any,
+        {
+          'data-provider-grid': `${providerCols}col-v2`,
+          style: {
+            display: 'grid',
+            gridTemplateColumns: `repeat(${providerCols}, minmax(0, 1fr))`,
+            gap: `${providerGridGap}px`,
+            width: '100%',
+            boxSizing: 'border-box',
+            alignItems: 'stretch',
+          },
+        },
+        providers.map((prov) =>
+          createElement(
+            'div' as any,
+            {
+              key: prov.id,
+              style: {
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+              },
+            },
+            <SubscribedProviderCard
+              provider={prov}
+              cardWidth={estimatedProviderCardWidth}
+              fillHeight={true}
+              noBottomMargin={true}
+            />
+          )
+        )
+      );
+    }
+
+    return providerRows.map((row, rowIdx) => (
+      <View
+        key={`prov-row-${rowIdx}`}
+        style={[
+          providerCols > 1 ? styles.providerGridRow : styles.providerSingleRow,
+          rowIdx < providerRows.length - 1 && providerCols > 1
+            ? { marginBottom: providerGridGap }
+            : null,
+        ]}
+      >
+        {Array.from({ length: providerCols }).map((_, colIdx) => {
+          const prov = row[colIdx];
+          const isLastCol = colIdx === providerCols - 1;
+          return (
+            <View
+              key={prov ? prov.id : `empty-${rowIdx}-${colIdx}`}
+              style={[
+                providerCols > 1 ? styles.providerGridCell : styles.providerSingleCell,
+                providerCols > 1 && !isLastCol ? { marginRight: providerGridGap } : null,
+              ]}
+            >
+              {prov ? (
+                <SubscribedProviderCard
+                  provider={prov}
+                  cardWidth={estimatedProviderCardWidth}
+                  fillHeight={providerCols > 1}
+                  noBottomMargin={providerCols > 1}
+                />
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+    ));
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       {/* Fixed Slim Top Search & Compact Category Trigger Bar (Aligned with Pro Providers) */}
@@ -943,7 +1148,7 @@ export default function SearchDirectBrowseScreen() {
           },
         ]}
       >
-        <View style={[styles.headerInner, { maxWidth: containerMaxWidth }]}>
+        <View style={[styles.headerInner, { maxWidth: pageMaxWidth }]}>
           <View
             style={[
               styles.searchBox,
@@ -1004,7 +1209,7 @@ export default function SearchDirectBrowseScreen() {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => {
-                if (isDesktop) {
+                if (isDesktopView) {
                   setDesktopCatsExpanded((prev) => !prev);
                 } else {
                   setModalCatSearch('');
@@ -1045,7 +1250,7 @@ export default function SearchDirectBrowseScreen() {
                 numberOfLines={1}
               >
                 📂 {activeCategoryDisplay || 'Categories'}{' '}
-                {isDesktop ? (desktopCatsExpanded ? '▲' : '⌄') : '›'}
+                {isDesktopView ? (desktopCatsExpanded ? '▲' : '⌄') : '›'}
               </Text>
             </TouchableOpacity>
 
@@ -1066,7 +1271,7 @@ export default function SearchDirectBrowseScreen() {
       </View>
 
       {showDesktopCategoryOnly ? (
-        /* DESKTOP BORDERLESS SPLIT VIEW: Aligned to containerMaxWidth, immediately shows Main Categories on left & Service Type / Specific Services on right */
+        /* DESKTOP BORDERLESS SPLIT VIEW: Aligned to pageMaxWidth */
         <View
           style={[
             styles.desktopOnlyWrap,
@@ -1076,7 +1281,7 @@ export default function SearchDirectBrowseScreen() {
             },
           ]}
         >
-          <View style={[styles.desktopOnlyInner, { maxWidth: containerMaxWidth }]}>
+          <View style={[styles.desktopOnlyInner, { maxWidth: pageMaxWidth }]}>
             <View style={styles.desktopOpenSplitRow}>
               {/* Left Column: Main Categories Rail separated by one subtle vertical hairline */}
               <View
@@ -1329,7 +1534,7 @@ export default function SearchDirectBrowseScreen() {
               { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
             ]}
           >
-            <View style={[styles.filterBarInner, { maxWidth: containerMaxWidth }]}>
+            <View style={[styles.filterBarInner, { maxWidth: pageMaxWidth }]}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1466,7 +1671,7 @@ export default function SearchDirectBrowseScreen() {
               { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
             ]}
           >
-            <View style={[styles.segmentedInner, { maxWidth: containerMaxWidth }]}>
+            <View style={[styles.segmentedInner, { maxWidth: pageMaxWidth }]}>
               <TouchableOpacity
                 activeOpacity={0.85}
                 style={[
@@ -1515,7 +1720,7 @@ export default function SearchDirectBrowseScreen() {
 
           {/* Results Count & Sort Header */}
           <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
-            <View style={[styles.metaRowInner, { maxWidth: containerMaxWidth }]}>
+            <View style={[styles.metaRowInner, { maxWidth: pageMaxWidth }]}>
               <Text style={[styles.countTxt, { color: secondaryText }]}>
                 {currentListCount}{' '}
                 {resultTab === 'providers'
@@ -1535,9 +1740,9 @@ export default function SearchDirectBrowseScreen() {
             </View>
           </View>
 
-          {/* Direct Cards Display: Pro Subscriber Cards OR Packages */}
+          {/* Direct Cards Display: Horizontal Pro Cards (4-col CSS Grid on any Laptop/Desktop) OR Packages */}
           <View style={styles.resultsContentWrap}>
-            <View style={{ width: '100%', maxWidth: containerMaxWidth, alignSelf: 'center' }}>
+            <View style={{ width: '100%', maxWidth: pageMaxWidth, alignSelf: 'center' }}>
               {loading && !refreshing ? (
                 <ActivityIndicator size="large" color={colors.brand} style={{ marginVertical: 48 }} />
               ) : resultTab === 'providers' ? (
@@ -1584,12 +1789,16 @@ export default function SearchDirectBrowseScreen() {
                     </View>
                   </View>
                 ) : (
-                  <View style={isDesktop ? styles.providersDesktopGrid : undefined}>
-                    {providers.map((prov) => (
-                      <View key={prov.id} style={isDesktop ? { width: '49.2%' } : undefined}>
-                        <SubscribedProviderCard provider={prov} />
-                      </View>
-                    ))}
+                  <View
+                    style={styles.providersRowsContainer}
+                    onLayout={(e) => {
+                      const w = Math.round(e.nativeEvent.layout.width);
+                      if (w > 0 && Math.abs(w - measuredGridWidth) > 2) {
+                        setMeasuredGridWidth(w);
+                      }
+                    }}
+                  >
+                    {renderProvidersGrid()}
                   </View>
                 )
               ) : packages.length === 0 ? (
@@ -2553,10 +2762,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
   },
-  providersDesktopGrid: {
+  providersRowsContainer: {
+    width: '100%',
+  },
+  providerGridRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    alignItems: 'stretch',
+    width: '100%',
+  },
+  providerGridCell: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+  },
+  providerSingleRow: {
+    width: '100%',
+  },
+  providerSingleCell: {
+    width: '100%',
   },
   waterfallGrid: {
     flexDirection: 'row',
