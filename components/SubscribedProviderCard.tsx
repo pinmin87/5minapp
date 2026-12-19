@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Fiverr Desktop Borderless Top-Image Vertical Card for 4-Col/2-Col Grids + Fiverr Mobile iOS Locked 4:3 Horizontal Card + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Fiverr Web Comfortable 4:3 Vertical Card for Desktop/Tablet Grids + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Bare Fiverr Overlay Heart + Calm Fallback Tile + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -130,31 +130,40 @@ function StarIcon({ filled, size, color }: { filled: boolean; size: number; colo
   );
 }
 
-// Zero-dependency crisp Heart icon (SVG on Web, text glyph on Native)
+// Zero-dependency crisp Heart icon (supports Fiverr-style translucent inner fill + white stroke on Web)
 function HeartIcon({
   saved,
   size,
   color,
+  fillColor,
   strokeWidth = 1.9,
+  dropShadow = false,
 }: {
   saved: boolean;
   size: number;
   color: string;
+  fillColor?: string;
   strokeWidth?: number;
+  dropShadow?: boolean;
 }) {
   if (Platform.OS === 'web') {
+    const resolvedFill = fillColor !== undefined ? fillColor : saved ? color : 'none';
     return createElement(
       'svg' as any,
       {
         width: size,
         height: size,
         viewBox: '0 0 24 24',
-        fill: saved ? color : 'none',
+        fill: resolvedFill,
         stroke: color,
         strokeWidth,
         strokeLinecap: 'round',
         strokeLinejoin: 'round',
-        style: { display: 'block', flexShrink: 0 },
+        style: {
+          display: 'block',
+          flexShrink: 0,
+          ...(dropShadow ? { filter: 'drop-shadow(0 1px 2.5px rgba(0,0,0,0.35))' } : {}),
+        },
       },
       createElement('path' as any, {
         d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
@@ -162,7 +171,16 @@ function HeartIcon({
     );
   }
   return (
-    <Text style={{ fontSize: size + 1, color, lineHeight: size + 2, textAlign: 'center' }}>
+    <Text
+      style={[
+        { fontSize: size + 1, color, lineHeight: size + 2, textAlign: 'center' },
+        dropShadow && {
+          textShadowColor: 'rgba(0,0,0,0.45)',
+          textShadowOffset: { width: 0, height: 1 },
+          textShadowRadius: 3,
+        },
+      ]}
+    >
       {saved ? '♥\uFE0E' : '♡'}
     </Text>
   );
@@ -222,7 +240,7 @@ export default function SubscribedProviderCard({
   const gridWidth = typeof cardWidth === 'number' && cardWidth > 0 ? cardWidth : 0;
   const hasExplicitGridWidth = gridWidth > 0;
 
-  // Desktop 4-col / Tablet 2-col grids use Fiverr Desktop style (image on top, clean info below);
+  // Desktop 4-col / Tablet 2-col grids use Fiverr Web style (4:3 image on top, airy borderless info below);
   // Mobile single-column stays Fiverr Mobile iOS horizontal style (locked 4:3 left image)
   const isVertical =
     layout === 'vertical' || (layout === 'auto' && hasExplicitGridWidth);
@@ -255,7 +273,7 @@ export default function SubscribedProviderCard({
   const commentCountText = `(${safeCount})`;
 
   const maxAreasShown = isVertical
-    ? gridWidth === 0 || gridWidth >= 285
+    ? gridWidth === 0 || gridWidth >= 265
       ? 2
       : 1
     : isCompactMobile
@@ -283,19 +301,19 @@ export default function SubscribedProviderCard({
 
   const verifyBg = isLicenseVerified
     ? isDark
-      ? 'rgba(34, 197, 94, 0.16)'
-      : '#ECFDF5'
+      ? 'rgba(34, 197, 94, 0.14)'
+      : '#F0FDF4'
     : isDark
-    ? 'rgba(253, 203, 2, 0.14)'
+    ? 'rgba(253, 203, 2, 0.12)'
     : '#FEFCE8';
 
   const verifyBorder = isLicenseVerified
     ? isDark
-      ? 'rgba(34, 197, 94, 0.36)'
-      : '#BBF7D0'
+      ? 'rgba(34, 197, 94, 0.30)'
+      : '#D1FAE5'
     : isDark
-    ? 'rgba(253, 203, 2, 0.38)'
-    : '#FDE047';
+    ? 'rgba(253, 203, 2, 0.32)'
+    : '#FEF08A';
 
   const verifyTextColor = isLicenseVerified
     ? isDark
@@ -305,34 +323,41 @@ export default function SubscribedProviderCard({
     ? '#FDCB02'
     : '#854D0E';
 
-  // ==================== FIVERR DESKTOP STYLE (Image on Top, Borderless Info Below) ====================
+  // ==================== FIVERR WEB STYLE (4:3 Image on Top, Light Airy Info Below) ====================
   if (isVertical) {
     const isTight = gridWidth > 0 && gridWidth < 235;
-    const isMedium = gridWidth >= 235 && gridWidth < 290;
+    const isMedium = gridWidth >= 235 && gridWidth < 270;
 
-    const vMediaRadius = isTight ? 8 : 10;
-    const vBadgeInset = isTight ? 6 : 8;
-    const vHeadlineFont = isTight ? 12.5 : isMedium ? 13.5 : 14.5;
-    const vHeadlineLH = isTight ? 17 : isMedium ? 18.5 : 20;
-    const vRatingFont = isTight ? 11.5 : isMedium ? 12 : 13;
-    const vStarSize = isTight ? 11.5 : isMedium ? 12.5 : 13.5;
-    const vHeartBtnSize = isTight ? 28 : 32;
-    const vHeartSize = isTight ? 16 : 18;
-    const vMetaFont = isTight ? 10.5 : isMedium ? 11 : 12;
-    const vMetaLH = isTight ? 14 : isMedium ? 15 : 16;
-    const vVerifyFont = isTight ? 9.5 : isMedium ? 10 : 10.5;
-    const vVerifyLH = isTight ? 12 : isMedium ? 12.5 : 13.5;
-    const vFallbackInitial = isTight ? 40 : isMedium ? 48 : 56;
+    const vMediaRadius = isTight ? 7 : 8;
+    const vBadgeInset = isTight ? 7 : 9;
+    const vHeadlineFont = isTight ? 12 : isMedium ? 13.5 : 14.5;
+    const vHeadlineLH = isTight ? 16.5 : isMedium ? 19 : 20.5;
+    const vRatingFont = isTight ? 11 : isMedium ? 12 : 13;
+    const vStarSize = isTight ? 11 : isMedium ? 12.5 : 13.5;
+    const vHeartBtnSize = isTight ? 26 : 30;
+    const vHeartSize = isTight ? 17 : isMedium ? 19 : 21;
+    const vMetaFont = isTight ? 10 : isMedium ? 11 : 11.5;
+    const vMetaLH = isTight ? 13.5 : isMedium ? 15 : 16;
+    const vVerifyFont = isTight ? 9 : isMedium ? 9.5 : 10;
+    const vVerifyLH = isTight ? 11.5 : isMedium ? 12 : 13;
+    const vFallbackInitial = isTight ? 32 : isMedium ? 38 : 42;
     const vInfoPadTop = isTight ? 8 : 10;
-    const vCardPadBottom = isTight ? 10 : isMedium ? 12 : 14;
 
+    // Fiverr-like calm charcoal body copy for comfortable scanning
+    const headlineColor = isDark ? colors.text : '#404145';
     const imageHairlineColor = isDark
-      ? 'rgba(255, 255, 255, 0.1)'
-      : 'rgba(24, 24, 27, 0.08)';
-    const overlayHeartColor = isSaved ? '#EF4444' : '#FFFFFF';
-    const overlayHeartBg = isSaved
-      ? 'rgba(255, 255, 255, 0.94)'
-      : 'rgba(24, 24, 27, 0.36)';
+      ? 'rgba(255, 255, 255, 0.09)'
+      : 'rgba(24, 24, 27, 0.07)';
+    const fallbackBg = isDark ? '#202026' : '#F4F5F7';
+    const fallbackInitialColor = isDark ? '#E4E4E7' : '#27272A';
+
+    // Fiverr bare translucent heart (no chunky dark circle pill)
+    const heartStrokeColor = isSaved ? '#EF4444' : '#FFFFFF';
+    const heartFillColor = isSaved
+      ? '#EF4444'
+      : provider.avatar_url
+      ? 'rgba(24, 24, 27, 0.36)'
+      : 'rgba(24, 24, 27, 0.28)';
 
     return (
       <View
@@ -340,12 +365,11 @@ export default function SubscribedProviderCard({
           styles.verticalCardRoot,
           fillHeight && styles.verticalFillHeight,
           {
-            marginBottom: noBottomMargin ? 0 : 16,
-            paddingBottom: vCardPadBottom,
+            marginBottom: noBottomMargin ? 0 : 28,
           },
         ]}
       >
-        {/* Top: Full-Width 4:3 Rounded Showcase Image (Matches Fiverr desktop card ratio) */}
+        {/* Top: Full-Width 4:3 (1200x900) Crisp Rounded Showcase Image */}
         <View style={styles.verticalMediaWrap}>
           <TouchableOpacity
             activeOpacity={0.9}
@@ -354,9 +378,9 @@ export default function SubscribedProviderCard({
               styles.verticalMediaTouch,
               {
                 borderRadius: vMediaRadius,
-                backgroundColor: isDark ? '#18181B' : '#F4F4F5',
-                borderWidth: provider.avatar_url ? 1 : 1.5,
-                borderColor: provider.avatar_url ? imageHairlineColor : colors.brand,
+                backgroundColor: fallbackBg,
+                borderWidth: 1,
+                borderColor: imageHairlineColor,
               },
             ]}
           >
@@ -372,7 +396,7 @@ export default function SubscribedProviderCard({
               <View
                 style={[
                   styles.mediaFallbackFill,
-                  { backgroundColor: colors.brandSoft },
+                  { backgroundColor: fallbackBg },
                 ]}
               >
                 <Text
@@ -380,7 +404,8 @@ export default function SubscribedProviderCard({
                     styles.fallbackInitial,
                     {
                       fontSize: vFallbackInitial,
-                      color: isDark ? colors.brand : '#18181B',
+                      fontWeight: '700',
+                      color: fallbackInitialColor,
                     },
                   ]}
                 >
@@ -432,52 +457,49 @@ export default function SubscribedProviderCard({
             </View>
           </TouchableOpacity>
 
-          {/* Top-Right Independent Saved Heart Button (Sibling so taps never trigger card navigation) */}
+          {/* Top-Right Bare Fiverr-Style Saved Heart Button (Sibling so taps never trigger navigation) */}
           <TouchableOpacity
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel={isSaved ? 'Remove from saved providers' : 'Save provider'}
             accessibilityState={{ selected: isSaved }}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             onPress={handleToggleSave}
             style={[
               styles.verticalHeartOverlayBtn,
               {
                 width: vHeartBtnSize,
                 height: vHeartBtnSize,
-                borderRadius: vHeartBtnSize / 2,
-                top: vBadgeInset,
-                right: vBadgeInset,
-                backgroundColor: overlayHeartBg,
+                top: Math.max(4, vBadgeInset - 2),
+                right: Math.max(4, vBadgeInset - 2),
               },
-              Platform.OS === 'web' && !isSaved
-                ? ({ backdropFilter: 'blur(4px)' } as any)
-                : null,
             ]}
           >
             <HeartIcon
               saved={isSaved}
               size={vHeartSize}
-              color={overlayHeartColor}
-              strokeWidth={2}
+              color={heartStrokeColor}
+              fillColor={heartFillColor}
+              strokeWidth={1.85}
+              dropShadow
             />
           </TouchableOpacity>
         </View>
 
-        {/* Bottom: Clean Borderless Info Area (No Name, No About, Zero Truncation) */}
+        {/* Bottom: Clean Airy Borderless Info Area (No Name, No About, Zero Truncation) */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleOpenFullProfile}
           style={[styles.verticalInfoTouch, { paddingTop: vInfoPadTop }]}
         >
-          {/* Row 1: Full Short Headline */}
+          {/* Row 1: Full Short Headline (lighter Fiverr weight & color) */}
           <Text
             style={[
               styles.verticalHeadlineTxt,
               {
                 fontSize: vHeadlineFont,
                 lineHeight: vHeadlineLH,
-                color: primaryText,
+                color: headlineColor,
               },
             ]}
           >
@@ -485,7 +507,7 @@ export default function SubscribedProviderCard({
           </Text>
 
           {/* Row 2: Star Rating & Comment Count Slot */}
-          <View style={[styles.verticalRatingRow, { marginTop: isTight ? 5 : 6 }]}>
+          <View style={[styles.verticalRatingRow, { marginTop: isTight ? 5 : 7 }]}>
             <StarIcon
               filled={hasRating}
               size={vStarSize}
@@ -497,6 +519,7 @@ export default function SubscribedProviderCard({
                 {
                   fontSize: vRatingFont,
                   color: hasRating ? primaryText : mutedText,
+                  fontWeight: hasRating ? '700' : '600',
                 },
               ]}
               numberOfLines={1}
@@ -508,7 +531,7 @@ export default function SubscribedProviderCard({
                 styles.ratingCountTxt,
                 {
                   fontSize: vRatingFont,
-                  color: secondaryText,
+                  color: isDark ? colors.textSecondary : '#74767E',
                 },
               ]}
               numberOfLines={1}
@@ -517,7 +540,7 @@ export default function SubscribedProviderCard({
             </Text>
           </View>
 
-          {/* Row 3: Service Area + Verification Tag (inline wrap, zero truncation) */}
+          {/* Row 3: Service Area + Subtle Verification Tag (inline wrap, zero truncation) */}
           <View
             style={[
               styles.bottomMetaWrap,
@@ -547,9 +570,9 @@ export default function SubscribedProviderCard({
                 {
                   backgroundColor: verifyBg,
                   borderColor: verifyBorder,
-                  borderRadius: 5,
-                  paddingHorizontal: isTight ? 5 : 6.5,
-                  paddingVertical: 2,
+                  borderRadius: 4,
+                  paddingHorizontal: isTight ? 4.5 : 5.5,
+                  paddingVertical: 1.5,
                 },
               ]}
             >
@@ -682,7 +705,7 @@ export default function SubscribedProviderCard({
                 aspectRatio: 4 / 3,
                 borderTopLeftRadius: innerCornerRadius,
                 borderBottomLeftRadius: innerCornerRadius,
-                backgroundColor: isDark ? '#18181B' : '#F4F4F5',
+                backgroundColor: isDark ? '#202026' : '#F4F5F7',
               },
             ]}
           >
@@ -699,7 +722,7 @@ export default function SubscribedProviderCard({
                 style={[
                   styles.mediaFallbackFill,
                   {
-                    backgroundColor: colors.brandSoft,
+                    backgroundColor: isDark ? '#202026' : '#F4F5F7',
                     borderRightWidth: 1,
                     borderRightColor: colors.border,
                   },
@@ -710,7 +733,7 @@ export default function SubscribedProviderCard({
                     styles.fallbackInitial,
                     {
                       fontSize: fallbackInitialSize,
-                      color: isDark ? colors.brand : '#18181B',
+                      color: isDark ? '#E4E4E7' : '#27272A',
                     },
                   ]}
                 >
@@ -820,7 +843,7 @@ export default function SubscribedProviderCard({
                   {
                     fontSize: headlineFontSize,
                     lineHeight: headlineLineHeight,
-                    color: primaryText,
+                    color: isDark ? colors.text : '#404145',
                   },
                 ]}
               >
@@ -856,7 +879,7 @@ export default function SubscribedProviderCard({
                   {
                     backgroundColor: verifyBg,
                     borderColor: verifyBorder,
-                    borderRadius: isCompactMobile ? 4 : 5,
+                    borderRadius: isCompactMobile ? 4 : 4.5,
                     paddingHorizontal: verifyPadH,
                     paddingVertical: verifyPadV,
                   },
@@ -906,7 +929,7 @@ export default function SubscribedProviderCard({
 }
 
 const styles = StyleSheet.create({
-  // ===== Fiverr Desktop Vertical Borderless Styles =====
+  // ===== Fiverr Web Vertical Borderless Styles =====
   verticalCardRoot: {
     width: '100%',
     minWidth: 0,
@@ -931,6 +954,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 5,
+    backgroundColor: 'transparent',
   },
   verticalInfoTouch: {
     width: '100%',
@@ -938,8 +962,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   verticalHeadlineTxt: {
-    fontWeight: '600',
-    letterSpacing: -0.15,
+    fontWeight: '500',
+    letterSpacing: -0.1,
   },
   verticalRatingRow: {
     flexDirection: 'row',
@@ -991,7 +1015,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   fallbackInitial: {
-    fontWeight: '800',
+    fontWeight: '700',
   },
   badgeRowTopLeft: {
     position: 'absolute',
@@ -1000,12 +1024,12 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   adCornerPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    paddingHorizontal: 5.5,
+    paddingVertical: 1.5,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: 'rgba(24, 24, 27, 0.14)',
+    borderColor: 'rgba(24, 24, 27, 0.12)',
   },
   adCornerTxt: {
     fontSize: 8.5,
@@ -1015,8 +1039,8 @@ const styles = StyleSheet.create({
   },
   proCornerPill: {
     backgroundColor: '#18181B',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 5.5,
+    paddingVertical: 1.5,
     borderRadius: 4,
     borderWidth: 1,
     borderColor: '#FDCB02',
@@ -1049,15 +1073,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   ratingScoreTxt: {
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.1,
   },
   ratingCountTxt: {
-    fontWeight: '500',
+    fontWeight: '400',
   },
   headlineTxt: {
-    fontWeight: '600',
-    letterSpacing: -0.15,
+    fontWeight: '500',
+    letterSpacing: -0.1,
     flexShrink: 1,
   },
 
@@ -1068,7 +1092,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   areaTxt: {
-    fontWeight: '500',
+    fontWeight: '400',
     flexShrink: 1,
     minWidth: 0,
   },
@@ -1078,7 +1102,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   verifyBadgeTxt: {
-    fontWeight: '700',
+    fontWeight: '600',
   },
 
   saveHeartBtn: {
