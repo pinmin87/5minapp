@@ -1,6 +1,6 @@
-// components/SubscribedProviderCard.tsx (Fiverr iOS-Style Enlarged Landscape Thumbnail + Short Headline Only + Non-Truncated Area & License Verified, Name & About Removed)
+// components/SubscribedProviderCard.tsx (Fiverr iOS-Style Full-Bleed Left Image + AD/PRO Overlay + Star/Comment Slot + Working Saved Heart + Full Short Headline & Non-Truncated Area/Verification)
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useState } from 'react';
 import {
   Image,
   Platform,
@@ -11,6 +11,51 @@ import {
   View,
 } from 'react-native';
 import { useTheme } from '../theme';
+
+const SAVED_PROVIDERS_STORAGE_KEY = '5min_saved_providers_v1';
+
+const g = global as any;
+
+const readSavedMap = (): Record<string, boolean> => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(SAVED_PROVIDERS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+  }
+  if (g.CatDoesStore?.savedProviders && typeof g.CatDoesStore.savedProviders === 'object') {
+    return g.CatDoesStore.savedProviders;
+  }
+  return {};
+};
+
+const readSavedProviderFlag = (providerId: string): boolean => {
+  if (!providerId) return false;
+  return Boolean(readSavedMap()[providerId]);
+};
+
+const writeSavedProviderFlag = (providerId: string, nextSaved: boolean) => {
+  if (!providerId) return;
+  const current = { ...readSavedMap() };
+  if (nextSaved) {
+    current[providerId] = true;
+  } else {
+    delete current[providerId];
+  }
+  if (g.CatDoesStore) {
+    g.CatDoesStore.savedProviders = current;
+  } else {
+    g.CatDoesStore = { savedProviders: current };
+  }
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(SAVED_PROVIDERS_STORAGE_KEY, JSON.stringify(current));
+    } catch {}
+  }
+};
 
 const parseAreas = (val: any): string[] => {
   if (!val) return [];
@@ -56,9 +101,102 @@ function useViewportWidth(): number {
   return Platform.OS === 'web' ? webWidth : nativeDim.width;
 }
 
-export default function SubscribedProviderCard({ provider }: { provider: any }) {
+// Zero-dependency crisp Star icon (SVG on Web, text glyph on Native)
+function StarIcon({ filled, size, color }: { filled: boolean; size: number; color: string }) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: filled ? color : 'none',
+        stroke: color,
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block', flexShrink: 0 },
+      },
+      createElement('polygon' as any, {
+        points:
+          '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2',
+      })
+    );
+  }
+  return (
+    <Text style={{ fontSize: size + 1, color, lineHeight: size + 2 }}>
+      {filled ? '★\uFE0E' : '☆'}
+    </Text>
+  );
+}
+
+// Zero-dependency crisp Heart icon (SVG on Web, text glyph on Native)
+function HeartIcon({ saved, size, color }: { saved: boolean; size: number; color: string }) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: saved ? color : 'none',
+        stroke: color,
+        strokeWidth: 1.9,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block', flexShrink: 0 },
+      },
+      createElement('path' as any, {
+        d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
+      })
+    );
+  }
+  return (
+    <Text style={{ fontSize: size + 1, color, lineHeight: size + 2, textAlign: 'center' }}>
+      {saved ? '♥\uFE0E' : '♡'}
+    </Text>
+  );
+}
+
+interface SubscribedProviderCardProps {
+  provider: any;
+  isSaved?: boolean;
+  onToggleSave?: (providerId: string, nextSaved: boolean) => void;
+}
+
+export default function SubscribedProviderCard({
+  provider,
+  isSaved: controlledSaved,
+  onToggleSave,
+}: SubscribedProviderCardProps) {
   const { colors, isDark } = useTheme();
   const viewportWidth = useViewportWidth();
+  const providerId = String(provider?.id || '');
+
+  const [localSaved, setLocalSaved] = useState(false);
+
+  // Sync saved state after client mount to avoid Web SSR hydration mismatches
+  useEffect(() => {
+    if (controlledSaved !== undefined || !providerId) return;
+    setLocalSaved(readSavedProviderFlag(providerId));
+  }, [controlledSaved, providerId]);
+
+  const isSaved = controlledSaved !== undefined ? controlledSaved : localSaved;
+
+  const handleToggleSave = useCallback(() => {
+    if (!providerId) return;
+    const next = !isSaved;
+    if (controlledSaved === undefined) {
+      setLocalSaved(next);
+      writeSavedProviderFlag(providerId, next);
+    }
+    onToggleSave?.(providerId, next);
+  }, [isSaved, controlledSaved, providerId, onToggleSave]);
+
+  const handleOpenFullProfile = useCallback(() => {
+    if (!providerId) return;
+    router.push({ pathname: '/public-profile', params: { id: providerId } });
+  }, [providerId]);
 
   // Only Pro Plan subscribers have their provider profile card displayed directly
   if (!provider || !provider.is_subscribed) return null;
@@ -69,20 +207,27 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
   const isMobile = isSmallPhone || isStandardPhone || isLargePhone;
 
-  // Fiverr Mobile iOS-style enlarged landscape thumbnail (~1.38:1 to 1.45:1) across devices
-  const mediaWidth = isSmallPhone ? 116 : isStandardPhone ? 134 : isLargePhone ? 150 : isTablet ? 158 : 168;
-  const mediaHeight = isSmallPhone ? 84 : isStandardPhone ? 94 : isLargePhone ? 104 : isTablet ? 110 : 116;
-  const mediaRadius = isMobile ? 9 : 10;
+  // Fiverr Mobile iOS full-bleed left media sizing (stretches automatically if headline wraps taller)
+  const cardRadius = isMobile ? 12 : 13;
+  const mediaWidth = isSmallPhone ? 122 : isStandardPhone ? 142 : isLargePhone ? 158 : isTablet ? 168 : 184;
+  const minMediaHeight = isSmallPhone ? 108 : isStandardPhone ? 120 : isLargePhone ? 128 : isTablet ? 132 : 138;
 
-  const cardPadding = isSmallPhone ? 10 : isStandardPhone ? 11 : isMobile ? 11 : isTablet ? 12 : 12;
-  const contentGap = isSmallPhone ? 10 : isStandardPhone ? 11 : isLargePhone ? 12 : isTablet ? 13 : 14;
+  const rightPadV = isSmallPhone ? 9 : isMobile ? 11 : 12;
+  const rightPadLeft = isSmallPhone ? 10 : isMobile ? 12 : 14;
+  const rightPadRight = isSmallPhone ? 10 : isMobile ? 12 : 14;
 
-  const headlineFontSize = isSmallPhone ? 13 : isStandardPhone ? 14 : isLargePhone ? 15 : isTablet ? 15.5 : 16;
-  const metaFontSize = isSmallPhone ? 10.5 : isStandardPhone ? 11 : isLargePhone ? 11.5 : isTablet ? 12 : 12.5;
+  const ratingFontSize = isSmallPhone ? 11.5 : isStandardPhone ? 12 : isLargePhone ? 12.5 : isTablet ? 12.5 : 13;
+  const starSize = isSmallPhone ? 12 : isMobile ? 13 : 13.5;
+  const heartSize = isSmallPhone ? 18 : isMobile ? 19 : 20;
+  const heartBtnSize = isSmallPhone ? 30 : 32;
+  const heartReserveWidth = heartBtnSize - 2;
+
+  const headlineFontSize = isSmallPhone ? 13 : isStandardPhone ? 14 : isLargePhone ? 14.5 : isTablet ? 15 : 15.5;
+  const metaFontSize = isSmallPhone ? 10.5 : isStandardPhone ? 11 : isLargePhone ? 11.5 : isTablet ? 12 : 12;
   const verifyFontSize = isSmallPhone ? 10 : isStandardPhone ? 10.5 : isLargePhone ? 11 : isTablet ? 11 : 11.5;
-  const fallbackInitialSize = isSmallPhone ? 24 : isStandardPhone ? 28 : isMobile ? 30 : 34;
+  const fallbackInitialSize = isSmallPhone ? 28 : isStandardPhone ? 32 : isMobile ? 36 : 40;
 
-  // Used only for fallback letter thumbnail when avatar_url is empty (name text is removed from card)
+  // Used only for fallback letter tile when avatar_url is empty (name text is removed from card)
   const fallbackName = provider.display_name || provider.full_name || 'Service Provider';
   const shortHeadline = (
     provider.title ||
@@ -91,7 +236,17 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
     'Local Service Specialist'
   ).trim();
 
-  // Show 1 town + remaining count on compact phones (< 480px) so location & verification fit cleanly
+  // Reserved Star Rating & Comment Count slot (auto-populates once rating/review_count columns are connected)
+  const rawRating = Number(provider.rating ?? provider.avg_rating ?? 0);
+  const rawReviewCount = Number(
+    provider.review_count ?? provider.reviews_count ?? provider.comments_count ?? 0
+  );
+  const hasRating = Number.isFinite(rawRating) && rawRating > 0;
+  const safeCount = Number.isFinite(rawReviewCount) && rawReviewCount >= 0 ? Math.floor(rawReviewCount) : 0;
+  const ratingText = hasRating ? rawRating.toFixed(1) : 'New';
+  const commentCountText = `(${safeCount})`;
+
+  // Show 1 town + remaining count on compact phones (< 480px) so location & verification stay neat
   const maxAreasShown = isSmallPhone || isStandardPhone ? 1 : 2;
   const areas = parseAreas(provider.service_areas);
   const stateLabel = (provider.service_state || '').trim();
@@ -102,11 +257,16 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
     areaText = stateLabel ? `${stateLabel} · ${topAreas}${extraCount}` : `${topAreas}${extraCount}`;
   }
 
+  const isSponsored = !!provider.is_featured_ad || !!provider.isSponsored;
   const isLicenseVerified = !!provider.is_subscribed && !!provider.license_verified;
   const verificationText = isLicenseVerified ? '✓ License Verified' : '👑 Pro Verified';
 
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const mutedText = isDark ? '#71717A' : '#95979D';
+  const starActiveColor = isDark ? '#FDCB02' : '#222325';
+  const starMutedColor = isDark ? '#52525B' : '#CBD5E1';
+  const heartColor = isSaved ? '#EF4444' : isDark ? '#71717A' : '#C5C6C9';
 
   const verifyBg = isLicenseVerified
     ? isDark
@@ -132,207 +292,326 @@ export default function SubscribedProviderCard({ provider }: { provider: any }) 
     ? '#FDCB02'
     : '#854D0E';
 
-  const handleOpenFullProfile = () => {
-    router.push({ pathname: '/public-profile', params: { id: provider.id } });
-  };
+  const leftCornerRadius = Math.max(0, cardRadius - 1);
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.88}
-      onPress={handleOpenFullProfile}
+    <View
       style={[
-        styles.card,
-        {
-          padding: cardPadding,
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
+        styles.cardShadowWrap,
+        { borderRadius: cardRadius },
         !isDark && styles.cardShadowLight,
       ]}
     >
-      {/* Left: Fiverr iOS-Style Enlarged Landscape Showcase Image */}
       <View
         style={[
-          styles.leftMediaBox,
+          styles.cardInner,
           {
-            width: mediaWidth,
-            height: mediaHeight,
-            borderRadius: mediaRadius,
+            borderRadius: cardRadius,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
           },
         ]}
       >
-        {provider.avatar_url ? (
-          <Image
-            source={{ uri: provider.avatar_url }}
-            style={[
-              styles.mediaImg,
-              {
-                width: mediaWidth,
-                height: mediaHeight,
-              },
-            ]}
-            // @ts-ignore
-            onContextMenu={(e: any) => e?.preventDefault?.()}
-          />
-        ) : (
+        {/* Main Pressable Card Body (Heart button sits outside as sibling so taps never bubble into navigation) */}
+        <TouchableOpacity
+          activeOpacity={0.88}
+          onPress={handleOpenFullProfile}
+          style={styles.cardMainTouch}
+        >
+          {/* Left: Full-Bleed Showcase Image (Zero top/left/bottom gap, stretches with card height) */}
           <View
             style={[
-              styles.mediaFallback,
+              styles.leftMediaBox,
               {
                 width: mediaWidth,
-                height: mediaHeight,
-                borderRadius: mediaRadius,
-                backgroundColor: colors.brandSoft,
-                borderColor: colors.brand,
+                minHeight: minMediaHeight,
+                borderTopLeftRadius: leftCornerRadius,
+                borderBottomLeftRadius: leftCornerRadius,
+                backgroundColor: isDark ? '#18181B' : '#F4F4F5',
               },
             ]}
           >
-            <Text
+            {provider.avatar_url ? (
+              <Image
+                source={{ uri: provider.avatar_url }}
+                resizeMode="cover"
+                style={styles.mediaImgFill}
+                // @ts-ignore
+                onContextMenu={(e: any) => e?.preventDefault?.()}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.mediaFallbackFill,
+                  {
+                    backgroundColor: colors.brandSoft,
+                    borderRightWidth: 1,
+                    borderRightColor: colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.fallbackInitial,
+                    {
+                      fontSize: fallbackInitialSize,
+                      color: isDark ? colors.brand : '#18181B',
+                    },
+                  ]}
+                >
+                  {fallbackName.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+
+            {/* Top-Left Overlay Badges (Matches Fiverr iOS AD + Pro placement) */}
+            <View
               style={[
-                styles.fallbackInitial,
+                styles.badgeRowTopLeft,
                 {
-                  fontSize: fallbackInitialSize,
-                  color: isDark ? colors.brand : '#18181B',
+                  top: isSmallPhone ? 6 : 7,
+                  left: isSmallPhone ? 6 : 7,
                 },
               ]}
             >
-              {fallbackName.charAt(0).toUpperCase()}
-            </Text>
+              {isSponsored && (
+                <View
+                  style={[
+                    styles.adCornerPill,
+                    isSmallPhone ? styles.cornerPillCompact : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.adCornerTxt,
+                      isSmallPhone ? styles.cornerTxtCompact : null,
+                    ]}
+                  >
+                    AD
+                  </Text>
+                </View>
+              )}
+
+              <View
+                style={[
+                  styles.proCornerPill,
+                  isSmallPhone ? styles.cornerPillCompact : null,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.proCornerTxt,
+                    isSmallPhone ? styles.cornerTxtCompact : null,
+                  ]}
+                >
+                  PRO
+                </Text>
+              </View>
+            </View>
           </View>
-        )}
 
-        <View
-          style={[
-            styles.proCornerPill,
-            isSmallPhone ? styles.proCornerPillCompact : null,
-          ]}
-        >
-          <Text
-            style={[
-              styles.proCornerTxt,
-              isSmallPhone ? styles.proCornerTxtCompact : null,
-            ]}
-          >
-            PRO
-          </Text>
-        </View>
-      </View>
-
-      {/* Right: Short Headline + Location & Verification Badge (Centered beside showcase image; no Name, no About) */}
-      <View
-        style={[
-          styles.rightContentBox,
-          {
-            marginLeft: contentGap,
-            minHeight: mediaHeight,
-            gap: isMobile ? 6 : 8,
-          },
-        ]}
-      >
-        {/* Row 1: Full Short Headline (zero truncation) */}
-        <Text
-          style={[
-            styles.headlineTxt,
-            {
-              fontSize: headlineFontSize,
-              lineHeight: Math.round(headlineFontSize * 1.34),
-              color: primaryText,
-            },
-          ]}
-        >
-          {shortHeadline}
-        </Text>
-
-        {/* Row 2: Service Area + Verification Tag (inline wrapping, zero truncation) */}
-        <View
-          style={[
-            styles.row2InlineWrap,
-            {
-              columnGap: isMobile ? 6 : 8,
-              rowGap: 4,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.row2AreaTxt,
-              {
-                fontSize: metaFontSize,
-                lineHeight: Math.round(metaFontSize * 1.35),
-                color: secondaryText,
-              },
-            ]}
-          >
-            📍 {areaText}
-          </Text>
-
+          {/* Right: Top (Star + Comment slot) | Middle (Full Short Headline) | Bottom (Area + Verification) */}
           <View
             style={[
-              styles.verifyInlineTag,
+              styles.rightContentBox,
               {
-                backgroundColor: verifyBg,
-                borderColor: verifyBorder,
-                paddingHorizontal: isMobile ? 6 : 7,
-                paddingVertical: isMobile ? 2 : 2.5,
+                paddingTop: rightPadV,
+                paddingBottom: rightPadV,
+                paddingLeft: rightPadLeft,
+                paddingRight: rightPadRight,
+                gap: isMobile ? 6 : 8,
               },
             ]}
           >
-            <Text
+            <View style={{ gap: isMobile ? 4 : 5 }}>
+              {/* Row 1: Reserved Star Rating & Comment Count (leaves space on right for Saved Heart) */}
+              <View style={[styles.ratingRow, { paddingRight: heartReserveWidth }]}>
+                <StarIcon
+                  filled={hasRating}
+                  size={starSize}
+                  color={hasRating ? starActiveColor : starMutedColor}
+                />
+                <Text
+                  style={[
+                    styles.ratingScoreTxt,
+                    {
+                      fontSize: ratingFontSize,
+                      color: hasRating ? primaryText : mutedText,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {ratingText}
+                </Text>
+                <Text
+                  style={[
+                    styles.ratingCountTxt,
+                    {
+                      fontSize: ratingFontSize,
+                      color: secondaryText,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {commentCountText}
+                </Text>
+              </View>
+
+              {/* Row 2: Full Short Headline (zero truncation, no Name, no About) */}
+              <Text
+                style={[
+                  styles.headlineTxt,
+                  {
+                    fontSize: headlineFontSize,
+                    lineHeight: Math.round(headlineFontSize * 1.34),
+                    color: primaryText,
+                  },
+                ]}
+              >
+                {shortHeadline}
+              </Text>
+            </View>
+
+            {/* Row 3: Service Area + Verification Tag (inline wrap, zero truncation) */}
+            <View
               style={[
-                styles.verifyBadgeTxt,
+                styles.bottomMetaWrap,
                 {
-                  fontSize: verifyFontSize,
-                  lineHeight: Math.round(verifyFontSize * 1.25),
-                  color: verifyTextColor,
+                  columnGap: isMobile ? 6 : 8,
+                  rowGap: 4,
                 },
               ]}
             >
-              {verificationText}
-            </Text>
+              <Text
+                style={[
+                  styles.areaTxt,
+                  {
+                    fontSize: metaFontSize,
+                    lineHeight: Math.round(metaFontSize * 1.35),
+                    color: secondaryText,
+                  },
+                ]}
+              >
+                📍 {areaText}
+              </Text>
+
+              <View
+                style={[
+                  styles.verifyInlineTag,
+                  {
+                    backgroundColor: verifyBg,
+                    borderColor: verifyBorder,
+                    paddingHorizontal: isMobile ? 6 : 7,
+                    paddingVertical: isMobile ? 2 : 2.5,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.verifyBadgeTxt,
+                    {
+                      fontSize: verifyFontSize,
+                      lineHeight: Math.round(verifyFontSize * 1.25),
+                      color: verifyTextColor,
+                    },
+                  ]}
+                >
+                  {verificationText}
+                </Text>
+              </View>
+            </View>
           </View>
-        </View>
+        </TouchableOpacity>
+
+        {/* Top-Right Independent Saved Heart Button */}
+        <TouchableOpacity
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={isSaved ? 'Remove from saved providers' : 'Save provider'}
+          accessibilityState={{ selected: isSaved }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          onPress={handleToggleSave}
+          style={[
+            styles.saveHeartBtn,
+            {
+              width: heartBtnSize,
+              height: heartBtnSize,
+              borderRadius: heartBtnSize / 2,
+              top: Math.max(2, rightPadV + 10 - heartBtnSize / 2),
+              right: Math.max(2, rightPadRight - 6),
+            },
+          ]}
+        >
+          <HeartIcon saved={isSaved} size={heartSize} color={heartColor} />
+        </TouchableOpacity>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
+  cardShadowWrap: {
     marginBottom: 12,
   },
   cardShadowLight: {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
     elevation: 2,
   },
-  leftMediaBox: {
+  cardInner: {
+    borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#F4F4F5',
-    flexShrink: 0,
   },
-  mediaImg: {
-    resizeMode: 'cover',
+  cardMainTouch: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    width: '100%',
+  },
+  leftMediaBox: {
+    alignSelf: 'stretch',
+    flexShrink: 0,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  mediaImgFill: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
     ...Platform.select({ web: { userSelect: 'none' as any }, default: {} }),
   },
-  mediaFallback: {
-    borderWidth: 1.5,
+  mediaFallbackFill: {
+    ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
     alignItems: 'center',
   },
   fallbackInitial: {
     fontWeight: '800',
   },
-  proCornerPill: {
+  badgeRowTopLeft: {
     position: 'absolute',
-    bottom: 6,
-    left: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    zIndex: 2,
+  },
+  adCornerPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.14)',
+  },
+  adCornerTxt: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#18181B',
+    letterSpacing: 0.4,
+  },
+  proCornerPill: {
     backgroundColor: '#18181B',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -340,20 +619,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FDCB02',
   },
-  proCornerPillCompact: {
-    bottom: 4,
-    left: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 3.5,
-  },
   proCornerTxt: {
     fontSize: 8.5,
     fontWeight: '900',
     color: '#FDCB02',
     letterSpacing: 0.5,
   },
-  proCornerTxtCompact: {
+  cornerPillCompact: {
+    paddingHorizontal: 4.5,
+    paddingVertical: 1.5,
+    borderRadius: 3.5,
+  },
+  cornerTxtCompact: {
     fontSize: 7.5,
     letterSpacing: 0.3,
   },
@@ -361,20 +638,33 @@ const styles = StyleSheet.create({
   rightContentBox: {
     flex: 1,
     minWidth: 0,
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 20,
+  },
+  ratingScoreTxt: {
+    fontWeight: '800',
+    letterSpacing: -0.1,
+  },
+  ratingCountTxt: {
+    fontWeight: '500',
   },
   headlineTxt: {
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontWeight: '600',
+    letterSpacing: -0.15,
     flexShrink: 1,
   },
 
-  row2InlineWrap: {
+  bottomMetaWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
   },
-  row2AreaTxt: {
+  areaTxt: {
     fontWeight: '500',
     flexShrink: 1,
     minWidth: 0,
@@ -386,5 +676,12 @@ const styles = StyleSheet.create({
   },
   verifyBadgeTxt: {
     fontWeight: '700',
+  },
+
+  saveHeartBtn: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 5,
   },
 });
