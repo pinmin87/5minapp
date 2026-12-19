@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Horizontal-Only 4:3 Locked Media Card with Dynamic Grid Density for Desktop 4-Col / Tablet 2-Col / Mobile 1-Col + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Horizontal-Only 4:3 Locked Media Card + Exact Width-Driven Scaling for Desktop 4-Col / Tablet 2-Col / Mobile 1-Col + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -212,9 +212,8 @@ export default function SubscribedProviderCard({
   const isSmallPhone = viewportWidth >= 365 && viewportWidth < 390;
   const isStandardPhone = viewportWidth === 0 || (viewportWidth >= 390 && viewportWidth < 430);
   const isPlusPhone = viewportWidth >= 430 && viewportWidth < 480;
-  const isLargePhone = viewportWidth >= 480 && viewportWidth < 768;
+  const isLargePhone = viewportWidth >= 480 && viewportWidth < 680;
 
-  // Determine exact horizontal density tier (uses actual grid cardWidth on Desktop 4-col / Tablet 2-col)
   let mediaWidth = 164;
   let cardRadius = 12;
   let rightPadV = 6;
@@ -242,13 +241,13 @@ export default function SubscribedProviderCard({
   let maxAreasShown = 1;
 
   if (hasExplicitGridWidth) {
-    // Desktop 4-col horizontal cards & Tablet 2-col horizontal cards
+    // Multi-column horizontal cards (Desktop 4-col & Tablet 2-col)
     if (cardWidth < 250) {
-      // Narrow desktop 4-col (~1024px viewport)
-      mediaWidth = 96;
+      // Narrow desktop 4-col (~960px–1050px viewport)
+      mediaWidth = 92;
       cardRadius = 10;
       rightPadV = 5;
-      rightPadLeft = 7;
+      rightPadLeft = 6.5;
       rightPadRight = 6;
       rightSectionGap = 2.5;
       rightTopGroupGap = 1.5;
@@ -260,10 +259,10 @@ export default function SubscribedProviderCard({
       heartReserveWidth = 18;
       headlineFontSize = 9.5;
       headlineLineHeight = 12;
-      metaFontSize = 8.5;
+      metaFontSize = 8;
       metaLineHeight = 10.5;
       verifyFontSize = 7.5;
-      verifyLineHeight = 10;
+      verifyLineHeight = 9.5;
       verifyPadH = 3.5;
       verifyPadV = 1;
       fallbackInitialSize = 24;
@@ -271,26 +270,26 @@ export default function SubscribedProviderCard({
       isUltraCompactBadges = true;
       maxAreasShown = 1;
     } else if (cardWidth < 280) {
-      // Medium desktop 4-col (~1120px–1180px container)
-      mediaWidth = 104;
+      // Medium desktop 4-col (~1050px–1180px container)
+      mediaWidth = 98;
       cardRadius = 10;
       rightPadV = 5.5;
-      rightPadLeft = 8;
-      rightPadRight = 7;
+      rightPadLeft = 7.5;
+      rightPadRight = 6.5;
       rightSectionGap = 3;
       rightTopGroupGap = 1.5;
       ratingRowMinH = 15;
       ratingFontSize = 9.5;
       starSize = 10;
-      heartSize = 15;
+      heartSize = 14.5;
       heartBtnSize = 22;
       heartReserveWidth = 18;
       headlineFontSize = 10;
-      headlineLineHeight = 13;
+      headlineLineHeight = 12.5;
       metaFontSize = 8.5;
       metaLineHeight = 11;
       verifyFontSize = 8;
-      verifyLineHeight = 10.5;
+      verifyLineHeight = 10;
       verifyPadH = 4;
       verifyPadV = 1;
       fallbackInitialSize = 26;
@@ -298,7 +297,7 @@ export default function SubscribedProviderCard({
       isUltraCompactBadges = true;
       maxAreasShown = 1;
     } else if (cardWidth < 320) {
-      // Standard desktop 4-col (~1200px–1280px container)
+      // Standard desktop 4-col (~1200px–1300px container)
       mediaWidth = 112;
       cardRadius = 11;
       rightPadV = 6;
@@ -521,18 +520,19 @@ export default function SubscribedProviderCard({
   return (
     <View
       style={[
+        styles.cardShadowWrap,
         {
           borderRadius: cardRadius,
           marginBottom: noBottomMargin ? 0 : 12,
         },
-        fillHeight && styles.fillHeight,
+        fillHeight && styles.fillFlex,
         !isDark && styles.cardShadowLight,
       ]}
     >
       <View
         style={[
           styles.cardInner,
-          fillHeight && styles.fillHeight,
+          fillHeight && styles.fillFlex,
           {
             borderRadius: cardRadius,
             backgroundColor: colors.surface,
@@ -546,7 +546,7 @@ export default function SubscribedProviderCard({
           onPress={handleOpenFullProfile}
           style={[
             styles.cardMainTouch,
-            fillHeight && styles.fillHeight,
+            fillHeight && styles.fillFlex,
             { minHeight: mediaHeight },
           ]}
         >
@@ -665,7 +665,7 @@ export default function SubscribedProviderCard({
               },
             ]}
           >
-            <View style={{ gap: rightTopGroupGap }}>
+            <View style={{ gap: rightTopGroupGap, minWidth: 0 }}>
               {/* Row 1: Reserved Star Rating & Comment Count (leaves space on right for Saved Heart) */}
               <View
                 style={[
@@ -802,12 +802,13 @@ export default function SubscribedProviderCard({
 }
 
 const styles = StyleSheet.create({
-  fillHeight: {
+  cardShadowWrap: {
+    width: '100%',
+    minWidth: 0,
+  },
+  fillFlex: {
     flex: 1,
-    ...Platform.select({
-      web: { height: '100%' } as any,
-      default: {},
-    }),
+    minWidth: 0,
   },
   cardShadowLight: {
     shadowColor: '#000',
@@ -817,6 +818,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   cardInner: {
+    width: '100%',
+    minWidth: 0,
     borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
@@ -825,6 +828,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
+    minWidth: 0,
   },
   leftMediaBox: {
     alignSelf: 'center',
@@ -903,10 +907,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     justifyContent: 'space-between',
+    overflow: 'hidden',
   },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    minWidth: 0,
   },
   ratingScoreTxt: {
     fontWeight: '800',
@@ -925,6 +931,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    minWidth: 0,
   },
   areaTxt: {
     fontWeight: '500',
@@ -933,7 +940,8 @@ const styles = StyleSheet.create({
   },
   verifyInlineTag: {
     borderWidth: 1,
-    flexShrink: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   verifyBadgeTxt: {
     fontWeight: '700',
