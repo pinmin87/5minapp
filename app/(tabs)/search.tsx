@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Native CSS Grid 4 Horizontal Provider Cards on ANY Laptop/Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting + Borderless Desktop Split View + Mobile 2-Step Modal)
+// app/(tabs)/search.tsx (Fiverr Web Pure White #FFFFFF Light Canvas + Centered 1220px Container + 24px Col / 32px Row Gaps + 4-Col 4:3 CSS Grid on Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -627,18 +627,22 @@ export default function SearchDirectBrowseScreen() {
 
   const [measuredGridWidth, setMeasuredGridWidth] = useState<number>(0);
 
+  // Pure white #FFFFFF canvas in Light Mode matching Fiverr Web
+  const pageBg = isDark ? colors.bg : '#FFFFFF';
+
   const isDesktopView = isDesktopOrLaptop || viewportWidth >= 1024;
   const baseMaxWidth =
     typeof containerMaxWidth === 'number' && containerMaxWidth > 0 ? containerMaxWidth : 1200;
 
-  // Widen desktop content container so 4 horizontal cards on MacBook Air / laptops have crisp breathing room
-  const pageMaxWidth = isDesktopView
-    ? viewportWidth >= 1440
-      ? 1480
-      : viewportWidth >= 1200
-      ? Math.max(baseMaxWidth, 1380)
-      : Math.max(baseMaxWidth, 1280)
-    : baseMaxWidth;
+  // Fiverr-style comfortable centered canvas & side margins on desktop (keeps 4:3 images balanced & airy)
+  const pagePaddingH = isDesktopView
+    ? viewportWidth >= 1200
+      ? 32
+      : viewportWidth >= 960
+      ? 24
+      : 16
+    : 16;
+  const pageMaxWidth = isDesktopView ? 1220 : baseMaxWidth;
 
   // Normal list scroll clearance so last cards clear the floating 5-button tab bar comfortably
   const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
@@ -649,9 +653,9 @@ export default function SearchDirectBrowseScreen() {
       ? 94
       : Math.max(bottomSafeSpace || 0, 102);
 
-  // Keep desktop Category view aligned to the EXACT same pageMaxWidth as header & provider grid
+  // Keep desktop Category view aligned to the EXACT same pageMaxWidth & pagePaddingH as header & provider grid
   const effectiveContentWidth =
-    viewportWidth > 0 ? Math.min(viewportWidth - 32, pageMaxWidth) : pageMaxWidth;
+    viewportWidth > 0 ? Math.min(viewportWidth - pagePaddingH * 2, pageMaxWidth) : pageMaxWidth;
   const desktopRailWidth = effectiveContentWidth < 960 ? 236 : 268;
   const rightColGap = 24;
   const rightPanePadLeft = 24;
@@ -665,24 +669,38 @@ export default function SearchDirectBrowseScreen() {
     (rightInnerWidth - rightColGap * (rightColCount - 1)) / rightColCount
   );
 
-  // 4 horizontal cards on any Laptop / Desktop (MacBook Air, split-screen >= 600px, zoomed browsers);
-  // Real tablets get 2 horizontal cards; Mobile phones & narrow mobile preview (< 600px) get 1 horizontal card
+  // 4 cards per row on ANY Laptop / Desktop (MacBook Air, split-screen >= 600px, zoomed browsers);
+  // Real tablets get 2 cards; Mobile phones & narrow mobile preview (< 600px) get 1 horizontal card
   const providerCols = isDesktopOrLaptop ? 4 : viewportWidth >= 680 ? 2 : 1;
-  const providerGridGap =
+  // Generous Fiverr-style column & row gaps
+  const providerGridColGap =
     providerCols === 4
       ? viewportWidth >= 1200
-        ? 12
-        : viewportWidth >= 900
-        ? 10
-        : 8
+        ? 24
+        : viewportWidth >= 1024
+        ? 20
+        : viewportWidth >= 820
+        ? 14
+        : 10
       : providerCols === 2
-      ? 12
+      ? 18
       : 0;
+  const providerGridRowGap =
+    providerCols === 4
+      ? viewportWidth >= 1200
+        ? 32
+        : viewportWidth >= 1024
+        ? 26
+        : 20
+      : providerCols === 2
+      ? 24
+      : 0;
+
   const activeGridWidth =
     measuredGridWidth > 0 ? measuredGridWidth : Math.max(320, effectiveContentWidth);
   const estimatedProviderCardWidth =
     providerCols > 1
-      ? Math.floor((activeGridWidth - providerGridGap * (providerCols - 1)) / providerCols)
+      ? Math.floor((activeGridWidth - providerGridColGap * (providerCols - 1)) / providerCols)
       : undefined;
 
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
@@ -1060,7 +1078,7 @@ export default function SearchDirectBrowseScreen() {
         );
       });
 
-  // Render Pro Providers grid: native CSS Grid on Web (4 equal horizontal columns on laptop/desktop);
+  // Render Pro Providers grid: native CSS Grid on Web (4 comfortable equal columns with generous gaps);
   // row-chunked Flex on Native iOS/Android
   const renderProvidersGrid = () => {
     if (Platform.OS === 'web' && providerCols > 1) {
@@ -1071,10 +1089,11 @@ export default function SearchDirectBrowseScreen() {
           style: {
             display: 'grid',
             gridTemplateColumns: `repeat(${providerCols}, minmax(0, 1fr))`,
-            gap: `${providerGridGap}px`,
+            columnGap: `${providerGridColGap}px`,
+            rowGap: `${providerGridRowGap}px`,
             width: '100%',
             boxSizing: 'border-box',
-            alignItems: 'stretch',
+            alignItems: 'start',
           },
         },
         providers.map((prov) =>
@@ -1086,13 +1105,12 @@ export default function SearchDirectBrowseScreen() {
                 minWidth: 0,
                 display: 'flex',
                 flexDirection: 'column',
-                height: '100%',
               },
             },
             <SubscribedProviderCard
               provider={prov}
               cardWidth={estimatedProviderCardWidth}
-              fillHeight={true}
+              fillHeight={false}
               noBottomMargin={true}
             />
           )
@@ -1106,7 +1124,7 @@ export default function SearchDirectBrowseScreen() {
         style={[
           providerCols > 1 ? styles.providerGridRow : styles.providerSingleRow,
           rowIdx < providerRows.length - 1 && providerCols > 1
-            ? { marginBottom: providerGridGap }
+            ? { marginBottom: providerGridRowGap }
             : null,
         ]}
       >
@@ -1118,14 +1136,14 @@ export default function SearchDirectBrowseScreen() {
               key={prov ? prov.id : `empty-${rowIdx}-${colIdx}`}
               style={[
                 providerCols > 1 ? styles.providerGridCell : styles.providerSingleCell,
-                providerCols > 1 && !isLastCol ? { marginRight: providerGridGap } : null,
+                providerCols > 1 && !isLastCol ? { marginRight: providerGridColGap } : null,
               ]}
             >
               {prov ? (
                 <SubscribedProviderCard
                   provider={prov}
                   cardWidth={estimatedProviderCardWidth}
-                  fillHeight={providerCols > 1}
+                  fillHeight={false}
                   noBottomMargin={providerCols > 1}
                 />
               ) : null}
@@ -1137,7 +1155,7 @@ export default function SearchDirectBrowseScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: pageBg }]}>
       {/* Fixed Slim Top Search & Compact Category Trigger Bar (Aligned with Pro Providers) */}
       <View
         style={[
@@ -1145,6 +1163,7 @@ export default function SearchDirectBrowseScreen() {
           {
             backgroundColor: colors.surface,
             borderBottomColor: hairlineColor,
+            paddingHorizontal: pagePaddingH,
           },
         ]}
       >
@@ -1271,12 +1290,13 @@ export default function SearchDirectBrowseScreen() {
       </View>
 
       {showDesktopCategoryOnly ? (
-        /* DESKTOP BORDERLESS SPLIT VIEW: Aligned to pageMaxWidth */
+        /* DESKTOP BORDERLESS SPLIT VIEW: Aligned to pageMaxWidth & pagePaddingH */
         <View
           style={[
             styles.desktopOnlyWrap,
             {
               backgroundColor: colors.surface,
+              paddingHorizontal: pagePaddingH,
               paddingBottom: categoryPanelBottomGap,
             },
           ]}
@@ -1514,7 +1534,7 @@ export default function SearchDirectBrowseScreen() {
       ) : (
         /* NORMAL BROWSE MODE: Filters + Pro Providers / Packages */
         <ScrollView
-          style={styles.mainScroll}
+          style={[styles.mainScroll, { backgroundColor: pageBg }]}
           showsVerticalScrollIndicator={true}
           contentContainerStyle={{ paddingBottom: bottomClearance }}
           nestedScrollEnabled
@@ -1531,7 +1551,11 @@ export default function SearchDirectBrowseScreen() {
           <View
             style={[
               styles.filterBar,
-              { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+              {
+                backgroundColor: colors.surface,
+                borderBottomColor: hairlineColor,
+                paddingHorizontal: pagePaddingH,
+              },
             ]}
           >
             <View style={[styles.filterBarInner, { maxWidth: pageMaxWidth }]}>
@@ -1668,7 +1692,11 @@ export default function SearchDirectBrowseScreen() {
           <View
             style={[
               styles.segmentedBar,
-              { backgroundColor: colors.surface, borderBottomColor: hairlineColor },
+              {
+                backgroundColor: colors.surface,
+                borderBottomColor: hairlineColor,
+                paddingHorizontal: pagePaddingH,
+              },
             ]}
           >
             <View style={[styles.segmentedInner, { maxWidth: pageMaxWidth }]}>
@@ -1719,7 +1747,17 @@ export default function SearchDirectBrowseScreen() {
           </View>
 
           {/* Results Count & Sort Header */}
-          <View style={[styles.metaRowWrap, { backgroundColor: colors.bg }]}>
+          <View
+            style={[
+              styles.metaRowWrap,
+              {
+                backgroundColor: pageBg,
+                paddingHorizontal: pagePaddingH,
+                paddingTop: isDesktopView ? 18 : 12,
+                paddingBottom: isDesktopView ? 8 : 4,
+              },
+            ]}
+          >
             <View style={[styles.metaRowInner, { maxWidth: pageMaxWidth }]}>
               <Text style={[styles.countTxt, { color: secondaryText }]}>
                 {currentListCount}{' '}
@@ -1740,8 +1778,17 @@ export default function SearchDirectBrowseScreen() {
             </View>
           </View>
 
-          {/* Direct Cards Display: Horizontal Pro Cards (4-col CSS Grid on any Laptop/Desktop) OR Packages */}
-          <View style={styles.resultsContentWrap}>
+          {/* Direct Cards Display: Airy Fiverr Web Pure White 4-Col 4:3 Cards OR Packages */}
+          <View
+            style={[
+              styles.resultsContentWrap,
+              {
+                backgroundColor: pageBg,
+                paddingHorizontal: pagePaddingH,
+                paddingTop: isDesktopView ? 14 : 12,
+              },
+            ]}
+          >
             <View style={{ width: '100%', maxWidth: pageMaxWidth, alignSelf: 'center' }}>
               {loading && !refreshing ? (
                 <ActivityIndicator size="large" color={colors.brand} style={{ marginVertical: 48 }} />
@@ -2330,7 +2377,6 @@ const styles = StyleSheet.create({
   topHeader: {
     paddingTop: 12,
     paddingBottom: 12,
-    paddingHorizontal: 16,
     borderBottomWidth: 1,
     zIndex: 20,
   },
@@ -2389,11 +2435,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // DESKTOP BORDERLESS SPLIT CATEGORY VIEW (Aligned with Pro Providers & "All" view, no outer box)
+  // DESKTOP BORDERLESS SPLIT CATEGORY VIEW
   desktopOnlyWrap: {
     flex: 1,
     width: '100%',
-    paddingHorizontal: 16,
     ...Platform.select({
       web: { minHeight: 0 } as any,
       default: {},
@@ -2419,7 +2464,7 @@ const styles = StyleSheet.create({
     }),
   },
 
-  // Open Split Layout (No outer border, only a clean hairline separating left rail & right pane)
+  // Open Split Layout
   desktopOpenSplitRow: {
     flex: 1,
     flexDirection: 'row',
@@ -2704,11 +2749,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Filter & Segmented Bars (Aligned with Pro Providers)
+  // Filter & Segmented Bars
   filterBar: {
     borderBottomWidth: 1,
     paddingVertical: 10,
-    paddingHorizontal: 16,
   },
   filterBarInner: {
     width: '100%',
@@ -2728,7 +2772,6 @@ const styles = StyleSheet.create({
 
   segmentedBar: {
     borderBottomWidth: 1,
-    paddingHorizontal: 16,
   },
   segmentedInner: {
     width: '100%',
@@ -2743,11 +2786,7 @@ const styles = StyleSheet.create({
   },
   segTabTxt: { fontSize: 14, fontWeight: '600' },
 
-  metaRowWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
+  metaRowWrap: {},
   metaRowInner: {
     width: '100%',
     alignSelf: 'center',
@@ -2758,22 +2797,18 @@ const styles = StyleSheet.create({
   countTxt: { fontSize: 12.5, fontWeight: '600' },
   sortTxt: { fontSize: 12.5, fontWeight: '500' },
 
-  resultsContentWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-  },
+  resultsContentWrap: {},
   providersRowsContainer: {
     width: '100%',
   },
   providerGridRow: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'flex-start',
     width: '100%',
   },
   providerGridCell: {
     flex: 1,
     minWidth: 0,
-    alignSelf: 'stretch',
   },
   providerSingleRow: {
     width: '100%',
