@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Locked 4:3 Landscape Media Matching Desktop 1200x900 Across Mobile/Tablet/Desktop + Full-Bleed Edges + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Desktop/Tablet 4:3 Full-Bleed Vertical Card + Mobile Locked 4:3 Horizontal Card + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -162,12 +162,18 @@ interface SubscribedProviderCardProps {
   provider: any;
   isSaved?: boolean;
   onToggleSave?: (providerId: string, nextSaved: boolean) => void;
+  layout?: 'auto' | 'horizontal' | 'vertical';
+  fillHeight?: boolean;
+  noBottomMargin?: boolean;
 }
 
 export default function SubscribedProviderCard({
   provider,
   isSaved: controlledSaved,
   onToggleSave,
+  layout = 'auto',
+  fillHeight = false,
+  noBottomMargin = false,
 }: SubscribedProviderCardProps) {
   const { colors, isDark } = useTheme();
   const viewportWidth = useViewportWidth();
@@ -207,109 +213,16 @@ export default function SubscribedProviderCard({
   const isPlusPhone = viewportWidth >= 430 && viewportWidth < 480;
   const isLargePhone = viewportWidth >= 480 && viewportWidth < 768;
   const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
+  const isNarrowDesktop = viewportWidth >= 1024 && viewportWidth < 1200;
   const isCompactMobile = isTinyPhone || isSmallPhone || isStandardPhone || isPlusPhone;
   const isMobile = isCompactMobile || isLargePhone;
 
-  // Strictly locked 4:3 (1200x900) dimensions on EVERY device — never stretches into portrait 3:4
-  const mediaWidth = isTinyPhone
-    ? 144
-    : isSmallPhone
-    ? 152
-    : isStandardPhone
-    ? 164
-    : isPlusPhone
-    ? 176
-    : 184;
-  const mediaHeight = Math.round((mediaWidth * 3) / 4); // Exact 4:3 -> 108, 114, 123, 132, 138
+  // Desktop / Tablet default to vertical 4:3 cards (fits 4-col / 3-col grids cleanly); Phone stays horizontal 4:3
+  const isVertical =
+    layout === 'vertical' || (layout === 'auto' && viewportWidth >= 768);
 
-  const cardRadius = isMobile ? 12 : 13;
-  const rightPadV = isTinyPhone
-    ? 5
-    : isSmallPhone
-    ? 6
-    : isStandardPhone
-    ? 6
-    : isPlusPhone
-    ? 8
-    : isLargePhone
-    ? 10
-    : 11;
-  const rightPadLeft = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 9 : isPlusPhone ? 10 : 14;
-  const rightPadRight = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 8 : isPlusPhone ? 10 : 14;
-  const rightSectionGap = isTinyPhone ? 2.5 : isStandardPhone || isSmallPhone ? 3 : isPlusPhone ? 4 : 6;
-  const rightTopGroupGap = isTinyPhone ? 1.5 : isStandardPhone || isSmallPhone ? 2 : isPlusPhone ? 3 : 4;
-
-  const ratingRowMinH = isTinyPhone || isSmallPhone ? 15 : isCompactMobile ? 16 : 20;
-  const ratingFontSize = isTinyPhone ? 10 : isSmallPhone ? 10 : isStandardPhone ? 10.5 : isPlusPhone ? 11.5 : isTablet ? 12.5 : 13;
-  const starSize = isTinyPhone ? 10 : isCompactMobile ? 11 : 13.5;
-  const heartSize = isTinyPhone ? 15 : isCompactMobile ? 16.5 : 20;
-  const heartBtnSize = isTinyPhone ? 24 : isCompactMobile ? 26 : 32;
-  const heartReserveWidth = isCompactMobile ? 20 : heartBtnSize - 2;
-
-  const headlineFontSize = isTinyPhone
-    ? 10.5
-    : isSmallPhone
-    ? 11
-    : isStandardPhone
-    ? 11.5
-    : isPlusPhone
-    ? 12.5
-    : isLargePhone
-    ? 14
-    : isTablet
-    ? 15
-    : 15.5;
-  const headlineLineHeight = isTinyPhone
-    ? 13
-    : isSmallPhone
-    ? 13.5
-    : isStandardPhone
-    ? 14.5
-    : isPlusPhone
-    ? 16
-    : isLargePhone
-    ? 18.5
-    : isTablet
-    ? 20
-    : 21;
-
-  const metaFontSize = isTinyPhone
-    ? 9
-    : isSmallPhone
-    ? 9.5
-    : isStandardPhone
-    ? 9.5
-    : isPlusPhone
-    ? 10.5
-    : isLargePhone
-    ? 11.5
-    : 12;
-  const metaLineHeight = isTinyPhone ? 11 : isSmallPhone || isStandardPhone ? 12 : isPlusPhone ? 13.5 : 16;
-
-  const verifyFontSize = isTinyPhone
-    ? 8.5
-    : isSmallPhone
-    ? 9
-    : isStandardPhone
-    ? 9
-    : isPlusPhone
-    ? 9.5
-    : isLargePhone
-    ? 11
-    : 11.5;
-  const verifyLineHeight = isTinyPhone ? 10.5 : isSmallPhone || isStandardPhone ? 11 : isPlusPhone ? 12 : 14;
-  const verifyPadH = isCompactMobile ? 4.5 : 7;
-  const verifyPadV = isCompactMobile ? 1.5 : 2.5;
-
-  const fallbackInitialSize = isTinyPhone
-    ? 26
-    : isSmallPhone
-    ? 28
-    : isStandardPhone
-    ? 30
-    : isPlusPhone
-    ? 34
-    : 40;
+  const cardRadius = isVertical ? 12 : isMobile ? 12 : 13;
+  const innerCornerRadius = Math.max(0, cardRadius - 1);
 
   // Used only for fallback letter tile when avatar_url is empty (name text is removed from card)
   const fallbackName = provider.display_name || provider.full_name || 'Service Provider';
@@ -330,8 +243,8 @@ export default function SubscribedProviderCard({
   const ratingText = hasRating ? rawRating.toFixed(1) : 'New';
   const commentCountText = `(${safeCount})`;
 
-  // Show 1 town + remaining count on compact phones (< 480px) so location & verification stay neat
-  const maxAreasShown = isCompactMobile ? 1 : 2;
+  // Show 1 town + remaining count on compact phones (< 480px); 2 towns on vertical multi-col & larger screens
+  const maxAreasShown = !isVertical && isCompactMobile ? 1 : 2;
   const areas = parseAreas(provider.service_areas);
   const stateLabel = (provider.service_state || '').trim();
   let areaText = stateLabel || 'Malaysia';
@@ -376,17 +289,333 @@ export default function SubscribedProviderCard({
     ? '#FDCB02'
     : '#854D0E';
 
-  const leftCornerRadius = Math.max(0, cardRadius - 1);
+  const cardShadowMarginStyle = {
+    borderRadius: cardRadius,
+    marginBottom: noBottomMargin ? 0 : 12,
+  };
+
+  // ==================== VERTICAL CARD (Desktop 4-col & Tablet 3-col) ====================
+  if (isVertical) {
+    const vPadH = isNarrowDesktop ? 10 : 12;
+    const vPadV = isNarrowDesktop ? 10 : 11;
+    const vRatingFont = isNarrowDesktop ? 11.5 : 12;
+    const vStarSize = isNarrowDesktop ? 12 : 12.5;
+    const vHeartSize = isNarrowDesktop ? 17 : 18.5;
+    const vHeadlineFont = isNarrowDesktop ? 13 : isTablet ? 13.5 : 14;
+    const vHeadlineLH = isNarrowDesktop ? 18 : isTablet ? 18.5 : 19.5;
+    const vMetaFont = isNarrowDesktop ? 11 : 11.5;
+    const vMetaLH = isNarrowDesktop ? 14.5 : 15.5;
+    const vVerifyFont = isNarrowDesktop ? 10 : 10.5;
+    const vVerifyLH = isNarrowDesktop ? 12.5 : 13.5;
+    const vFallbackInitial = isNarrowDesktop ? 38 : 44;
+
+    return (
+      <View
+        style={[
+          cardShadowMarginStyle,
+          fillHeight && styles.cardFillHeight,
+          !isDark && styles.cardShadowLight,
+        ]}
+      >
+        <View
+          style={[
+            styles.cardInner,
+            fillHeight && styles.cardFillHeight,
+            {
+              borderRadius: cardRadius,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          {/* Top: Full-Bleed Locked 4:3 (1200x900) Showcase Image */}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={handleOpenFullProfile}
+            style={[
+              styles.verticalMediaBox,
+              {
+                borderTopLeftRadius: innerCornerRadius,
+                borderTopRightRadius: innerCornerRadius,
+                backgroundColor: isDark ? '#18181B' : '#F4F4F5',
+              },
+            ]}
+          >
+            {provider.avatar_url ? (
+              <Image
+                source={{ uri: provider.avatar_url }}
+                resizeMode="cover"
+                style={styles.mediaImgFill}
+                // @ts-ignore
+                onContextMenu={(e: any) => e?.preventDefault?.()}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.mediaFallbackFill,
+                  {
+                    backgroundColor: colors.brandSoft,
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.fallbackInitial,
+                    {
+                      fontSize: vFallbackInitial,
+                      color: isDark ? colors.brand : '#18181B',
+                    },
+                  ]}
+                >
+                  {fallbackName.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+
+            {/* Top-Left Overlay Badges (Matches Fiverr AD + PRO placement) */}
+            <View style={[styles.badgeRowTopLeft, { top: 8, left: 8 }]}>
+              {isSponsored && (
+                <View style={styles.adCornerPill}>
+                  <Text style={styles.adCornerTxt}>AD</Text>
+                </View>
+              )}
+
+              <View style={styles.proCornerPill}>
+                <Text style={styles.proCornerTxt}>PRO</Text>
+              </View>
+            </View>
+          </TouchableOpacity>
+
+          {/* Bottom Content Area */}
+          <View
+            style={[
+              styles.verticalContentBox,
+              {
+                paddingHorizontal: vPadH,
+                paddingTop: vPadV - 2,
+                paddingBottom: vPadV,
+              },
+            ]}
+          >
+            {/* Row 1: Star/Comment Slot + Independent Saved Heart Button */}
+            <View style={styles.verticalTopMetaRow}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleOpenFullProfile}
+                style={styles.verticalRatingTouch}
+              >
+                <StarIcon
+                  filled={hasRating}
+                  size={vStarSize}
+                  color={hasRating ? starActiveColor : starMutedColor}
+                />
+                <Text
+                  style={[
+                    styles.ratingScoreTxt,
+                    {
+                      fontSize: vRatingFont,
+                      color: hasRating ? primaryText : mutedText,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {ratingText}
+                </Text>
+                <Text
+                  style={[
+                    styles.ratingCountTxt,
+                    {
+                      fontSize: vRatingFont,
+                      color: secondaryText,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {commentCountText}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={isSaved ? 'Remove from saved providers' : 'Save provider'}
+                accessibilityState={{ selected: isSaved }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={handleToggleSave}
+                style={styles.verticalHeartBtn}
+              >
+                <HeartIcon saved={isSaved} size={vHeartSize} color={heartColor} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Row 2 & 3: Full Short Headline (Top) + Location & Verification Badge (Pinned to Bottom) */}
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={handleOpenFullProfile}
+              style={styles.verticalMainTouch}
+            >
+              <Text
+                style={[
+                  styles.headlineTxt,
+                  {
+                    fontSize: vHeadlineFont,
+                    lineHeight: vHeadlineLH,
+                    color: primaryText,
+                  },
+                ]}
+              >
+                {shortHeadline}
+              </Text>
+
+              <View
+                style={[
+                  styles.bottomMetaWrap,
+                  {
+                    marginTop: 8,
+                    columnGap: 6,
+                    rowGap: 4,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.areaTxt,
+                    {
+                      fontSize: vMetaFont,
+                      lineHeight: vMetaLH,
+                      color: secondaryText,
+                    },
+                  ]}
+                >
+                  📍 {areaText}
+                </Text>
+
+                <View
+                  style={[
+                    styles.verifyInlineTag,
+                    {
+                      backgroundColor: verifyBg,
+                      borderColor: verifyBorder,
+                      borderRadius: 5,
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.verifyBadgeTxt,
+                      {
+                        fontSize: vVerifyFont,
+                        lineHeight: vVerifyLH,
+                        color: verifyTextColor,
+                      },
+                    ]}
+                  >
+                    {verificationText}
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  // ==================== HORIZONTAL CARD (Mobile Single-Column Locked 4:3) ====================
+  const mediaWidth = isTinyPhone
+    ? 144
+    : isSmallPhone
+    ? 152
+    : isStandardPhone
+    ? 164
+    : isPlusPhone
+    ? 176
+    : 184;
+  const mediaHeight = Math.round((mediaWidth * 3) / 4); // Exact 4:3 -> 108, 114, 123, 132, 138
+
+  const rightPadV = isTinyPhone
+    ? 5
+    : isSmallPhone
+    ? 6
+    : isStandardPhone
+    ? 6
+    : isPlusPhone
+    ? 8
+    : isLargePhone
+    ? 10
+    : 11;
+  const rightPadLeft = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 9 : isPlusPhone ? 10 : 14;
+  const rightPadRight = isTinyPhone || isSmallPhone ? 8 : isStandardPhone ? 8 : isPlusPhone ? 10 : 14;
+  const rightSectionGap = isTinyPhone ? 2.5 : isStandardPhone || isSmallPhone ? 3 : isPlusPhone ? 4 : 6;
+  const rightTopGroupGap = isTinyPhone ? 1.5 : isStandardPhone || isSmallPhone ? 2 : isPlusPhone ? 3 : 4;
+
+  const ratingRowMinH = isTinyPhone || isSmallPhone ? 15 : isCompactMobile ? 16 : 20;
+  const ratingFontSize = isTinyPhone ? 10 : isSmallPhone ? 10 : isStandardPhone ? 10.5 : isPlusPhone ? 11.5 : 12.5;
+  const starSize = isTinyPhone ? 10 : isCompactMobile ? 11 : 13;
+  const heartSize = isTinyPhone ? 15 : isCompactMobile ? 16.5 : 19;
+  const heartBtnSize = isTinyPhone ? 24 : isCompactMobile ? 26 : 30;
+  const heartReserveWidth = isCompactMobile ? 20 : heartBtnSize - 2;
+
+  const headlineFontSize = isTinyPhone
+    ? 10.5
+    : isSmallPhone
+    ? 11
+    : isStandardPhone
+    ? 11.5
+    : isPlusPhone
+    ? 12.5
+    : 14;
+  const headlineLineHeight = isTinyPhone
+    ? 13
+    : isSmallPhone
+    ? 13.5
+    : isStandardPhone
+    ? 14.5
+    : isPlusPhone
+    ? 16
+    : 18.5;
+
+  const metaFontSize = isTinyPhone
+    ? 9
+    : isSmallPhone
+    ? 9.5
+    : isStandardPhone
+    ? 9.5
+    : isPlusPhone
+    ? 10.5
+    : 11.5;
+  const metaLineHeight = isTinyPhone ? 11 : isSmallPhone || isStandardPhone ? 12 : isPlusPhone ? 13.5 : 16;
+
+  const verifyFontSize = isTinyPhone
+    ? 8.5
+    : isSmallPhone
+    ? 9
+    : isStandardPhone
+    ? 9
+    : isPlusPhone
+    ? 9.5
+    : 11;
+  const verifyLineHeight = isTinyPhone ? 10.5 : isSmallPhone || isStandardPhone ? 11 : isPlusPhone ? 12 : 14;
+  const verifyPadH = isCompactMobile ? 4.5 : 7;
+  const verifyPadV = isCompactMobile ? 1.5 : 2.5;
+
+  const fallbackInitialSize = isTinyPhone
+    ? 26
+    : isSmallPhone
+    ? 28
+    : isStandardPhone
+    ? 30
+    : isPlusPhone
+    ? 34
+    : 40;
   const badgeInset = isCompactMobile ? 5 : 7;
 
   return (
-    <View
-      style={[
-        styles.cardShadowWrap,
-        { borderRadius: cardRadius },
-        !isDark && styles.cardShadowLight,
-      ]}
-    >
+    <View style={[cardShadowMarginStyle, !isDark && styles.cardShadowLight]}>
       <View
         style={[
           styles.cardInner,
@@ -413,8 +642,8 @@ export default function SubscribedProviderCard({
                 minHeight: mediaHeight,
                 maxHeight: mediaHeight,
                 aspectRatio: 4 / 3,
-                borderTopLeftRadius: leftCornerRadius,
-                borderBottomLeftRadius: leftCornerRadius,
+                borderTopLeftRadius: innerCornerRadius,
+                borderBottomLeftRadius: innerCornerRadius,
                 backgroundColor: isDark ? '#18181B' : '#F4F4F5',
               },
             ]}
@@ -642,8 +871,12 @@ export default function SubscribedProviderCard({
 }
 
 const styles = StyleSheet.create({
-  cardShadowWrap: {
-    marginBottom: 12,
+  cardFillHeight: {
+    flex: 1,
+    ...Platform.select({
+      web: { height: '100%' } as any,
+      default: {},
+    }),
   },
   cardShadowLight: {
     shadowColor: '#000',
@@ -657,6 +890,47 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
   },
+
+  // Vertical layout (Desktop 4-col / Tablet 3-col)
+  verticalMediaBox: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    flexShrink: 0,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  verticalContentBox: {
+    flex: 1,
+    justifyContent: 'flex-start',
+  },
+  verticalTopMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+    minHeight: 26,
+  },
+  verticalRatingTouch: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingRight: 6,
+  },
+  verticalHeartBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  verticalMainTouch: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+
+  // Horizontal layout (Mobile single-column)
   cardMainTouch: {
     flexDirection: 'row',
     alignItems: 'center',
