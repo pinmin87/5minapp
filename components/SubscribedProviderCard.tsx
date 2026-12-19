@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Horizontal-Only 4:3 Locked Media Card + Exact Width-Driven Scaling for Laptop/Desktop 4-Col, Tablet 2-Col & Mobile 1-Col + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Horizontal-Only Card + Full-Bleed Stretched Media on Multi-Col Desktop/Tablet Rows with Zero Top/Bottom White Gaps + Strictly Locked 4:3 on Mobile + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -328,51 +328,51 @@ export default function SubscribedProviderCard({
       // Standard MacBook Air 1280px 4-col (~303px per card)
       mediaWidth = 112;
       cardRadius = 11;
-      rightPadV = 6;
+      rightPadV = 5.5;
       rightPadLeft = 8;
       rightPadRight = 7;
-      rightSectionGap = 3.5;
-      rightTopGroupGap = 2;
-      ratingRowMinH = 15;
+      rightSectionGap = 3;
+      rightTopGroupGap = 1.5;
+      ratingRowMinH = 14;
       ratingFontSize = 10;
       starSize = 10.5;
       heartSize = 15.5;
       heartBtnSize = 24;
       heartReserveWidth = 20;
-      headlineFontSize = 10.5;
-      headlineLineHeight = 13.5;
-      metaFontSize = 9;
-      metaLineHeight = 11.5;
-      verifyFontSize = 8.5;
-      verifyLineHeight = 10.5;
+      headlineFontSize = 10;
+      headlineLineHeight = 13;
+      metaFontSize = 8.5;
+      metaLineHeight = 11;
+      verifyFontSize = 8;
+      verifyLineHeight = 10;
       verifyPadH = 4.5;
-      verifyPadV = 1.5;
+      verifyPadV = 1;
       fallbackInitialSize = 28;
       badgeInset = 4.5;
       isUltraCompactBadges = true;
       maxAreasShown = 1;
     } else if (gridWidth < 400) {
-      // Spacious MacBook Air 1440/1470px 4-col (~340px–350px per card) or portrait tablet 2-col
+      // Spacious MacBook Air 1440/1470px 4-col (~330px–355px per card) or portrait tablet 2-col
       mediaWidth = 132;
       cardRadius = 11;
-      rightPadV = 8;
-      rightPadLeft = 10;
-      rightPadRight = 9;
-      rightSectionGap = 4.5;
-      rightTopGroupGap = 2.5;
-      ratingRowMinH = 17;
+      rightPadV = 6;
+      rightPadLeft = 9;
+      rightPadRight = 8;
+      rightSectionGap = 3;
+      rightTopGroupGap = 2;
+      ratingRowMinH = 15;
       ratingFontSize = 10.5;
       starSize = 11;
       heartSize = 16.5;
-      heartBtnSize = 26;
-      heartReserveWidth = 22;
-      headlineFontSize = 11.5;
-      headlineLineHeight = 15;
-      metaFontSize = 9.5;
-      metaLineHeight = 12.5;
-      verifyFontSize = 9;
-      verifyLineHeight = 11.5;
-      verifyPadH = 5;
+      heartBtnSize = 25;
+      heartReserveWidth = 21;
+      headlineFontSize = 11;
+      headlineLineHeight = 14;
+      metaFontSize = 9;
+      metaLineHeight = 11.5;
+      verifyFontSize = 8.5;
+      verifyLineHeight = 10.5;
+      verifyPadH = 4.5;
       verifyPadV = 1.5;
       fallbackInitialSize = 32;
       badgeInset = 5;
@@ -476,7 +476,7 @@ export default function SubscribedProviderCard({
     maxAreasShown = isCompactMobile ? 1 : 2;
   }
 
-  // Strictly locked 4:3 (1200x900) dimensions on every device & column tier
+  // Baseline 4:3 (1200x900) height; multi-col grid stretches seamlessly with taller rows to prevent white strips
   const mediaHeight = Math.round((mediaWidth * 3) / 4);
   const innerCornerRadius = Math.max(0, cardRadius - 1);
 
@@ -575,23 +575,31 @@ export default function SubscribedProviderCard({
           style={[
             styles.cardMainTouch,
             fillHeight && styles.fillFlex,
-            { minHeight: mediaHeight },
+            {
+              minHeight: mediaHeight,
+              alignItems: hasExplicitGridWidth ? 'stretch' : 'center',
+            },
           ]}
         >
-          {/* Left: Strictly Locked 4:3 (1200x900) Showcase Image */}
+          {/* Left: Full-Bleed Image (stretches with row height on desktop/tablet grids; locked 4:3 on mobile) */}
           <View
             style={[
               styles.leftMediaBox,
               {
                 width: mediaWidth,
-                height: mediaHeight,
                 minHeight: mediaHeight,
-                maxHeight: mediaHeight,
-                aspectRatio: 4 / 3,
                 borderTopLeftRadius: innerCornerRadius,
                 borderBottomLeftRadius: innerCornerRadius,
                 backgroundColor: isDark ? '#18181B' : '#F4F4F5',
               },
+              hasExplicitGridWidth
+                ? styles.leftMediaStretch
+                : {
+                    height: mediaHeight,
+                    maxHeight: mediaHeight,
+                    aspectRatio: 4 / 3,
+                    alignSelf: 'center',
+                  },
             ]}
           >
             {provider.avatar_url ? (
@@ -757,7 +765,7 @@ export default function SubscribedProviderCard({
                 styles.bottomMetaWrap,
                 {
                   columnGap: isUltraCompactBadges ? 4 : 6,
-                  rowGap: isUltraCompactBadges ? 2 : 3.5,
+                  rowGap: isUltraCompactBadges ? 2 : 3,
                 },
               ]}
             >
@@ -858,15 +866,16 @@ const styles = StyleSheet.create({
   },
   cardMainTouch: {
     flexDirection: 'row',
-    alignItems: 'center',
     width: '100%',
     minWidth: 0,
   },
   leftMediaBox: {
-    alignSelf: 'center',
     flexShrink: 0,
     position: 'relative',
     overflow: 'hidden',
+  },
+  leftMediaStretch: {
+    alignSelf: 'stretch',
   },
   mediaImgFill: {
     ...StyleSheet.absoluteFillObject,
