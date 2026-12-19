@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Horizontal-Only 4:3 Locked Media Card + Exact Width-Driven Scaling for Desktop 4-Col / Tablet 2-Col / Mobile 1-Col + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Horizontal-Only 4:3 Locked Media Card + Exact Width-Driven Scaling for Laptop/Desktop 4-Col, Tablet 2-Col & Mobile 1-Col + AD/PRO Overlay + Star/Comment Slot + Saved Heart + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -207,7 +207,8 @@ export default function SubscribedProviderCard({
   // Only Pro Plan subscribers have their provider profile card displayed directly
   if (!provider || !provider.is_subscribed) return null;
 
-  const hasExplicitGridWidth = typeof cardWidth === 'number' && cardWidth > 0;
+  const gridWidth = typeof cardWidth === 'number' && cardWidth > 0 ? cardWidth : 0;
+  const hasExplicitGridWidth = gridWidth > 0;
   const isTinyPhone = viewportWidth > 0 && viewportWidth < 365;
   const isSmallPhone = viewportWidth >= 365 && viewportWidth < 390;
   const isStandardPhone = viewportWidth === 0 || (viewportWidth >= 390 && viewportWidth < 430);
@@ -241,10 +242,37 @@ export default function SubscribedProviderCard({
   let maxAreasShown = 1;
 
   if (hasExplicitGridWidth) {
-    // Multi-column horizontal cards (Desktop 4-col & Tablet 2-col)
-    if (cardWidth < 250) {
-      // Narrow desktop 4-col (~960px–1050px viewport)
-      mediaWidth = 92;
+    // Multi-column horizontal cards (Laptop/Desktop 4-col & Tablet 2-col)
+    if (gridWidth < 220) {
+      // Split-screen or zoomed laptop 4-col (~600px–900px viewport)
+      mediaWidth = 72;
+      cardRadius = 9;
+      rightPadV = 4;
+      rightPadLeft = 5;
+      rightPadRight = 5;
+      rightSectionGap = 2;
+      rightTopGroupGap = 1;
+      ratingRowMinH = 12;
+      ratingFontSize = 8;
+      starSize = 8.5;
+      heartSize = 12.5;
+      heartBtnSize = 18;
+      heartReserveWidth = 15;
+      headlineFontSize = 8.5;
+      headlineLineHeight = 10.5;
+      metaFontSize = 7.5;
+      metaLineHeight = 9.5;
+      verifyFontSize = 7;
+      verifyLineHeight = 9;
+      verifyPadH = 3;
+      verifyPadV = 1;
+      fallbackInitialSize = 20;
+      badgeInset = 3;
+      isUltraCompactBadges = true;
+      maxAreasShown = 1;
+    } else if (gridWidth < 250) {
+      // Narrow laptop 4-col (~900px–1050px container)
+      mediaWidth = 88;
       cardRadius = 10;
       rightPadV = 5;
       rightPadLeft = 6.5;
@@ -269,9 +297,9 @@ export default function SubscribedProviderCard({
       badgeInset = 4;
       isUltraCompactBadges = true;
       maxAreasShown = 1;
-    } else if (cardWidth < 280) {
-      // Medium desktop 4-col (~1050px–1180px container)
-      mediaWidth = 98;
+    } else if (gridWidth < 280) {
+      // Medium laptop 4-col (~1050px–1180px container)
+      mediaWidth = 100;
       cardRadius = 10;
       rightPadV = 5.5;
       rightPadLeft = 7.5;
@@ -296,8 +324,8 @@ export default function SubscribedProviderCard({
       badgeInset = 4;
       isUltraCompactBadges = true;
       maxAreasShown = 1;
-    } else if (cardWidth < 320) {
-      // Standard desktop 4-col (~1200px–1300px container)
+    } else if (gridWidth < 320) {
+      // Standard MacBook Air 1280px 4-col (~303px per card)
       mediaWidth = 112;
       cardRadius = 11;
       rightPadV = 6;
@@ -323,26 +351,26 @@ export default function SubscribedProviderCard({
       badgeInset = 4.5;
       isUltraCompactBadges = true;
       maxAreasShown = 1;
-    } else if (cardWidth < 400) {
-      // Wide desktop 4-col or portrait tablet 2-col (320px–399px)
+    } else if (gridWidth < 400) {
+      // Spacious MacBook Air 1440/1470px 4-col (~340px–350px per card) or portrait tablet 2-col
       mediaWidth = 132;
       cardRadius = 11;
       rightPadV = 8;
       rightPadLeft = 10;
       rightPadRight = 9;
-      rightSectionGap = 5;
-      rightTopGroupGap = 3;
+      rightSectionGap = 4.5;
+      rightTopGroupGap = 2.5;
       ratingRowMinH = 17;
-      ratingFontSize = 11;
-      starSize = 11.5;
-      heartSize = 17;
+      ratingFontSize = 10.5;
+      starSize = 11;
+      heartSize = 16.5;
       heartBtnSize = 26;
       heartReserveWidth = 22;
-      headlineFontSize = 12;
-      headlineLineHeight = 15.5;
-      metaFontSize = 10;
-      metaLineHeight = 13;
-      verifyFontSize = 9.5;
+      headlineFontSize = 11.5;
+      headlineLineHeight = 15;
+      metaFontSize = 9.5;
+      metaLineHeight = 12.5;
+      verifyFontSize = 9;
       verifyLineHeight = 11.5;
       verifyPadH = 5;
       verifyPadV = 1.5;
@@ -351,8 +379,8 @@ export default function SubscribedProviderCard({
       isUltraCompactBadges = false;
       maxAreasShown = 1;
     } else {
-      // Roomy landscape tablet 2-col (400px+)
-      mediaWidth = 158;
+      // Roomy landscape tablet 2-col or ultra-wide desktop 4-col (400px+)
+      mediaWidth = 156;
       cardRadius = 12;
       rightPadV = 10;
       rightPadLeft = 12;
@@ -515,7 +543,7 @@ export default function SubscribedProviderCard({
     ? '#FDCB02'
     : '#854D0E';
 
-  const isGridCompactBadges = hasExplicitGridWidth && cardWidth < 320;
+  const isGridCompactBadges = hasExplicitGridWidth && gridWidth < 320;
 
   return (
     <View
@@ -673,7 +701,7 @@ export default function SubscribedProviderCard({
                   {
                     minHeight: ratingRowMinH,
                     paddingRight: heartReserveWidth,
-                    gap: isGridCompactBadges ? 3 : 4,
+                    gap: isGridCompactBadges ? 2.5 : 4,
                   },
                 ]}
               >
@@ -790,7 +818,7 @@ export default function SubscribedProviderCard({
               height: heartBtnSize,
               borderRadius: heartBtnSize / 2,
               top: Math.max(1, rightPadV + ratingRowMinH / 2 - heartBtnSize / 2),
-              right: Math.max(1, rightPadRight - (isUltraCompactBadges ? 5 : 7)),
+              right: Math.max(1, rightPadRight - (isUltraCompactBadges ? 4 : 6)),
             },
           ]}
         >
@@ -809,6 +837,10 @@ const styles = StyleSheet.create({
   fillFlex: {
     flex: 1,
     minWidth: 0,
+    ...Platform.select({
+      web: { height: '100%' } as any,
+      default: {},
+    }),
   },
   cardShadowLight: {
     shadowColor: '#000',
