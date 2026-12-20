@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Fixed Web Hydration Icon Squish + CSS Transition on Web + Native Animated + Device-Adaptive Scroll-to-Minimize)
+// app/(tabs)/_layout.tsx (Desktop Top-Left Floating Pill with Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged + CSS Transition on Web + Native Animated)
 import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -55,6 +55,7 @@ type DeviceTier =
 
 interface DeviceTabProfile {
   tier: DeviceTier;
+  positionMode: 'top' | 'bottom';
   canMinimize: boolean;
   barHeight: number;
   minimizedSize: number;
@@ -65,7 +66,9 @@ interface DeviceTabProfile {
   minimizedLeft: number;
   horizontalPadding: number;
   bottomInset: number;
+  topInset: number;
   webBottomCss: string;
+  webTopCss: string;
   scrollTriggerPx: number;
   minContainerPx: number;
   minScrollableGapPx: number;
@@ -149,7 +152,7 @@ function useIsTouchWeb(): boolean {
     }
     if (typeof mq.addListener === 'function') {
       mq.addListener(update);
-      return () => mq.removeListener(mq.removeListener ? update : update);
+      return () => mq.removeListener(update);
     }
   }, []);
 
@@ -186,12 +189,13 @@ function getDeviceTabProfile(
   const isTouchDevice = isNativeTouch || isTouchWeb;
   const isPhoneLandscape = safeH < 520 && safeW < 960;
 
-  // 1. Small Phone (< 390px, e.g. iPhone SE / mini)
+  // 1. Small Phone (< 390px, e.g. iPhone SE / mini) — UNCHANGED
   if (safeW < 390) {
     const sideInset = 14;
     const barHeight = 48;
     return {
       tier: 'small_phone',
+      positionMode: 'bottom',
       canMinimize: true,
       barHeight,
       minimizedSize: barHeight,
@@ -202,9 +206,11 @@ function getDeviceTabProfile(
       minimizedLeft: sideInset,
       horizontalPadding: 4,
       bottomInset: Platform.OS === 'ios' ? 14 : 10,
+      topInset: 0,
       webBottomCss: isStandalonePWA
         ? 'max(14px, env(safe-area-inset-bottom, 0px))'
         : 'max(10px, env(safe-area-inset-bottom, 0px))',
+      webTopCss: '',
       scrollTriggerPx: 10,
       minContainerPx: 180,
       minScrollableGapPx: 32,
@@ -214,12 +220,13 @@ function getDeviceTabProfile(
     };
   }
 
-  // 2. Standard Phone (390px – 479px, e.g. iPhone 14/15/16)
+  // 2. Standard Phone (390px – 479px, e.g. iPhone 14/15/16) — UNCHANGED
   if (safeW < 480) {
     const sideInset = 22;
     const barHeight = 52;
     return {
       tier: 'standard_phone',
+      positionMode: 'bottom',
       canMinimize: true,
       barHeight,
       minimizedSize: barHeight,
@@ -230,9 +237,11 @@ function getDeviceTabProfile(
       minimizedLeft: 20,
       horizontalPadding: 6,
       bottomInset: Platform.OS === 'ios' ? 16 : 12,
+      topInset: 0,
       webBottomCss: isStandalonePWA
         ? 'max(16px, env(safe-area-inset-bottom, 0px))'
         : 'max(12px, env(safe-area-inset-bottom, 0px))',
+      webTopCss: '',
       scrollTriggerPx: 12,
       minContainerPx: 220,
       minScrollableGapPx: 36,
@@ -242,12 +251,13 @@ function getDeviceTabProfile(
     };
   }
 
-  // 3. Phone Landscape (rotated phone, e.g. 844×390 or 932×430)
+  // 3. Phone Landscape (rotated phone, e.g. 844×390 or 932×430) — UNCHANGED
   if (isPhoneLandscape) {
     const barHeight = 46;
     const expandedWidth = Math.min(400, Math.max(260, safeW - 88));
     return {
       tier: 'phone_landscape',
+      positionMode: 'bottom',
       canMinimize: true,
       barHeight,
       minimizedSize: barHeight,
@@ -258,7 +268,9 @@ function getDeviceTabProfile(
       minimizedLeft: 32,
       horizontalPadding: 8,
       bottomInset: Platform.OS === 'ios' ? 10 : 8,
+      topInset: 0,
       webBottomCss: 'max(10px, env(safe-area-inset-bottom, 0px))',
+      webTopCss: '',
       scrollTriggerPx: 8,
       minContainerPx: 140,
       minScrollableGapPx: 24,
@@ -268,12 +280,13 @@ function getDeviceTabProfile(
     };
   }
 
-  // 4. Large Phone / Foldable (480px – 767px)
+  // 4. Large Phone / Foldable (480px – 767px) — UNCHANGED
   if (safeW < 768) {
     const barHeight = 54;
     const expandedWidth = Math.min(420, Math.max(280, safeW - 48));
     return {
       tier: 'large_phone',
+      positionMode: 'bottom',
       canMinimize: true,
       barHeight,
       minimizedSize: barHeight,
@@ -284,9 +297,11 @@ function getDeviceTabProfile(
       minimizedLeft: 20,
       horizontalPadding: 8,
       bottomInset: Platform.OS === 'ios' ? 18 : 14,
+      topInset: 0,
       webBottomCss: isStandalonePWA
         ? 'max(18px, env(safe-area-inset-bottom, 0px))'
         : 'max(14px, env(safe-area-inset-bottom, 0px))',
+      webTopCss: '',
       scrollTriggerPx: 14,
       minContainerPx: 240,
       minScrollableGapPx: 40,
@@ -296,12 +311,13 @@ function getDeviceTabProfile(
     };
   }
 
-  // 5. Tablet Portrait (768px – 1023px) & Touch Tablet Landscape (iPad / iPad Pro ≤ 1366px)
+  // 5. Tablet Portrait (768px – 1023px) & Touch Tablet Landscape (iPad / iPad Pro ≤ 1366px) — UNCHANGED
   if (safeW < 1024 || (isTouchDevice && safeW <= 1366)) {
     const barHeight = 56;
     const expandedWidth = Math.min(460, Math.max(300, safeW - 64));
     return {
       tier: 'tablet',
+      positionMode: 'bottom',
       canMinimize: true,
       barHeight,
       minimizedSize: barHeight,
@@ -312,7 +328,9 @@ function getDeviceTabProfile(
       minimizedLeft: 24,
       horizontalPadding: 10,
       bottomInset: Platform.OS === 'ios' ? 22 : 18,
+      topInset: 0,
       webBottomCss: 'max(18px, env(safe-area-inset-bottom, 0px))',
+      webTopCss: '',
       scrollTriggerPx: isTouchDevice ? 22 : 28,
       minContainerPx: 300,
       minScrollableGapPx: 48,
@@ -322,28 +340,33 @@ function getDeviceTabProfile(
     };
   }
 
-  // 6. Desktop / Laptop (≥ 1024px non-touch): Always expanded, zero scroll minimize
+  // 6. Desktop / Laptop (≥ 1024px non-touch): Top-left floating pill, auto-minimizes on scroll down OR up (same behavior as mobile)
   const isWideDesktop = safeW >= 1440;
-  const barHeight = isWideDesktop ? 58 : 56;
-  const expandedWidth = isWideDesktop ? 460 : 420;
+  const barHeight = isWideDesktop ? 48 : 46;
+  const expandedWidth = isWideDesktop ? 268 : 250;
+  const leftInset = isWideDesktop ? 24 : 20;
+  const topInset = isWideDesktop ? 13 : 12;
   return {
     tier: 'desktop',
-    canMinimize: false,
+    positionMode: 'top',
+    canMinimize: true,
     barHeight,
     minimizedSize: barHeight,
-    pillSize: isWideDesktop ? 44 : 42,
-    glyphSize: isWideDesktop ? 24 : 23,
-    expandedLeft: Math.max(24, (safeW - expandedWidth) / 2),
+    pillSize: isWideDesktop ? 36 : 34,
+    glyphSize: isWideDesktop ? 19 : 18,
+    expandedLeft: leftInset,
     expandedWidth,
-    minimizedLeft: 24,
-    horizontalPadding: 10,
-    bottomInset: isWideDesktop ? 22 : 20,
-    webBottomCss: isWideDesktop ? '22px' : '20px',
-    scrollTriggerPx: 9999,
-    minContainerPx: 9999,
-    minScrollableGapPx: 9999,
-    expandCooldownMs: 0,
-    minimizeDurationMs: 0,
+    minimizedLeft: leftInset,
+    horizontalPadding: 6,
+    bottomInset: 0,
+    topInset,
+    webBottomCss: '',
+    webTopCss: `${topInset}px`,
+    scrollTriggerPx: 14,
+    minContainerPx: 220,
+    minScrollableGapPx: 36,
+    expandCooldownMs: 550,
+    minimizeDurationMs: 210,
     expandSpringSpeed: 18,
   };
 }
@@ -564,7 +587,7 @@ function FloatingTabBar({ state, navigation }: any) {
     }
   }, [isWeb, collapseAnim]);
 
-  // Immediately restore expanded 5-button bar when moving to a non-minimizing desktop profile
+  // Immediately restore expanded 5-button bar when moving to a non-minimizing profile
   useEffect(() => {
     if (!profile.canMinimize && isMinimizedRef.current) {
       isMinimizedRef.current = false;
@@ -683,6 +706,7 @@ function FloatingTabBar({ state, navigation }: any) {
     };
   }, [isWeb, viewport.ready, profile.canMinimize, minimizeBar]);
 
+  const isTop = profile.positionMode === 'top';
   const showMinimized = profile.canMinimize && isMinimized;
 
   const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
@@ -757,7 +781,9 @@ function FloatingTabBar({ state, navigation }: any) {
   if (isWeb) {
     const shellPositionStyle = viewport.ready
       ? {
-          bottom: profile.webBottomCss as any,
+          ...(isTop
+            ? { position: 'fixed' as any, top: profile.webTopCss as any }
+            : { bottom: profile.webBottomCss as any }),
           left: showMinimized ? profile.minimizedLeft : profile.expandedLeft,
           width: showMinimized ? profile.minimizedSize : profile.expandedWidth,
           height: profile.barHeight,
@@ -905,12 +931,16 @@ function FloatingTabBar({ state, navigation }: any) {
       })
     : 1;
 
+  const verticalPosStyle = isTop
+    ? { top: profile.topInset }
+    : { bottom: profile.bottomInset };
+
   return (
     <Animated.View
       style={[
         styles.barShell,
+        verticalPosStyle,
         {
-          bottom: profile.bottomInset,
           left: animatedLeft,
           width: animatedWidth,
           height: profile.barHeight,
