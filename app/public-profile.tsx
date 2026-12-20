@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Unified Portfolio Photo/Video & Social Links Labels + Clean Rating Row + Compact Centered Action Pills + Cloud Save + Reviews + Pro Gating Preserved)
+// app/public-profile.tsx (Removed Top Rating Row & Overview Reviews Section + Kept Reviews Tab + Unified Portfolio Photo/Video & Social Links Labels + Compact Centered Action Pills + Cloud Save + Pro Gating Preserved)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1159,25 +1159,6 @@ export default function PublicProfileScreen() {
           </View>
         ) : null}
 
-        {/* Clean Rating Strip (star + comment count only; tappable to jump to Reviews tab) */}
-        <TouchableOpacity
-          activeOpacity={0.75}
-          style={styles.ratingRow}
-          onPress={() => setActiveSectionTab('reviews')}
-        >
-          <StarIcon
-            filled={hasReviews}
-            size={15}
-            color={hasReviews ? activeStarColor : mutedStarColor}
-          />
-          <Text style={[styles.ratingScore, { color: hasReviews ? primaryText : colors.textMuted }]}>
-            {hasReviews ? avgRating.toFixed(1) : 'New'}
-          </Text>
-          <Text style={[styles.ratingCount, { color: colors.textMuted }]}>
-            ({reviewCount})
-          </Text>
-        </TouchableOpacity>
-
         {/* Compact Centered Action Pills */}
         {isOwner ? (
           <View style={styles.ownerActionsWrap}>
@@ -1799,9 +1780,6 @@ export default function PublicProfileScreen() {
               ) : null}
             </View>
           )}
-
-          {/* Reviews Section also shown inside Overview */}
-          {renderReviewsSection()}
         </>
       )}
 
@@ -2165,9 +2143,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   catStripTxt: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 14 },
-  ratingScore: { fontSize: 14, fontWeight: '800' },
-  ratingCount: { fontSize: 13, fontWeight: '500' },
 
   // Compact Centered Action Pills (Owner & Visitor)
   ownerActionsWrap: {
@@ -2180,6 +2155,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
+    marginTop: 4,
   },
   actionPill: {
     paddingVertical: 8,
