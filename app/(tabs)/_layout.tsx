@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Desktop: Home Top-Left Aligned + Other 4 Tabs Bottom-Center + Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged)
+// app/(tabs)/_layout.tsx (Desktop: Home Top-Left Aligned + Other 4 Tabs Top-Center + Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged)
 import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -343,11 +343,11 @@ function getDeviceTabProfile(
 
   // 6. Desktop / Laptop (≥ 1024px non-touch)
   const isWideDesktop = safeW >= 1440;
+  const barHeight = isWideDesktop ? 48 : 46;
+  const expandedWidth = isWideDesktop ? 268 : 250;
 
   // 6a. Home page ('index'): Top-left pill aligned with Popular services left edge & subtitle baseline
   if (isHomeRoute) {
-    const barHeight = isWideDesktop ? 48 : 46;
-    const expandedWidth = isWideDesktop ? 268 : 250;
     const contentWidth = 1130;
     const leftInset = Math.max(20, Math.round((safeW - contentWidth) / 2));
     const topInset = isWideDesktop ? 24 : 23;
@@ -376,26 +376,24 @@ function getDeviceTabProfile(
     };
   }
 
-  // 6b. Other 4 tabs ('inbox', 'search', 'orders', 'two'): Bottom-center pill, auto-minimizes on scroll down OR up
-  const barHeight = isWideDesktop ? 58 : 56;
-  const expandedWidth = isWideDesktop ? 460 : 420;
-  const bottomInset = isWideDesktop ? 22 : 20;
+  // 6b. Other 4 tabs ('inbox', 'search', 'orders', 'two'): Top-center pill, minimizes in place at top-center on scroll down OR up
+  const topInset = isWideDesktop ? 12 : 11;
   return {
     tier: 'desktop',
-    positionMode: 'bottom',
+    positionMode: 'top',
     canMinimize: true,
     barHeight,
     minimizedSize: barHeight,
-    pillSize: isWideDesktop ? 44 : 42,
-    glyphSize: isWideDesktop ? 24 : 23,
-    expandedLeft: Math.max(24, (safeW - expandedWidth) / 2),
+    pillSize: isWideDesktop ? 36 : 34,
+    glyphSize: isWideDesktop ? 19 : 18,
+    expandedLeft: Math.max(24, Math.round((safeW - expandedWidth) / 2)),
     expandedWidth,
-    minimizedLeft: 24,
-    horizontalPadding: 10,
-    bottomInset,
-    topInset: 0,
-    webBottomCss: `${bottomInset}px`,
-    webTopCss: '',
+    minimizedLeft: Math.max(24, Math.round((safeW - barHeight) / 2)),
+    horizontalPadding: 6,
+    bottomInset: 0,
+    topInset,
+    webBottomCss: '',
+    webTopCss: `${topInset}px`,
     scrollTriggerPx: 14,
     minContainerPx: 220,
     minScrollableGapPx: 36,
@@ -753,6 +751,11 @@ function FloatingTabBar({ state, navigation }: any) {
   const isTop = profile.positionMode === 'top';
   const isDesktop = profile.tier === 'desktop';
   const showMinimized = profile.canMinimize && isMinimized;
+  const shellKeySuffix = isDesktop
+    ? isHomeRoute
+      ? 'home-top'
+      : 'other-top'
+    : profile.positionMode;
 
   const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
     <View
@@ -822,7 +825,7 @@ function FloatingTabBar({ state, navigation }: any) {
     );
   });
 
-  // WEB PWA: Plain View + CSS transition (keyed by tier + positionMode so switching Home <-> other tabs snaps cleanly)
+  // WEB PWA: Plain View + CSS transition (keyed so switching Home <-> other tabs snaps cleanly without flying across the logo)
   if (isWeb) {
     const shellPositionStyle = viewport.ready
       ? {
@@ -856,7 +859,7 @@ function FloatingTabBar({ state, navigation }: any) {
 
     return (
       <View
-        key={viewport.ready ? `${profile.tier}-${profile.positionMode}` : 'web-init'}
+        key={viewport.ready ? `${profile.tier}-${shellKeySuffix}` : 'web-init'}
         style={[
           styles.barShell,
           shellPositionStyle,
@@ -984,7 +987,7 @@ function FloatingTabBar({ state, navigation }: any) {
 
   return (
     <Animated.View
-      key={`${profile.tier}-${profile.positionMode}`}
+      key={`${profile.tier}-${shellKeySuffix}`}
       style={[
         styles.barShell,
         verticalPosStyle,
