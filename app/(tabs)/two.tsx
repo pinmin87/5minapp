@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Fiverr iOS 分组排版 + 右上角 PRO 下方 [Admin Panel] + [Buyer | Provider] 滑动开关 + Buyer/Provider 分组标题 + Account Settings 内置 Light/Dark Mode + Billing 订阅管理)
+// app/(tabs)/two.tsx (Added Cloud Saved Providers & Packages Entry + Live Count Badge + Fixed accepting_custom_orders Field Name + Fiverr iOS Grouped Menu & Full Existing Logic Preserved)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -22,6 +22,11 @@ import {
   View,
 } from 'react-native';
 import SellerJobBoard from '../../components/seller/SellerJobBoard';
+import {
+  fetchSavedPackageIds,
+  fetchSavedProviderIds,
+  subscribeSavedChanges,
+} from '../../lib/savedAndReviews';
 import { supabase } from '../../lib/supabase';
 import { ThemeToggleButton, useTheme } from '../../theme';
 
@@ -783,6 +788,19 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [savedTotalCount, setSavedTotalCount] = useState(0);
+
+  const loadSavedCounts = useCallback(async () => {
+    try {
+      const [provIds, pkgIds] = await Promise.all([
+        fetchSavedProviderIds(),
+        fetchSavedPackageIds(),
+      ]);
+      setSavedTotalCount(provIds.size + pkgIds.size);
+    } catch {
+      setSavedTotalCount(0);
+    }
+  }, []);
 
   const [role, _setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
   const setRole = (val: 'buyer' | 'seller') => {
@@ -840,7 +858,8 @@ export default function ProfileScreen() {
       }
       if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
       if (g.CatDoesStore.serviceStatusTab) _setServiceStatusTab(g.CatDoesStore.serviceStatusTab);
-    }, [openView])
+      loadSavedCounts();
+    }, [openView, loadSavedCounts])
   );
 
   useEffect(() => {
@@ -992,6 +1011,7 @@ export default function ProfileScreen() {
         setUser(null);
         setProfile(null);
         setIsAdminStaff(false);
+        setSavedTotalCount(0);
         setLoading(false);
         return;
       }
@@ -1009,7 +1029,7 @@ export default function ProfileScreen() {
       const { data: pData } = await supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle();
       if (pData) {
         setProfile(pData);
-        setAcceptingOrders(pData.accepts_custom_orders !== false);
+        setAcceptingOrders(pData.accepting_custom_orders !== false);
         const dName = pData.display_name || pData.full_name || '';
         setBillName(dName);
         setBuyerName(dName);
@@ -1101,6 +1121,8 @@ export default function ProfileScreen() {
         .eq('seller_id', currentUserId)
         .order('created_at', { ascending: false });
       setMyServices(svcs || []);
+
+      await loadSavedCounts();
     } catch (err) {
       console.error(err);
     } finally {
@@ -1111,6 +1133,9 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     fetchCoreData();
+    const unsubSaved = subscribeSavedChanges(() => {
+      loadSavedCounts();
+    });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -1118,10 +1143,14 @@ export default function ProfileScreen() {
       else {
         setUser(null);
         setIsAdminStaff(false);
+        setSavedTotalCount(0);
       }
     });
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => {
+      unsubSaved();
+      subscription.unsubscribe();
+    };
+  }, [loadSavedCounts]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -1290,7 +1319,15 @@ export default function ProfileScreen() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      if (session) await supabase.from('profiles').upsert({ id: session.user.id, accepts_custom_orders: v });
+      if (session) {
+        const { error } = await supabase
+          .from('profiles')
+          .upsert({ id: session.user.id, accepting_custom_orders: v });
+        if (error) throw error;
+        setProfile((prev: any) =>
+          prev ? { ...prev, accepting_custom_orders: v } : prev
+        );
+      }
     } catch (err) {
       setAcceptingOrders(!v);
     } finally {
@@ -2451,6 +2488,13 @@ export default function ProfileScreen() {
                     <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
                     <MenuItem
                       colors={colors}
+                      icon="❤️"
+                      title="Saved Providers & Packages"
+                      badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
+                      onPress={() => router.push('/saved')}
+                    />
+                    <MenuItem
+                      colors={colors}
                       icon="👤"
                       title="Profile"
                       onPress={() => setActiveView('buyer_profile')}
@@ -2551,6 +2595,7 @@ export default function ProfileScreen() {
                     setUser(null);
                     setProfile(null);
                     setIsAdminStaff(false);
+                    setSavedTotalCount(0);
                     setAuthFeedback(null);
                   }}
                   isLast
@@ -2630,7 +2675,7 @@ export default function ProfileScreen() {
                 <Text style={styles.cancelImpactTxt}>• Past Work Photos & Social/Video links will be hidden</Text>
                 <Text style={styles.cancelImpactTxt}>• License Verification badge will be removed</Text>
                 <Text style={[styles.cancelImpactTxt, { fontWeight: '700', color: '#222325' }]}>
-                  - Your basic profile, Service Packages & In-App Chat stay active
+                  • Your basic profile, Service Packages & In-App Chat stay active
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>

@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Desktop Top-Center Nav Bar Clearance + Fiverr Web Pure White #FFFFFF Light Canvas + 48 Cards Per Page Desktop Pagination + Centered 1220px Container + 4-Col 4:3 CSS Grid on Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting)
+// app/(tabs)/search.tsx (Cloud Saved Providers Sync + Fixed Packages Query + Saved Shortcut Chip + Desktop Top-Center Nav Bar Clearance + Pure White #FFFFFF Canvas + 48 Cards/Page Pagination + 4-Col 4:3 CSS Grid + Sponsored > Pro > Free Sorting)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,6 +16,13 @@ import {
   View,
 } from 'react-native';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
+import {
+  fetchSavedPackageIds,
+  fetchSavedProviderIds,
+  showFeedback,
+  subscribeSavedChanges,
+  toggleSaveProvider,
+} from '../../lib/savedAndReviews';
 import { supabase } from '../../lib/supabase';
 import { FiverrServiceCard, useResponsiveUI, useTheme } from '../../theme';
 
@@ -770,6 +777,79 @@ export default function SearchDirectBrowseScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
+  // Cloud Saved Providers & Packages sync
+  const [savedProviderIds, setSavedProviderIds] = useState<Set<string>>(new Set());
+  const [savedPackageIds, setSavedPackageIds] = useState<Set<string>>(new Set());
+  const savingProviderIdsRef = useRef<Set<string>>(new Set());
+
+  const loadSavedIds = useCallback(async () => {
+    const [provIds, pkgIds] = await Promise.all([
+      fetchSavedProviderIds(),
+      fetchSavedPackageIds(),
+    ]);
+    setSavedProviderIds(provIds);
+    setSavedPackageIds(pkgIds);
+  }, []);
+
+  useEffect(() => {
+    loadSavedIds();
+    const unsubSaved = subscribeSavedChanges(() => {
+      loadSavedIds();
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      loadSavedIds();
+    });
+    return () => {
+      unsubSaved();
+      subscription.unsubscribe();
+    };
+  }, [loadSavedIds]);
+
+  const handleToggleSaveProvider = useCallback(
+    async (providerId: string, nextSaved: boolean) => {
+      if (!providerId || savingProviderIdsRef.current.has(providerId)) return;
+      savingProviderIdsRef.current.add(providerId);
+
+      setSavedProviderIds((prev) => {
+        const next = new Set(prev);
+        if (nextSaved) next.add(providerId);
+        else next.delete(providerId);
+        return next;
+      });
+
+      try {
+        const res = await toggleSaveProvider(providerId, nextSaved);
+        if (!res.ok) {
+          setSavedProviderIds((prev) => {
+            const revert = new Set(prev);
+            if (nextSaved) revert.delete(providerId);
+            else revert.add(providerId);
+            return revert;
+          });
+          showFeedback(
+            res.requiresAuth ? 'Sign In Required' : 'Could Not Save',
+            res.error || 'Please try again.'
+          );
+        }
+      } catch (err: any) {
+        setSavedProviderIds((prev) => {
+          const revert = new Set(prev);
+          if (nextSaved) revert.delete(providerId);
+          else revert.add(providerId);
+          return revert;
+        });
+        showFeedback('Could Not Save', err?.message || 'Please try again.');
+      } finally {
+        savingProviderIdsRef.current.delete(providerId);
+      }
+    },
+    []
+  );
+
+  const totalSavedCount = savedProviderIds.size + savedPackageIds.size;
+
   const showDesktopCategoryOnly = isDesktopView && desktopCatsExpanded;
   const desktopPreviewMainObj =
     COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || COMPLETE_CATEGORIES[0];
@@ -878,11 +958,11 @@ export default function SearchDirectBrowseScreen() {
             .order('created_at', { ascending: false });
         }
 
-        // 2. Query Fixed-Price Service Packages (Both Pro and Free sellers; sorted Sponsored > Pro > Free below)
+        // 2. Query Fixed-Price Service Packages (removed non-existent profiles.visibility / profiles.account_status so Packages load cleanly)
         let packageQuery = supabase
           .from('services')
           .select(
-            '*, profiles(full_name, display_name, avatar_url, speak_language, country, service_state, service_areas, visibility, account_status, license_verified, is_subscribed, is_featured_ad)'
+            '*, profiles(full_name, display_name, avatar_url, speak_language, country, service_state, service_areas, license_verified, is_subscribed, is_featured_ad)'
           );
 
         if (selectedMainCat !== 'All') {
@@ -936,6 +1016,9 @@ export default function SearchDirectBrowseScreen() {
           supabase.from('active_ads').select('*').eq('is_active', true),
         ]);
 
+        if (provRes.error) console.error('Provider query error:', provRes.error.message);
+        if (pkgRes.error) console.error('Package query error:', pkgRes.error.message);
+
         const validAds = (adsRes.data || []).filter(
           (ad: any) => !ad.expires_at || new Date(ad.expires_at).getTime() >= Date.now()
         );
@@ -976,6 +1059,12 @@ export default function SearchDirectBrowseScreen() {
         }
 
         filteredPros = filteredPros.sort((a: any, b: any) => {
+          if (sortBy === 'Highest Rating') {
+            const diffRating = Number(b.rating || 0) - Number(a.rating || 0);
+            if (diffRating !== 0) return diffRating;
+            const diffReviews = Number(b.review_count || 0) - Number(a.review_count || 0);
+            if (diffReviews !== 0) return diffReviews;
+          }
           const aSpon = sponsoredSellerIds.has(a.id) || !!a.is_featured_ad ? 1 : 0;
           const bSpon = sponsoredSellerIds.has(b.id) || !!b.is_featured_ad ? 1 : 0;
           if (bSpon !== aSpon) return bSpon - aSpon;
@@ -1074,8 +1163,9 @@ export default function SearchDirectBrowseScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
+    loadSavedIds();
     fetchFilteredResults();
-  }, [fetchFilteredResults]);
+  }, [fetchFilteredResults, loadSavedIds]);
 
   const handleSelectAllCategories = () => {
     setSelectedMainCat('All');
@@ -1193,6 +1283,8 @@ export default function SearchDirectBrowseScreen() {
             },
             <SubscribedProviderCard
               provider={prov}
+              isSaved={savedProviderIds.has(String(prov.id))}
+              onToggleSave={handleToggleSaveProvider}
               cardWidth={estimatedProviderCardWidth}
               fillHeight={false}
               noBottomMargin={true}
@@ -1226,6 +1318,8 @@ export default function SearchDirectBrowseScreen() {
               {prov ? (
                 <SubscribedProviderCard
                   provider={prov}
+                  isSaved={savedProviderIds.has(String(prov.id))}
+                  onToggleSave={handleToggleSaveProvider}
                   cardWidth={estimatedProviderCardWidth}
                   fillHeight={false}
                   noBottomMargin={providerCols > 1}
@@ -1867,6 +1961,37 @@ export default function SearchDirectBrowseScreen() {
                     ]}
                   >
                     {selectedLang !== 'All' ? selectedLang : 'Language & Status'} ⌄
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor:
+                        totalSavedCount > 0 ? colors.brandSoft : colors.surface,
+                      borderColor:
+                        totalSavedCount > 0 ? colors.brand : colors.borderStrong,
+                    },
+                  ]}
+                  onPress={() => router.push('/saved')}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipTxt,
+                      {
+                        color:
+                          totalSavedCount > 0
+                            ? isDark
+                              ? colors.brand
+                              : '#18181B'
+                            : primaryText,
+                      },
+                      totalSavedCount > 0 && { fontWeight: '800' },
+                    ]}
+                  >
+                    {totalSavedCount > 0 ? `♥ Saved (${totalSavedCount})` : '♡ Saved'}
                   </Text>
                 </TouchableOpacity>
               </ScrollView>

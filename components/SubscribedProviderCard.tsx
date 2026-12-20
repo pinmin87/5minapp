@@ -1,6 +1,6 @@
-// components/SubscribedProviderCard.tsx (Fiverr Web Pure White 4:3 Vertical Card with 2-Area Smart Fit + 16px Rating/Area Gap on Web Only + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Cloud Saved Sync via lib/savedAndReviews + Fiverr Web Pure White 4:3 Vertical Card with 2-Area Smart Fit & 16px Gap + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
 import { router } from 'expo-router';
-import { createElement, useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Platform,
@@ -10,52 +10,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import {
+  isProviderSavedLocally,
+  showFeedback,
+  subscribeSavedChanges,
+  toggleSaveProvider,
+} from '../lib/savedAndReviews';
 import { useTheme } from '../theme';
-
-const SAVED_PROVIDERS_STORAGE_KEY = '5min_saved_providers_v1';
-
-const g = global as any;
-
-const readSavedMap = (): Record<string, boolean> => {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    try {
-      const raw = window.localStorage.getItem(SAVED_PROVIDERS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-    } catch {}
-  }
-  if (g.CatDoesStore?.savedProviders && typeof g.CatDoesStore.savedProviders === 'object') {
-    return g.CatDoesStore.savedProviders;
-  }
-  return {};
-};
-
-const readSavedProviderFlag = (providerId: string): boolean => {
-  if (!providerId) return false;
-  return Boolean(readSavedMap()[providerId]);
-};
-
-const writeSavedProviderFlag = (providerId: string, nextSaved: boolean) => {
-  if (!providerId) return;
-  const current = { ...readSavedMap() };
-  if (nextSaved) {
-    current[providerId] = true;
-  } else {
-    delete current[providerId];
-  }
-  if (g.CatDoesStore) {
-    g.CatDoesStore.savedProviders = current;
-  } else {
-    g.CatDoesStore = { savedProviders: current };
-  }
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(SAVED_PROVIDERS_STORAGE_KEY, JSON.stringify(current));
-    } catch {}
-  }
-};
 
 const parseAreas = (val: any): string[] => {
   if (!val) return [];
@@ -210,23 +171,48 @@ export default function SubscribedProviderCard({
   const providerId = String(provider?.id || '');
 
   const [localSaved, setLocalSaved] = useState(false);
+  const savingRef = useRef(false);
 
-  // Sync saved state after client mount to avoid Web SSR hydration mismatches
+  // Sync saved state after client mount and listen for cross-card/cross-page changes
   useEffect(() => {
     if (controlledSaved !== undefined || !providerId) return;
-    setLocalSaved(readSavedProviderFlag(providerId));
+    setLocalSaved(isProviderSavedLocally(providerId));
+    return subscribeSavedChanges(() => {
+      setLocalSaved(isProviderSavedLocally(providerId));
+    });
   }, [controlledSaved, providerId]);
 
   const isSaved = controlledSaved !== undefined ? controlledSaved : localSaved;
 
-  const handleToggleSave = useCallback(() => {
-    if (!providerId) return;
+  const handleToggleSave = useCallback(async () => {
+    if (!providerId || savingRef.current) return;
     const next = !isSaved;
-    if (controlledSaved === undefined) {
-      setLocalSaved(next);
-      writeSavedProviderFlag(providerId, next);
+
+    if (onToggleSave) {
+      if (controlledSaved === undefined) {
+        setLocalSaved(next);
+      }
+      onToggleSave(providerId, next);
+      return;
     }
-    onToggleSave?.(providerId, next);
+
+    savingRef.current = true;
+    setLocalSaved(next);
+    try {
+      const res = await toggleSaveProvider(providerId, next);
+      if (!res.ok) {
+        setLocalSaved(!next);
+        showFeedback(
+          res.requiresAuth ? 'Sign In Required' : 'Could Not Save',
+          res.error || 'Please try again.'
+        );
+      }
+    } catch (err: any) {
+      setLocalSaved(!next);
+      showFeedback('Could Not Save', err?.message || 'Please try again.');
+    } finally {
+      savingRef.current = false;
+    }
   }, [isSaved, controlledSaved, providerId, onToggleSave]);
 
   const handleOpenFullProfile = useCallback(() => {
@@ -262,7 +248,7 @@ export default function SubscribedProviderCard({
     'Local Service Specialist'
   ).trim();
 
-  // Reserved Star Rating & Comment Count slot (auto-populates once rating/review_count columns are connected)
+  // Star Rating & Comment Count (auto-populates from profiles.rating / profiles.review_count)
   const rawRating = Number(provider.rating ?? provider.avg_rating ?? 0);
   const rawReviewCount = Number(
     provider.review_count ?? provider.reviews_count ?? provider.comments_count ?? 0

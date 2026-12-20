@@ -1,21 +1,37 @@
-// app/public-profile.tsx (Reads Per-Photo Status: Approved Photos Stay Live + New Photos Show Owner-Only In Review)
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect, useState } from 'react';
+// app/public-profile.tsx (Cloud Save Provider & Packages + Real Star Ratings & Buyer Reviews Section + Pro Subscription Gating + Watermark & Lightbox Preserved)
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
   Linking,
   Modal,
   Platform,
   SafeAreaView,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+import {
+  deleteProviderReview,
+  fetchProviderReviews,
+  fetchSavedPackageIds,
+  fetchSavedProviderIds,
+  isProviderSavedLocally,
+  ProviderReview,
+  saveProviderReview,
+  showFeedback,
+  subscribeSavedChanges,
+  toggleSavePackage,
+  toggleSaveProvider,
+} from '../lib/savedAndReviews';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
 import { parsePortfolioBuckets } from './become-seller';
@@ -72,6 +88,17 @@ const formatLinkLabel = (url: string, isVideo = false): string => {
   return url.replace(/^https?:\/\//i, '').slice(0, 36);
 };
 
+const formatReviewDate = (iso?: string): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
 const openSafeUrl = (rawUrl: string) => {
   const trimmed = rawUrl.trim();
   if (!trimmed) return;
@@ -122,27 +149,131 @@ function FiveMinuteWatermark({ large = false }: { large?: boolean }) {
   );
 }
 
+function StarIcon({ filled, size = 16, color }: { filled: boolean; size?: number; color: string }) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: filled ? color : 'none',
+        stroke: color,
+        strokeWidth: 1.9,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block', flexShrink: 0 },
+      },
+      createElement('polygon' as any, {
+        points:
+          '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2',
+      })
+    );
+  }
+  return (
+    <Text style={{ fontSize: size + 1, color, lineHeight: size + 2 }}>
+      {filled ? '★\uFE0E' : '☆'}
+    </Text>
+  );
+}
+
+function HeartIcon({
+  saved,
+  size = 16,
+  color,
+  fillColor,
+  dropShadow = false,
+}: {
+  saved: boolean;
+  size?: number;
+  color: string;
+  fillColor?: string;
+  dropShadow?: boolean;
+}) {
+  if (Platform.OS === 'web') {
+    const resolvedFill = fillColor !== undefined ? fillColor : saved ? color : 'none';
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: resolvedFill,
+        stroke: color,
+        strokeWidth: 1.9,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: {
+          display: 'block',
+          flexShrink: 0,
+          ...(dropShadow ? { filter: 'drop-shadow(0 1px 2.5px rgba(0,0,0,0.35))' } : {}),
+        },
+      },
+      createElement('path' as any, {
+        d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
+      })
+    );
+  }
+  return (
+    <Text
+      style={[
+        { fontSize: size + 1, color, lineHeight: size + 2 },
+        dropShadow && {
+          textShadowColor: 'rgba(0,0,0,0.45)',
+          textShadowOffset: { width: 0, height: 1 },
+          textShadowRadius: 3,
+        },
+      ]}
+    >
+      {saved ? '♥\uFE0E' : '♡'}
+    </Text>
+  );
+}
+
 export default function PublicProfileScreen() {
   const { id } = useLocalSearchParams();
+  const providerId = Array.isArray(id) ? String(id[0] || '') : String(id || '');
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const { colors, isDark } = useTheme();
 
-  const isDesktop = width >= 1024;
-  const isTablet = width >= 768 && width < 1024;
+  const safeWidth = width > 0 ? width : 390;
+  const isDesktop = safeWidth >= 1024;
+  const isTablet = safeWidth >= 768 && safeWidth < 1024;
   const numCols = isDesktop ? 4 : isTablet ? 3 : 2;
   const horizontalPad = 18;
   const cardGap = 12;
-  const cardWidth = Math.floor((width - horizontalPad * 2 - cardGap * (numCols - 1)) / numCols);
+  const cardWidth = Math.max(
+    140,
+    Math.floor((safeWidth - horizontalPad * 2 - cardGap * (numCols - 1)) / numCols)
+  );
   const galleryCardHeight = Math.round(cardWidth * 0.78);
 
   const [profile, setProfile] = useState<any>(null);
   const [services, setServices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [contacting, setContacting] = useState(false);
-  const [isOwner, setIsOwner] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
-  const [activeSectionTab, setActiveSectionTab] = useState<'all' | 'packages'>('all');
+  const [activeSectionTab, setActiveSectionTab] = useState<'all' | 'reviews' | 'packages'>('all');
+
+  // Cloud Saved Provider & Package state
+  const [isProviderSaved, setIsProviderSaved] = useState(false);
+  const [savedPackageIds, setSavedPackageIds] = useState<Set<string>>(new Set());
+  const savingProviderRef = useRef(false);
+  const savingPackageIdsRef = useRef<Set<string>>(new Set());
+
+  // Reviews & Star Ratings state
+  const [reviews, setReviews] = useState<ProviderReview[]>([]);
+  const [avgRating, setAvgRating] = useState<number>(0);
+  const [reviewCount, setReviewCount] = useState<number>(0);
+  const [reviewsLoading, setReviewsLoading] = useState<boolean>(false);
+  const [editingReview, setEditingReview] = useState<boolean>(false);
+  const [draftRating, setDraftRating] = useState<number>(5);
+  const [draftComment, setDraftComment] = useState<string>('');
+  const [submittingReview, setSubmittingReview] = useState<boolean>(false);
+  const [deletingReview, setDeletingReview] = useState<boolean>(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const [lightboxState, setLightboxState] = useState<{
     visible: boolean;
@@ -156,31 +287,115 @@ export default function PublicProfileScreen() {
     caption: '',
   });
 
-  const showToast = (msg: string) => {
+  const isOwner = Boolean(currentUserId && providerId && currentUserId === providerId);
+  const myReview = useMemo(
+    () => (currentUserId ? reviews.find((r) => r.buyer_id === currentUserId) || null : null),
+    [reviews, currentUserId]
+  );
+
+  const ratingBreakdown = useMemo(() => {
+    const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    reviews.forEach((r) => {
+      const star = Math.max(1, Math.min(5, Math.round(Number(r.rating) || 0)));
+      counts[star] += 1;
+    });
+    return [5, 4, 3, 2, 1].map((star) => ({
+      star,
+      count: counts[star],
+      pct: reviews.length > 0 ? Math.round((counts[star] / reviews.length) * 100) : 0,
+    }));
+  }, [reviews]);
+
+  const toastTimerRef = useRef<any>(null);
+  const showToast = useCallback((msg: string) => {
     setBannerMsg(msg);
-    setTimeout(() => setBannerMsg(null), 3000);
-  };
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setBannerMsg(null), 3000);
+  }, []);
 
   useEffect(() => {
-    async function fetchProfileAndServices() {
-      if (!id) return;
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const syncSavedState = useCallback(async () => {
+    if (!providerId) return;
+    setIsProviderSaved(isProviderSavedLocally(providerId));
+    try {
+      const [provIds, pkgIds] = await Promise.all([
+        fetchSavedProviderIds(),
+        fetchSavedPackageIds(),
+      ]);
+      setIsProviderSaved(provIds.has(providerId));
+      setSavedPackageIds(pkgIds);
+    } catch {}
+  }, [providerId]);
+
+  const loadReviews = useCallback(
+    async (silent = false) => {
+      if (!providerId) return;
+      if (!silent) setReviewsLoading(true);
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session && session.user.id === id) {
-          setIsOwner(true);
+        const res = await fetchProviderReviews(providerId);
+        if (!res.error) {
+          setReviews(res.reviews);
+          setAvgRating(res.averageRating);
+          setReviewCount(res.reviewCount);
+          setProfile((prev: any) =>
+            prev ? { ...prev, rating: res.averageRating, review_count: res.reviewCount } : prev
+          );
+        }
+      } finally {
+        if (!silent) setReviewsLoading(false);
+      }
+    },
+    [providerId]
+  );
+
+  useEffect(() => {
+    let active = true;
+    async function fetchProfileAndServices() {
+      if (!providerId) {
+        if (active) setLoading(false);
+        return;
+      }
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (active) {
+          setCurrentUserId(session?.user?.id || null);
         }
 
-        const [profileRes, servicesRes] = await Promise.all([
-          supabase.from('profiles').select('*').eq('id', id).single(),
+        const [profileRes, servicesRes, revRes] = await Promise.all([
+          supabase.from('profiles').select('*').eq('id', providerId).single(),
           supabase
             .from('services')
             .select('*')
-            .eq('seller_id', id)
+            .eq('seller_id', providerId)
             .order('created_at', { ascending: false }),
+          fetchProviderReviews(providerId),
         ]);
 
         if (profileRes.error) throw profileRes.error;
-        setProfile(profileRes.data);
+        if (!active) return;
+
+        const pData = profileRes.data;
+        if (!revRes.error) {
+          setReviews(revRes.reviews);
+          setAvgRating(revRes.averageRating);
+          setReviewCount(revRes.reviewCount);
+          setProfile({
+            ...pData,
+            rating: revRes.averageRating,
+            review_count: revRes.reviewCount,
+          });
+        } else {
+          setProfile(pData);
+          setAvgRating(Number(pData?.rating || 0));
+          setReviewCount(Number(pData?.review_count || 0));
+        }
 
         if (!servicesRes.error && servicesRes.data) {
           const activeServices = servicesRes.data.filter((item) => {
@@ -192,15 +407,181 @@ export default function PublicProfileScreen() {
       } catch (err: any) {
         console.error('Public profile load error:', err.message);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     fetchProfileAndServices();
-  }, [id]);
+    return () => {
+      active = false;
+    };
+  }, [providerId]);
 
+  useEffect(() => {
+    syncSavedState();
+    const unsubSaved = subscribeSavedChanges(() => {
+      syncSavedState();
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCurrentUserId(session?.user?.id || null);
+      syncSavedState();
+    });
+    return () => {
+      unsubSaved();
+      subscription.unsubscribe();
+    };
+  }, [syncSavedState]);
+
+  useFocusEffect(
+    useCallback(() => {
+      syncSavedState();
+      if (!loading && providerId) {
+        loadReviews(true);
+      }
+    }, [syncSavedState, loadReviews, loading, providerId])
+  );
+
+  const handleToggleSaveProvider = useCallback(async () => {
+    if (!providerId || savingProviderRef.current) return;
+    const next = !isProviderSaved;
+    savingProviderRef.current = true;
+    setIsProviderSaved(next);
+
+    try {
+      const res = await toggleSaveProvider(providerId, next);
+      if (!res.ok) {
+        setIsProviderSaved(!next);
+        showFeedback(
+          res.requiresAuth ? 'Sign In Required' : 'Could Not Save',
+          res.error || 'Please try again.'
+        );
+      } else {
+        showToast(next ? 'Provider saved to Favorites' : 'Removed from Favorites');
+      }
+    } catch (err: any) {
+      setIsProviderSaved(!next);
+      showFeedback('Could Not Save', err?.message || 'Please try again.');
+    } finally {
+      savingProviderRef.current = false;
+    }
+  }, [providerId, isProviderSaved, showToast]);
+
+  const handleToggleSavePackage = useCallback(
+    async (serviceId: string) => {
+      if (!serviceId || savingPackageIdsRef.current.has(serviceId)) return;
+      const nextSaved = !savedPackageIds.has(serviceId);
+      savingPackageIdsRef.current.add(serviceId);
+
+      setSavedPackageIds((prev) => {
+        const next = new Set(prev);
+        if (nextSaved) next.add(serviceId);
+        else next.delete(serviceId);
+        return next;
+      });
+
+      try {
+        const res = await toggleSavePackage(serviceId, nextSaved);
+        if (!res.ok) {
+          setSavedPackageIds((prev) => {
+            const revert = new Set(prev);
+            if (nextSaved) revert.delete(serviceId);
+            else revert.add(serviceId);
+            return revert;
+          });
+          showFeedback(
+            res.requiresAuth ? 'Sign In Required' : 'Could Not Save',
+            res.error || 'Please try again.'
+          );
+        } else {
+          showToast(nextSaved ? 'Package saved to Favorites' : 'Package removed from Favorites');
+        }
+      } catch (err: any) {
+        setSavedPackageIds((prev) => {
+          const revert = new Set(prev);
+          if (nextSaved) revert.delete(serviceId);
+          else revert.add(serviceId);
+          return revert;
+        });
+        showFeedback('Could Not Save', err?.message || 'Please try again.');
+      } finally {
+        savingPackageIdsRef.current.delete(serviceId);
+      }
+    },
+    [savedPackageIds, showToast]
+  );
+
+  const handleStartEditReview = () => {
+    setReviewError(null);
+    setDraftRating(myReview?.rating || 5);
+    setDraftComment(myReview?.comment || '');
+    setEditingReview(true);
+  };
+
+  const handleSubmitReview = async () => {
+    if (!providerId || submittingReview) return;
+    setReviewError(null);
+    setSubmittingReview(true);
+    try {
+      const res = await saveProviderReview({
+        providerId,
+        rating: draftRating,
+        comment: draftComment,
+      });
+      if (!res.ok) {
+        if (res.requiresAuth) {
+          showFeedback('Sign In Required', res.error || 'Please sign in first to submit a review.');
+        } else {
+          setReviewError(res.error || 'Could not save your review.');
+        }
+        return;
+      }
+      setEditingReview(false);
+      await loadReviews(true);
+      showToast(myReview ? 'Your review has been updated!' : 'Thank you! Review posted.');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const performDeleteReview = async () => {
+    if (!providerId || deletingReview) return;
+    setReviewError(null);
+    setDeletingReview(true);
+    try {
+      const res = await deleteProviderReview(providerId);
+      if (!res.ok) {
+        setReviewError(res.error || 'Could not delete your review.');
+        return;
+      }
+      setEditingReview(false);
+      setDraftRating(5);
+      setDraftComment('');
+      await loadReviews(true);
+      showToast('Your review was deleted.');
+    } finally {
+      setDeletingReview(false);
+    }
+  };
+
+  const handleConfirmDeleteReview = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm('Delete your rating and comment for this provider?')) {
+        performDeleteReview();
+      }
+      return;
+    }
+    Alert.alert('Delete Review', 'Delete your rating and comment for this provider?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: performDeleteReview },
+    ]);
+  };
+
+  // Core Subscription Flag: Unsubscribed providers cannot expose phone/WhatsApp, Past Work Photos, Social/Video Links, or Verification
+  const isPro = !!profile?.is_subscribed;
   const sellerName = profile?.display_name || profile?.full_name || 'Service Provider';
   const cleanWa = normalizeWhatsAppNumber(profile?.whatsapp_number || '');
-  const hasWhatsAppDirect = !!profile?.is_subscribed && cleanWa.length >= 8;
+  const hasWhatsAppDirect = isPro && cleanWa.length >= 8;
 
   const handleOpenWhatsApp = () => {
     if (!hasWhatsAppDirect) return;
@@ -219,7 +600,7 @@ export default function PublicProfileScreen() {
     const shareUrl =
       Platform.OS === 'web' && typeof window !== 'undefined'
         ? window.location.href
-        : `https://5minapp.vercel.app/public-profile?id=${id}`;
+        : `https://5minapp.vercel.app/public-profile?id=${providerId}`;
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(shareUrl);
@@ -236,7 +617,9 @@ export default function PublicProfileScreen() {
     if (contacting) return;
     setContacting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session) {
         showToast('Please sign in first to send a message.');
         setContacting(false);
@@ -247,7 +630,7 @@ export default function PublicProfileScreen() {
         .from('conversations')
         .select('id')
         .eq('buyer_id', buyerId)
-        .eq('seller_id', id)
+        .eq('seller_id', providerId)
         .limit(1)
         .maybeSingle();
 
@@ -260,7 +643,7 @@ export default function PublicProfileScreen() {
             {
               job_title: `Quote Inquiry for ${sellerName}`,
               buyer_id: buyerId,
-              seller_id: id,
+              seller_id: providerId,
               last_message: 'Hi, I would like to ask about your services.',
             },
           ])
@@ -297,6 +680,8 @@ export default function PublicProfileScreen() {
   const hairline = isDark ? colors.border : '#EFEFEF';
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const mutedStarColor = isDark ? '#52525B' : '#CBD5E1';
+  const activeStarColor = '#F59E0B';
 
   if (loading) {
     return (
@@ -323,12 +708,17 @@ export default function PublicProfileScreen() {
     : [];
   const coverageDistricts = parseJsonArray(profile.service_areas);
 
-  // Extract Approved vs Pending work photos directly from per-photo buckets
+  // Extract Approved vs Pending work photos (only displayed publicly if isPro is true)
   const { approved: approvedWorkGallery, pending: pendingWorkGallery } = parsePortfolioBuckets(profile);
+  const totalSavedWorkPhotos = approvedWorkGallery.length + pendingWorkGallery.length;
 
-  const isLicenseVerified = !!profile.license_verified;
+  // Verification is strictly gated by Pro subscription
+  const effectiveLicenseVerified = isPro && !!profile.license_verified;
+
+  // External Social/Website & Video Links (only displayed publicly if isPro is true)
   const socialLinks = parseLinksList(profile.portfolio_website);
   const videoWorkLinks = parseLinksList(profile.intro_video);
+  const hasAnyExternalLinks = socialLinks.length > 0 || videoWorkLinks.length > 0;
 
   const categoryDisplay = [profile.primary_category, profile.sub_category].filter(Boolean).join(' › ');
   const servicesOfferedText =
@@ -336,11 +726,367 @@ export default function PublicProfileScreen() {
     (categoryDisplay ? `${categoryDisplay}${displaySkills.length > 0 ? ` — ${displaySkills.join(', ')}` : ''}` : '');
 
   const hasPublicLicenseInfo =
-    isLicenseVerified && (profile.license_type || profile.certifications || profile.license_doc_url);
+    effectiveLicenseVerified && (profile.license_type || profile.certifications || profile.license_doc_url);
   const hasTrainingInfo = !!profile.education;
   const showLicenseSection = isOwner
     ? !!(profile.certifications || profile.license_doc_url || profile.education)
     : !!(hasPublicLicenseInfo || hasTrainingInfo);
+
+  const hasReviews = reviewCount > 0 && avgRating > 0;
+
+  const renderReviewsSection = () => (
+    <View
+      key="reviews-section"
+      style={[
+        styles.aboutSection,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: hairline,
+          borderBottomColor: hairline,
+        },
+      ]}
+    >
+      <View style={styles.sectionHeaderInline}>
+        <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
+          Reviews ({reviewCount})
+        </Text>
+        {hasReviews ? (
+          <View style={styles.reviewHeaderAvgRow}>
+            <StarIcon filled size={15} color={activeStarColor} />
+            <Text style={[styles.reviewHeaderAvgTxt, { color: primaryText }]}>
+              {avgRating.toFixed(1)}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Rating Summary & 5 -> 1 Star Distribution */}
+      <View
+        style={[
+          styles.ratingSummaryBox,
+          {
+            backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+            borderColor: hairline,
+          },
+        ]}
+      >
+        <View style={styles.ratingSummaryLeft}>
+          <Text style={[styles.ratingBigNum, { color: primaryText }]}>
+            {hasReviews ? avgRating.toFixed(1) : 'New'}
+          </Text>
+          <View style={styles.ratingStarsRow}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <StarIcon
+                key={star}
+                filled={hasReviews && star <= Math.round(avgRating)}
+                size={14}
+                color={hasReviews && star <= Math.round(avgRating) ? activeStarColor : mutedStarColor}
+              />
+            ))}
+          </View>
+          <Text style={[styles.ratingSummaryCount, { color: secondaryText }]}>
+            {reviewCount === 1 ? '1 review' : `${reviewCount} reviews`}
+          </Text>
+        </View>
+
+        <View style={styles.ratingBarsCol}>
+          {ratingBreakdown.map((row) => (
+            <View key={row.star} style={styles.ratingBarRow}>
+              <Text style={[styles.ratingBarLabel, { color: secondaryText }]}>{row.star}★</Text>
+              <View
+                style={[
+                  styles.ratingBarTrack,
+                  { backgroundColor: isDark ? '#27272C' : '#E4E4E7' },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.ratingBarFill,
+                    {
+                      width: `${row.pct}%` as any,
+                      backgroundColor: activeStarColor,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.ratingBarCount, { color: colors.textMuted }]}>{row.count}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Visitor Review Composer / Existing Review Actions */}
+      {!isOwner && (
+        <View
+          key="review-composer"
+          style={[
+            styles.composerCard,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderStrong,
+            },
+          ]}
+        >
+          {!currentUserId ? (
+            <View style={styles.signInPromptRow}>
+              <Text style={[styles.signInPromptTxt, { color: secondaryText }]}>
+                Sign in to give a star rating and leave a comment.
+              </Text>
+              <TouchableOpacity
+                style={[styles.signInPromptBtn, { backgroundColor: colors.brand }]}
+                onPress={() => router.push('/(tabs)/two')}
+              >
+                <Text style={[styles.signInPromptBtnTxt, { color: colors.brandText }]}>
+                  Sign In
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : myReview && !editingReview ? (
+            <View style={styles.myReviewBanner}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.myReviewTitle, { color: primaryText }]}>Your review</Text>
+                <View style={[styles.ratingStarsRow, { marginTop: 4 }]}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <StarIcon
+                      key={star}
+                      filled={star <= myReview.rating}
+                      size={14}
+                      color={star <= myReview.rating ? activeStarColor : mutedStarColor}
+                    />
+                  ))}
+                  <Text style={[styles.myReviewMeta, { color: colors.textMuted }]}>
+                    {formatReviewDate(myReview.updated_at || myReview.created_at)}
+                  </Text>
+                </View>
+                {myReview.comment ? (
+                  <Text style={[styles.myReviewComment, { color: secondaryText }]}>
+                    {myReview.comment}
+                  </Text>
+                ) : (
+                  <Text style={[styles.emptyCommentTxt, { color: colors.textMuted }]}>
+                    Rated without a written comment.
+                  </Text>
+                )}
+              </View>
+
+              <View style={styles.myReviewBtns}>
+                <TouchableOpacity
+                  style={[
+                    styles.miniOutlineBtn,
+                    { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
+                  ]}
+                  onPress={handleStartEditReview}
+                >
+                  <Text style={[styles.miniOutlineBtnTxt, { color: primaryText }]}>Edit</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.miniOutlineBtn,
+                    { borderColor: 'rgba(239,68,68,0.35)', backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#FEF2F2' },
+                  ]}
+                  disabled={deletingReview}
+                  onPress={handleConfirmDeleteReview}
+                >
+                  <Text style={[styles.miniOutlineBtnTxt, { color: '#DC2626' }]}>
+                    {deletingReview ? '...' : 'Delete'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View>
+              <Text style={[styles.composerTitle, { color: primaryText }]}>
+                {myReview ? 'Edit your rating & comment' : `Rate ${sellerName}`}
+              </Text>
+
+              <View style={styles.starPickerRow}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <TouchableOpacity
+                    key={star}
+                    activeOpacity={0.75}
+                    onPress={() => setDraftRating(star)}
+                    style={styles.starPickerBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Rate ${star} out of 5 stars`}
+                  >
+                    <StarIcon
+                      filled={star <= draftRating}
+                      size={26}
+                      color={star <= draftRating ? '#FDCB02' : mutedStarColor}
+                    />
+                  </TouchableOpacity>
+                ))}
+                <Text style={[styles.starPickerScoreTxt, { color: secondaryText }]}>
+                  {draftRating} / 5
+                </Text>
+              </View>
+
+              <TextInput
+                key="provider-review-input"
+                style={[
+                  styles.reviewInput,
+                  {
+                    backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                    borderColor: colors.borderStrong,
+                    color: primaryText,
+                  },
+                ]}
+                placeholder="Share your experience with this provider (optional, up to 1000 chars)..."
+                placeholderTextColor={colors.textMuted}
+                multiline
+                maxLength={1000}
+                value={draftComment}
+                onChangeText={(txt) => {
+                  setDraftComment(txt);
+                  if (reviewError) setReviewError(null);
+                }}
+              />
+
+              <View style={styles.composerMetaRow}>
+                <Text style={[styles.charCounterTxt, { color: colors.textMuted }]}>
+                  {draftComment.length}/1000
+                </Text>
+                {reviewError ? (
+                  <Text style={styles.reviewErrorTxt}>{reviewError}</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.composerActionsRow}>
+                <TouchableOpacity
+                  style={[styles.reviewSubmitBtn, { backgroundColor: colors.brand }]}
+                  disabled={submittingReview}
+                  onPress={handleSubmitReview}
+                >
+                  {submittingReview ? (
+                    <ActivityIndicator size="small" color={colors.brandText} />
+                  ) : (
+                    <Text style={[styles.reviewSubmitBtnTxt, { color: colors.brandText }]}>
+                      {myReview ? 'Update Review' : 'Post Review'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                {myReview ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.reviewCancelBtn,
+                      { borderColor: colors.borderStrong, backgroundColor: colors.surfaceMuted },
+                    ]}
+                    onPress={() => {
+                      setEditingReview(false);
+                      setReviewError(null);
+                    }}
+                  >
+                    <Text style={[styles.reviewCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Public Reviews List */}
+      {reviewsLoading ? (
+        <ActivityIndicator size="small" color={colors.brand} style={{ marginVertical: 18 }} />
+      ) : reviews.length === 0 ? (
+        <View style={styles.noReviewsBox}>
+          <Text style={[styles.noReviewsTxt, { color: secondaryText }]}>
+            No reviews yet. Be the first buyer to rate this provider!
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.reviewsListWrap}>
+          {reviews.map((rev, idx) => {
+            const reviewerName =
+              rev.buyer?.display_name || rev.buyer?.full_name || '5minute Buyer';
+            const isMine = Boolean(currentUserId && rev.buyer_id === currentUserId);
+            const wasEdited =
+              Boolean(rev.updated_at && rev.created_at) &&
+              Math.abs(new Date(rev.updated_at!).getTime() - new Date(rev.created_at).getTime()) >
+                5000;
+
+            return (
+              <View
+                key={rev.id}
+                style={[
+                  styles.reviewItemRow,
+                  idx < reviews.length - 1 && { borderBottomWidth: 1, borderBottomColor: hairline },
+                ]}
+              >
+                <View style={styles.reviewItemHeader}>
+                  {rev.buyer?.avatar_url ? (
+                    <Image source={{ uri: rev.buyer.avatar_url }} style={styles.reviewerAvatar} />
+                  ) : (
+                    <View
+                      style={[
+                        styles.reviewerAvatarFallback,
+                        { backgroundColor: isDark ? '#27272C' : '#EFEFEF' },
+                      ]}
+                    >
+                      <Text style={[styles.reviewerInitial, { color: primaryText }]}>
+                        {reviewerName.charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.reviewerNameRow}>
+                      <Text style={[styles.reviewerNameTxt, { color: primaryText }]} numberOfLines={1}>
+                        {reviewerName}
+                      </Text>
+                      {isMine ? (
+                        <View
+                          style={[
+                            styles.youTagPill,
+                            { backgroundColor: colors.brandSoft },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.youTagTxt,
+                              { color: isDark ? colors.brand : '#18181B' },
+                            ]}
+                          >
+                            You
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.reviewItemStarsRow}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <StarIcon
+                          key={star}
+                          filled={star <= rev.rating}
+                          size={12.5}
+                          color={star <= rev.rating ? activeStarColor : mutedStarColor}
+                        />
+                      ))}
+                      <Text style={[styles.reviewDateTxt, { color: colors.textMuted }]}>
+                        {formatReviewDate(rev.updated_at || rev.created_at)}
+                        {wasEdited ? ' · edited' : ''}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {rev.comment ? (
+                  <Text style={[styles.reviewBodyTxt, { color: secondaryText }]}>
+                    {rev.comment}
+                  </Text>
+                ) : (
+                  <Text style={[styles.emptyCommentTxt, { color: colors.textMuted }]}>
+                    Rated {rev.rating} stars without a comment.
+                  </Text>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
 
   const renderHeader = () => (
     <View style={[styles.headerSection, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
@@ -377,14 +1123,15 @@ export default function PublicProfileScreen() {
           <Text style={[styles.tagline, { color: secondaryText }]}>{profile.title}</Text>
         ) : null}
 
-        {(profile.is_subscribed || isLicenseVerified) && (
+        {/* Badges only shown for Pro / Verified Pro providers */}
+        {(isPro || effectiveLicenseVerified) && (
           <View style={styles.badgesWrap}>
-            {profile.is_subscribed && (
+            {isPro && (
               <View style={styles.proPill}>
                 <Text style={styles.proPillTxt}>👑 PRO PROVIDER</Text>
               </View>
             )}
-            {isLicenseVerified && (
+            {effectiveLicenseVerified && (
               <View
                 style={[
                   styles.verifiedPill,
@@ -412,13 +1159,24 @@ export default function PublicProfileScreen() {
           </View>
         ) : null}
 
-        <View style={styles.ratingRow}>
-          <Text style={styles.star}>★</Text>
-          <Text style={[styles.ratingScore, { color: primaryText }]}>5.0</Text>
-          <Text style={[styles.ratingCount, { color: colors.textMuted }]}>
-            · {profile.service_state || 'Malaysia'}
+        {/* Real Rating Strip (tappable to jump to Reviews tab) */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          style={styles.ratingRow}
+          onPress={() => setActiveSectionTab('reviews')}
+        >
+          <StarIcon
+            filled={hasReviews}
+            size={15}
+            color={hasReviews ? activeStarColor : mutedStarColor}
+          />
+          <Text style={[styles.ratingScore, { color: hasReviews ? primaryText : colors.textMuted }]}>
+            {hasReviews ? avgRating.toFixed(1) : 'New'}
           </Text>
-        </View>
+          <Text style={[styles.ratingCount, { color: colors.textMuted }]}>
+            ({reviewCount}) · 📍 {profile.service_state || 'Malaysia'}
+          </Text>
+        </TouchableOpacity>
 
         {isOwner ? (
           <View style={{ width: '100%', gap: 10 }}>
@@ -446,10 +1204,10 @@ export default function PublicProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            {!profile.is_subscribed ? (
+            {!isPro ? (
               <TouchableOpacity style={styles.ownerUpgradeBanner} onPress={() => router.push('/upgrade-pro')}>
                 <Text style={styles.ownerUpgradeTxt}>
-                  👑 Upgrade to Pro to Show Direct WhatsApp Button on Your Profile →
+                  👑 Upgrade to Pro to Unlock WhatsApp Direct, Past Work Gallery, Social/Video Links & Verification →
                 </Text>
               </TouchableOpacity>
             ) : hasWhatsAppDirect ? (
@@ -472,6 +1230,7 @@ export default function PublicProfileScreen() {
           </View>
         ) : (
           <View style={[styles.visitorCtaRow, (isTablet || isDesktop) ? styles.visitorCtaRowWide : null]}>
+            {/* WhatsApp Direct ONLY visible when provider is subscribed (isPro) */}
             {hasWhatsAppDirect && (
               <TouchableOpacity
                 style={[styles.whatsappDirectBtn, (isTablet || isDesktop) && { flex: 1 }]}
@@ -482,6 +1241,7 @@ export default function PublicProfileScreen() {
               </TouchableOpacity>
             )}
 
+            {/* In-App Website Chat is always available for both Free and Pro providers */}
             <TouchableOpacity
               style={[
                 styles.contactBtn,
@@ -506,7 +1266,7 @@ export default function PublicProfileScreen() {
                     { color: hasWhatsAppDirect ? primaryText : colors.brandText },
                   ]}
                 >
-                  {hasWhatsAppDirect ? 'Message in App' : 'Ask for Quote / Message'}
+                  {hasWhatsAppDirect ? 'Message in App' : 'Chat in App / Ask for Quote'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -514,42 +1274,48 @@ export default function PublicProfileScreen() {
         )}
       </View>
 
+      {/* Section Tabs: Overview | Reviews | Packages */}
       <View
         style={[
           styles.sectionTabsBar,
           { backgroundColor: colors.surface, borderBottomColor: hairline },
         ]}
       >
-        {[
-          { id: 'all', label: 'Overview' },
-          { id: 'packages', label: `Packages (${services.length})` },
-        ].map((tab) => {
-          const active = activeSectionTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={[
-                styles.sectionTabBtn,
-                active && {
-                  borderBottomColor: isDark ? colors.brand : '#222325',
-                  borderBottomWidth: 2.5,
-                },
-              ]}
-              onPress={() => setActiveSectionTab(tab.id as any)}
-            >
-              <Text
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sectionTabsScroll}>
+          {[
+            { id: 'all', label: 'Overview' },
+            { id: 'reviews', label: `Reviews (${reviewCount})` },
+            { id: 'packages', label: `Packages (${services.length})` },
+          ].map((tab) => {
+            const active = activeSectionTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
                 style={[
-                  styles.sectionTabTxt,
-                  { color: active ? primaryText : colors.textMuted },
-                  active && { fontWeight: '700' },
+                  styles.sectionTabBtn,
+                  active && {
+                    borderBottomColor: isDark ? colors.brand : '#222325',
+                    borderBottomWidth: 2.5,
+                  },
                 ]}
+                onPress={() => setActiveSectionTab(tab.id as any)}
               >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+                <Text
+                  style={[
+                    styles.sectionTabTxt,
+                    { color: active ? primaryText : colors.textMuted },
+                    active && { fontWeight: '700' },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
+
+      {activeSectionTab === 'reviews' && renderReviewsSection()}
 
       {activeSectionTab === 'all' && (
         <>
@@ -583,8 +1349,8 @@ export default function PublicProfileScreen() {
             </View>
           </View>
 
-          {/* Public Approved Past Work Gallery */}
-          {approvedWorkGallery.length > 0 && (
+          {/* Public Approved Past Work Gallery (ONLY shown if provider is subscribed to Pro) */}
+          {isPro && approvedWorkGallery.length > 0 && (
             <View
               style={[
                 styles.aboutSection,
@@ -636,8 +1402,8 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* Owner-Only Newly Added Pending Work Photos Card */}
-          {isOwner && pendingWorkGallery.length > 0 && (
+          {/* Owner-Only Newly Added Pending Work Photos Card (when Pro) */}
+          {isOwner && isPro && pendingWorkGallery.length > 0 && (
             <View
               style={[
                 styles.aboutSection,
@@ -707,6 +1473,45 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
+          {/* Owner-Only Notice if Unsubscribed Provider Uploaded Past Work Photos */}
+          {isOwner && !isPro && totalSavedWorkPhotos > 0 && (
+            <View
+              style={[
+                styles.aboutSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: hairline,
+                  borderBottomColor: hairline,
+                },
+              ]}
+            >
+              <View style={styles.sectionHeaderInline}>
+                <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
+                  Photos of Past Work ({totalSavedWorkPhotos} saved)
+                </Text>
+                <View
+                  style={[
+                    styles.fiverrReviewPill,
+                    { backgroundColor: isDark ? '#27272C' : '#F1F2F4' },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.fiverrReviewPillTxt,
+                      { color: isDark ? '#FDCB02' : '#404145' },
+                    ]}
+                  >
+                    Pro feature
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.ownerReviewSubTxt, { color: secondaryText }]}>
+                Hidden from visitors on the Free plan. Subscribe to Pro to display your past work gallery publicly.
+              </Text>
+            </View>
+          )}
+
+          {/* About {Provider Name} */}
           <View
             style={[
               styles.aboutSection,
@@ -719,10 +1524,11 @@ export default function PublicProfileScreen() {
           >
             <Text style={[styles.sectionTitle, { color: primaryText }]}>About {sellerName}</Text>
             <Text style={[styles.bioText, { color: secondaryText }]}>
-              {profile.about || profile.bio || 'Trusted local service provider on 5minute.'}
+              {profile.about || profile.seller_bio || 'Trusted local service provider on 5minute.'}
             </Text>
           </View>
 
+          {/* Services Offered, Service Hours, Main Skills & Languages */}
           <View
             style={[
               styles.aboutSection,
@@ -735,7 +1541,7 @@ export default function PublicProfileScreen() {
           >
             <Text style={[styles.sectionTitle, { color: primaryText }]}>Services Offered</Text>
             <Text style={[styles.bioText, { color: secondaryText }]}>
-              {servicesOfferedText || 'Message directly to discuss your requirements and get a quote.'}
+              {servicesOfferedText || 'Message directly in app to discuss your requirements and get a quote.'}
             </Text>
 
             {profile.service_hours ? (
@@ -776,7 +1582,8 @@ export default function PublicProfileScreen() {
               {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
             </Text>
 
-            {(socialLinks.length > 0 || videoWorkLinks.length > 0) && (
+            {/* Social / Website Links & Work Video Links: ONLY shown if provider is subscribed (isPro) */}
+            {isPro && hasAnyExternalLinks && (
               <>
                 <View style={[styles.divider, { backgroundColor: hairline }]} />
                 <Text style={[styles.sectionTitle, { color: primaryText }]}>Links & Work Videos</Text>
@@ -814,8 +1621,28 @@ export default function PublicProfileScreen() {
                 </View>
               </>
             )}
+
+            {/* Owner-only reminder if Free provider entered external links */}
+            {isOwner && !isPro && hasAnyExternalLinks && (
+              <>
+                <View style={[styles.divider, { backgroundColor: hairline }]} />
+                <TouchableOpacity
+                  style={[
+                    styles.linkRowBtn,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                  ]}
+                  onPress={() => router.push('/upgrade-pro')}
+                >
+                  <Text style={[styles.linkRowTxt, { color: secondaryText, flex: 1 }]}>
+                    👑 Social & Work Video Links are hidden on Free Plan · Tap to Unlock
+                  </Text>
+                  <Text style={{ color: primaryText, fontWeight: '700' }}>›</Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
 
+          {/* Areas Covered */}
           {coverageDistricts.length > 0 && (
             <View
               style={[
@@ -846,6 +1673,7 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
+          {/* Business License & Training (Verification strictly requires Pro subscription) */}
           {showLicenseSection && (
             <View
               style={[
@@ -862,7 +1690,7 @@ export default function PublicProfileScreen() {
                   Business License & Training
                 </Text>
 
-                {isLicenseVerified ? (
+                {effectiveLicenseVerified ? (
                   <View style={[styles.statusPill, { backgroundColor: colors.successSoft }]}>
                     <Text style={[styles.statusPillTxt, { color: colors.success }]}>✓ VERIFIED</Text>
                   </View>
@@ -879,19 +1707,19 @@ export default function PublicProfileScreen() {
                         { color: isDark ? '#A1A1AA' : '#404145' },
                       ]}
                     >
-                      In review
+                      {isPro ? 'In review' : 'Pro required to verify'}
                     </Text>
                   </View>
                 ) : null}
               </View>
 
-              {(isLicenseVerified || isOwner) && profile.license_type ? (
+              {(effectiveLicenseVerified || isOwner) && profile.license_type ? (
                 <Text style={[styles.bioText, { color: secondaryText }]}>
                   • License Type: {profile.license_type}
                 </Text>
               ) : null}
 
-              {(isLicenseVerified || isOwner) && profile.certifications ? (
+              {(effectiveLicenseVerified || isOwner) && profile.certifications ? (
                 <Text style={[styles.bioText, { color: secondaryText }]}>
                   • Registration No: {profile.certifications}
                 </Text>
@@ -903,7 +1731,7 @@ export default function PublicProfileScreen() {
                 </Text>
               ) : null}
 
-              {profile.license_doc_url && (isLicenseVerified || isOwner) ? (
+              {profile.license_doc_url && (effectiveLicenseVerified || isOwner) ? (
                 <TouchableOpacity
                   activeOpacity={0.9}
                   style={[
@@ -929,10 +1757,13 @@ export default function PublicProfileScreen() {
               ) : null}
             </View>
           )}
+
+          {/* Reviews Section also shown inside Overview */}
+          {renderReviewsSection()}
         </>
       )}
 
-      {services.length > 0 && (
+      {activeSectionTab !== 'reviews' && services.length > 0 && (
         <View style={styles.packagesSectionHeader}>
           <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
             Service Packages ({services.length})
@@ -941,6 +1772,8 @@ export default function PublicProfileScreen() {
       )}
     </View>
   );
+
+  const visibleServices = activeSectionTab === 'reviews' ? [] : services;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
@@ -960,15 +1793,51 @@ export default function PublicProfileScreen() {
           <Text style={[styles.topBarTitle, { color: primaryText }]} numberOfLines={1}>
             {sellerName}
           </Text>
-          <TouchableOpacity
-            style={[
-              styles.shareBtn,
-              { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-            ]}
-            onPress={handleShareProfile}
-          >
-            <Text style={{ fontSize: 12, fontWeight: '700', color: primaryText }}>Share</Text>
-          </TouchableOpacity>
+          <View style={styles.topNavActionsRow}>
+            {!isOwner && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={isProviderSaved ? 'Remove from saved providers' : 'Save provider'}
+                accessibilityState={{ selected: isProviderSaved }}
+                style={[
+                  styles.saveTopPill,
+                  {
+                    backgroundColor: isProviderSaved
+                      ? isDark
+                        ? 'rgba(239,68,68,0.14)'
+                        : '#FEF2F2'
+                      : colors.surfaceMuted,
+                    borderColor: isProviderSaved ? 'rgba(239,68,68,0.45)' : colors.border,
+                  },
+                ]}
+                onPress={handleToggleSaveProvider}
+              >
+                <HeartIcon
+                  saved={isProviderSaved}
+                  size={13.5}
+                  color={isProviderSaved ? '#EF4444' : primaryText}
+                />
+                <Text
+                  style={[
+                    styles.saveTopPillTxt,
+                    { color: isProviderSaved ? '#EF4444' : primaryText },
+                  ]}
+                >
+                  {isProviderSaved ? 'Saved' : 'Save'}
+                </Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={[
+                styles.shareBtn,
+                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+              ]}
+              onPress={handleShareProfile}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '700', color: primaryText }}>Share</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -980,9 +1849,10 @@ export default function PublicProfileScreen() {
 
       <FlatList
         key={`packages_grid_${numCols}`}
-        data={services}
+        data={visibleServices}
         keyExtractor={(item) => item.id}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={renderHeader()}
+        keyboardShouldPersistTaps="handled"
         numColumns={numCols}
         columnWrapperStyle={numCols > 1 ? styles.listRow : undefined}
         contentContainerStyle={styles.listContent}
@@ -992,15 +1862,18 @@ export default function PublicProfileScreen() {
             <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20 }}>
               <Text style={{ fontSize: 30, marginBottom: 8 }}>📦</Text>
               <Text style={{ fontSize: 14, fontWeight: '600', color: secondaryText, textAlign: 'center' }}>
-                No fixed packages listed yet. Tap Message above to request a custom quote.
+                No fixed packages listed yet. Tap Chat in App above to request a custom quote.
               </Text>
             </View>
           ) : null
         }
         renderItem={({ item }) => {
           const safeImgs = parseJsonArray(item.image_urls);
+          const pkgSaved = savedPackageIds.has(String(item.id));
+          const svcRating = Number(item.rating ?? 0);
+          const hasSvcRating = Number.isFinite(svcRating) && svcRating > 0;
           return (
-            <TouchableOpacity
+            <View
               style={[
                 styles.productCard,
                 {
@@ -1010,46 +1883,70 @@ export default function PublicProfileScreen() {
                 },
                 !isDark && styles.cardShadowLight,
               ]}
-              activeOpacity={0.92}
-              onPress={() => router.push({ pathname: '/service-detail', params: { id: item.id } })}
             >
-              <View style={styles.productCoverWrap}>
-                {safeImgs.length > 0 ? (
-                  <>
-                    <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
-                    <AntiSaveMediaShield />
-                  </>
-                ) : (
-                  <View
-                    style={[
-                      styles.productCoverImg,
-                      { backgroundColor: colors.brandSoft, justifyContent: 'center', alignItems: 'center' },
-                    ]}
-                  >
-                    <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.productCardContent}>
-                <Text style={[styles.productTitleText, { color: primaryText }]} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                <View style={styles.priceRowCard}>
-                  <View style={styles.ratingRowCard}>
-                    <Text style={[styles.starIconCard, { color: primaryText }]}>★</Text>
-                    <Text style={[styles.ratingScoreCard, { color: primaryText }]}>
-                      {item.rating || '5.0'}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-                    <Text style={[styles.fromTxtCard, { color: secondaryText }]}>From</Text>
-                    <Text style={[styles.actualPriceCard, { color: colors.accentPrice }]}>
-                      MYR {item.price_lite}
-                    </Text>
+              <TouchableOpacity
+                activeOpacity={0.92}
+                onPress={() => router.push({ pathname: '/service-detail', params: { id: item.id } })}
+              >
+                <View style={styles.productCoverWrap}>
+                  {safeImgs.length > 0 ? (
+                    <>
+                      <Image source={{ uri: safeImgs[0] }} style={styles.productCoverImg} />
+                      <AntiSaveMediaShield />
+                    </>
+                  ) : (
+                    <View
+                      style={[
+                        styles.productCoverImg,
+                        { backgroundColor: colors.brandSoft, justifyContent: 'center', alignItems: 'center' },
+                      ]}
+                    >
+                      <Text style={{ color: '#D97706', fontSize: 22 }}>⚡️</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.productCardContent}>
+                  <Text style={[styles.productTitleText, { color: primaryText }]} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <View style={[styles.priceRowCard, { borderTopColor: hairline }]}>
+                    <View style={styles.ratingRowCard}>
+                      <Text style={[styles.starIconCard, { color: hasSvcRating ? activeStarColor : colors.textMuted }]}>
+                        {hasSvcRating ? '★' : '☆'}
+                      </Text>
+                      <Text style={[styles.ratingScoreCard, { color: hasSvcRating ? primaryText : colors.textMuted }]}>
+                        {hasSvcRating ? svcRating.toFixed(1) : 'New'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                      <Text style={[styles.fromTxtCard, { color: secondaryText }]}>From</Text>
+                      <Text style={[styles.actualPriceCard, { color: colors.accentPrice }]}>
+                        MYR {item.price_lite}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-              </View>
-            </TouchableOpacity>
+              </TouchableOpacity>
+
+              {/* Sibling Heart Overlay Button to Save Package without navigating */}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={pkgSaved ? 'Remove package from saved' : 'Save package'}
+                accessibilityState={{ selected: pkgSaved }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => handleToggleSavePackage(String(item.id))}
+                style={styles.productSaveHeartBtn}
+              >
+                <HeartIcon
+                  saved={pkgSaved}
+                  size={18}
+                  color={pkgSaved ? '#EF4444' : '#FFFFFF'}
+                  fillColor={pkgSaved ? '#EF4444' : 'rgba(24,24,27,0.38)'}
+                  dropShadow
+                />
+              </TouchableOpacity>
+            </View>
           );
         }}
       />
@@ -1127,19 +2024,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingVertical: 12,
     width: '100%',
+    gap: 8,
   },
-  backBtn: { paddingVertical: 5, minWidth: 60 },
+  backBtn: { paddingVertical: 5, minWidth: 54, flexShrink: 0 },
   backTxt: { fontSize: 15, fontWeight: '700' },
-  topBarTitle: { fontSize: 16, fontWeight: '800', flex: 1, textAlign: 'center' },
-  shareBtn: {
+  topBarTitle: { fontSize: 15.5, fontWeight: '800', flex: 1, textAlign: 'center' },
+  topNavActionsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  saveTopPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingVertical: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: 11,
     borderRadius: 999,
     borderWidth: 1,
-    minWidth: 60,
+  },
+  saveTopPillTxt: { fontSize: 12, fontWeight: '700' },
+  shareBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
     alignItems: 'center',
   },
   toastBar: { backgroundColor: '#18181B', padding: 10, alignItems: 'center' },
@@ -1215,9 +2123,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   catStripTxt: { fontSize: 12, fontWeight: '700' },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
-  star: { color: '#F59E0B', fontSize: 15, marginRight: 4, marginTop: -1 },
-  ratingScore: { fontSize: 14, fontWeight: '800', marginRight: 5 },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 18 },
+  ratingScore: { fontSize: 14, fontWeight: '800' },
   ratingCount: { fontSize: 13, fontWeight: '500' },
 
   visitorCtaRow: { width: '100%', gap: 10 },
@@ -1258,12 +2165,13 @@ const styles = StyleSheet.create({
     borderColor: '#FDCB02',
     alignItems: 'center',
   },
-  ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '800', textAlign: 'center', lineHeight: 17 },
 
   sectionTabsBar: {
-    flexDirection: 'row',
-    paddingHorizontal: 18,
     borderBottomWidth: 1,
+  },
+  sectionTabsScroll: {
+    paddingHorizontal: 18,
     gap: 24,
   },
   sectionTabBtn: {
@@ -1320,6 +2228,114 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2, marginBottom: 10 },
   bioText: { fontSize: 14, lineHeight: 22, fontWeight: '400' },
   divider: { height: 1, marginVertical: 18 },
+
+  // ===== Reviews Section Styles =====
+  reviewHeaderAvgRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  reviewHeaderAvgTxt: { fontSize: 15, fontWeight: '800' },
+  ratingSummaryBox: {
+    marginTop: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+  },
+  ratingSummaryLeft: { alignItems: 'center', minWidth: 82 },
+  ratingBigNum: { fontSize: 28, fontWeight: '900', letterSpacing: -0.4 },
+  ratingStarsRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  ratingSummaryCount: { fontSize: 11.5, fontWeight: '600', marginTop: 4 },
+  ratingBarsCol: { flex: 1, gap: 5 },
+  ratingBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ratingBarLabel: { fontSize: 11, fontWeight: '700', width: 22 },
+  ratingBarTrack: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  ratingBarFill: { height: '100%', borderRadius: 3 },
+  ratingBarCount: { fontSize: 11, fontWeight: '600', width: 22, textAlign: 'right' },
+
+  composerCard: {
+    marginTop: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 16,
+  },
+  signInPromptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  signInPromptTxt: { fontSize: 13.5, flex: 1, minWidth: 180 },
+  signInPromptBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8 },
+  signInPromptBtnTxt: { fontSize: 13, fontWeight: '800' },
+
+  myReviewBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  myReviewTitle: { fontSize: 14, fontWeight: '800' },
+  myReviewMeta: { fontSize: 11.5, marginLeft: 8 },
+  myReviewComment: { fontSize: 13.5, lineHeight: 20, marginTop: 6 },
+  myReviewBtns: { flexDirection: 'row', gap: 8 },
+  miniOutlineBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
+  miniOutlineBtnTxt: { fontSize: 12, fontWeight: '700' },
+
+  composerTitle: { fontSize: 15, fontWeight: '800', marginBottom: 10 },
+  starPickerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 },
+  starPickerBtn: { padding: 3 },
+  starPickerScoreTxt: { fontSize: 13, fontWeight: '700', marginLeft: 8 },
+  reviewInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 88,
+    fontSize: 13.5,
+    textAlignVertical: 'top',
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
+  composerMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 5,
+    marginBottom: 12,
+  },
+  charCounterTxt: { fontSize: 11 },
+  reviewErrorTxt: { fontSize: 12, fontWeight: '600', color: '#DC2626', flexShrink: 1 },
+  composerActionsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  reviewSubmitBtn: { paddingHorizontal: 18, paddingVertical: 11, borderRadius: 9, alignItems: 'center', minWidth: 120 },
+  reviewSubmitBtnTxt: { fontSize: 13.5, fontWeight: '800' },
+  reviewCancelBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 9, borderWidth: 1 },
+  reviewCancelBtnTxt: { fontSize: 13, fontWeight: '700' },
+
+  noReviewsBox: { paddingVertical: 20, alignItems: 'center' },
+  noReviewsTxt: { fontSize: 13.5, textAlign: 'center' },
+  reviewsListWrap: { marginTop: 12 },
+  reviewItemRow: { paddingVertical: 16 },
+  reviewItemHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  reviewerAvatar: { width: 34, height: 34, borderRadius: 17 },
+  reviewerAvatarFallback: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  reviewerInitial: { fontSize: 14, fontWeight: '700' },
+  reviewerNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  reviewerNameTxt: { fontSize: 13.5, fontWeight: '700', flexShrink: 1 },
+  youTagPill: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 4 },
+  youTagTxt: { fontSize: 10, fontWeight: '800' },
+  reviewItemStarsRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  reviewDateTxt: { fontSize: 11.5, marginLeft: 6 },
+  reviewBodyTxt: { fontSize: 14, lineHeight: 21 },
+  emptyCommentTxt: { fontSize: 12.5, fontStyle: 'italic', marginTop: 4 },
 
   galleryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   galleryItem: {
@@ -1443,7 +2459,7 @@ const styles = StyleSheet.create({
   },
   listContent: { paddingBottom: 130, width: '100%' },
   listRow: { paddingHorizontal: 18, justifyContent: 'space-between', marginBottom: 12 },
-  productCard: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
+  productCard: { borderRadius: 12, borderWidth: 1, overflow: 'hidden', position: 'relative' },
   cardShadowLight: {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -1457,6 +2473,16 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   productCoverImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+  productSaveHeartBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+  },
   productCardContent: { padding: 12 },
   productTitleText: { fontSize: 14, fontWeight: '500', lineHeight: 19, height: 38, marginBottom: 10 },
   priceRowCard: {

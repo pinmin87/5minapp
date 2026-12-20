@@ -1,6 +1,12 @@
-// theme/ui.tsx (Fiverr iOS-Styled Service Card + ThemeToggleButton)
-import { useState } from 'react';
+// theme/ui.tsx (Cloud Saved Packages Sync via lib/savedAndReviews + Real Ratings Only + Pro-Gated Verified Badge + Fiverr iOS-Styled Service Card + ThemeToggleButton)
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  isPackageSavedLocally,
+  showFeedback,
+  subscribeSavedChanges,
+  toggleSavePackage,
+} from '../lib/savedAndReviews';
 import { useTheme } from './ThemeContext';
 import { TYPO } from './tokens';
 
@@ -32,30 +38,102 @@ export interface FiverrServiceCardProps {
   index?: number;
   widthStyle?: any;
   onPress: () => void;
+  isSaved?: boolean;
+  onToggleSave?: (serviceId: string, nextSaved: boolean) => void;
 }
 
 const parseCoverList = (val: any): string[] => {
   if (!val) return [];
-  if (Array.isArray(val)) return val;
-  try {
-    return JSON.parse(val);
-  } catch {
-    return [];
+  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {}
   }
+  return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
-export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: FiverrServiceCardProps) {
+export function FiverrServiceCard({
+  item,
+  widthStyle,
+  onPress,
+  isSaved: controlledSaved,
+  onToggleSave,
+}: FiverrServiceCardProps) {
   const { colors, isDark } = useTheme();
-  const [saved, setSaved] = useState(false);
+  const serviceId = String(item?.id || '');
+
+  const [localSaved, setLocalSaved] = useState(false);
+  const savingRef = useRef(false);
+
+  // Sync saved state after client mount and react to cross-page/cross-card changes
+  useEffect(() => {
+    if (controlledSaved !== undefined || !serviceId) return;
+    setLocalSaved(isPackageSavedLocally(serviceId));
+    return subscribeSavedChanges(() => {
+      setLocalSaved(isPackageSavedLocally(serviceId));
+    });
+  }, [controlledSaved, serviceId]);
+
+  const isSaved = controlledSaved !== undefined ? controlledSaved : localSaved;
+
+  const handleToggleSave = useCallback(async () => {
+    if (!serviceId || savingRef.current) return;
+    const next = !isSaved;
+
+    if (onToggleSave) {
+      if (controlledSaved === undefined) {
+        setLocalSaved(next);
+      }
+      onToggleSave(serviceId, next);
+      return;
+    }
+
+    savingRef.current = true;
+    setLocalSaved(next);
+    try {
+      const res = await toggleSavePackage(serviceId, next);
+      if (!res.ok) {
+        setLocalSaved(!next);
+        showFeedback(
+          res.requiresAuth ? 'Sign In Required' : 'Could Not Save',
+          res.error || 'Please try again.'
+        );
+      }
+    } catch (err: any) {
+      setLocalSaved(!next);
+      showFeedback('Could Not Save', err?.message || 'Please try again.');
+    } finally {
+      savingRef.current = false;
+    }
+  }, [isSaved, controlledSaved, serviceId, onToggleSave]);
+
+  if (!item) return null;
 
   const images = parseCoverList(item.image_urls);
   const sellerName =
     item.profiles?.display_name || item.profiles?.full_name || 'Verified Pro';
   const sellerAvatar = item.profiles?.avatar_url || '';
   const isPro = !!item.profiles?.is_subscribed;
-  const isVerified = !!item.profiles?.license_verified;
-  const isSponsored = !!item.isSponsoredService;
-  const reviewCount = item.review_count || ((index * 17 + 14) % 85) + 12;
+  const isVerified = isPro && !!item.profiles?.license_verified;
+  const isSponsored = !!item.isSponsoredService || !!item.isSponsored;
+
+  // Real rating & review count only (no fabricated fallback numbers)
+  const svcRating = Number(item.rating ?? 0);
+  const profRating = Number(item.profiles?.rating ?? 0);
+  const ratingValue =
+    Number.isFinite(svcRating) && svcRating > 0
+      ? svcRating
+      : Number.isFinite(profRating) && profRating > 0
+      ? profRating
+      : 0;
+  const hasRating = ratingValue > 0;
+  const rawReviewCount = Number(item.review_count ?? item.profiles?.review_count ?? 0);
+  const hasReviewCount = Number.isFinite(rawReviewCount) && rawReviewCount > 0;
+  const reviewCount = hasReviewCount ? Math.floor(rawReviewCount) : 0;
 
   return (
     <TouchableOpacity
@@ -91,7 +169,7 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
 
       {/* Fiverr iOS Card Body */}
       <View style={styles.cardBody}>
-        {/* Seller Avatar + Name/Level + Heart Icon */}
+        {/* Seller Avatar + Name/Level + Cloud Save Heart Icon */}
         <View style={styles.sellerRow}>
           {sellerAvatar ? (
             <Image source={{ uri: sellerAvatar }} style={styles.sellerAvatar} />
@@ -145,14 +223,18 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
 
           <TouchableOpacity
             activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? 'Remove package from saved' : 'Save package'}
+            accessibilityState={{ selected: isSaved }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              setSaved(!saved);
+            onPress={(e: any) => {
+              e?.stopPropagation?.();
+              e?.preventDefault?.();
+              handleToggleSave();
             }}
           >
-            <Text style={[styles.heartGlyph, { color: saved ? '#F43F5E' : colors.textMuted }]}>
-              {saved ? '♥' : '♡'}
+            <Text style={[styles.heartGlyph, { color: isSaved ? '#EF4444' : colors.textMuted }]}>
+              {isSaved ? '♥\uFE0E' : '♡'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -165,15 +247,33 @@ export function FiverrServiceCard({ item, index = 0, widthStyle, onPress }: Five
         {/* Bottom Rating & Price Row (Clean whitespace, no heavy divider) */}
         <View style={styles.bottomRow}>
           <View style={styles.ratingCluster}>
-            <Text style={[styles.starGlyph, { color: colors.text }]}>★</Text>
-            <Text style={[styles.ratingNum, { color: colors.text }]}>{item.rating || '5.0'}</Text>
-            <Text style={[styles.reviewNum, { color: colors.textMuted }]}>({reviewCount})</Text>
+            <Text
+              style={[
+                styles.starGlyph,
+                { color: hasRating ? colors.text : colors.textMuted },
+              ]}
+            >
+              {hasRating ? '★\uFE0E' : '☆'}
+            </Text>
+            <Text
+              style={[
+                styles.ratingNum,
+                { color: hasRating ? colors.text : colors.textMuted },
+              ]}
+            >
+              {hasRating ? ratingValue.toFixed(1) : 'New'}
+            </Text>
+            {hasReviewCount ? (
+              <Text style={[styles.reviewNum, { color: colors.textMuted }]}>
+                ({reviewCount})
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.priceCluster}>
             <Text style={[styles.fromLabel, { color: colors.textSecondary }]}>From</Text>
             <Text style={[styles.priceValue, { color: colors.accentPrice }]}>
-              MYR {item.price_lite}
+              MYR {item.price_lite ?? 0}
             </Text>
           </View>
         </View>

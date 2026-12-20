@@ -1,10 +1,11 @@
-// app/(tabs)/orders.tsx (Fiverr iOS Order Card Typography, Colors & Underline Tabs + Full Existing Logic Preserved)
+// app/(tabs)/orders.tsx (Fiverr iOS Order Card + Buyer Provider Rating & Comment Modal on Completed Orders + Full Existing Logic Preserved)
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
+  Modal,
   Platform,
   RefreshControl,
   SafeAreaView,
@@ -15,6 +16,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {
+  deleteProviderReview,
+  fetchMyReviewsByBuyer,
+  ProviderReview,
+  saveProviderReview,
+  showFeedback,
+} from '../../lib/savedAndReviews';
 import { supabase } from '../../lib/supabase';
 import { TYPO, useTheme } from '../../theme';
 
@@ -36,6 +44,30 @@ const formatDate = (ds: string) => {
   return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
 };
 
+function StarButtonIcon({ filled, size = 28, color }: { filled: boolean; size?: number; color: string }) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: filled ? color : 'none',
+        stroke: color,
+        strokeWidth: 1.8,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block' },
+      },
+      createElement('polygon' as any, {
+        points:
+          '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2',
+      })
+    );
+  }
+  return <Text style={{ fontSize: size, color }}>{filled ? '★' : '☆'}</Text>;
+}
+
 export default function OrdersScreen() {
   const { colors, isDark } = useTheme();
   const [loading, setLoading] = useState(true);
@@ -48,20 +80,35 @@ export default function OrdersScreen() {
   const [currentRole, setCurrentRole] = useState<'buyer' | 'seller'>('seller');
   const g = global as any;
 
+  // Buyer Provider Review state
+  const [myReviewsByProvider, setMyReviewsByProvider] = useState<Record<string, ProviderReview>>({});
+  const [reviewOrder, setReviewOrder] = useState<any | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>('');
+  const [savingReview, setSavingReview] = useState(false);
+  const [deletingReview, setDeletingReview] = useState(false);
+
   const fetchOrders = async (isSilent = false) => {
     if (!isSilent && orders.length === 0) setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session) return;
 
       const currentUserId = session.user.id;
       setUserId(currentUserId);
 
-      const { data: rawOrders, error } = await supabase
-        .from('orders')
-        .select(`*, service:services(title, image_urls, price_lite)`)
-        .or(`seller_id.eq.${currentUserId},buyer_id.eq.${currentUserId}`)
-        .order('created_at', { ascending: false });
+      const [{ data: rawOrders, error }, reviewMap] = await Promise.all([
+        supabase
+          .from('orders')
+          .select(`*, service:services(title, image_urls, price_lite)`)
+          .or(`seller_id.eq.${currentUserId},buyer_id.eq.${currentUserId}`)
+          .order('created_at', { ascending: false }),
+        fetchMyReviewsByBuyer(currentUserId),
+      ]);
+
+      setMyReviewsByProvider(reviewMap);
 
       if (error) throw error;
       if (!rawOrders || rawOrders.length === 0) {
@@ -132,6 +179,61 @@ export default function OrdersScreen() {
     };
   }, [userId]);
 
+  const openReviewModal = (orderItem: any) => {
+    const providerId = orderItem?.seller_id;
+    if (!providerId) return;
+    const existing = myReviewsByProvider[providerId];
+    setReviewOrder(orderItem);
+    setReviewRating(existing?.rating || 5);
+    setReviewComment(existing?.comment || '');
+  };
+
+  const handleSubmitReview = async () => {
+    if (!reviewOrder?.seller_id) return;
+    setSavingReview(true);
+    try {
+      const res = await saveProviderReview({
+        providerId: reviewOrder.seller_id,
+        rating: reviewRating,
+        comment: reviewComment,
+        orderId: reviewOrder.id,
+      });
+      if (!res.ok || !res.review) {
+        showFeedback('Review Failed', res.error || 'Could not save your review.');
+        return;
+      }
+      setMyReviewsByProvider((prev) => ({
+        ...prev,
+        [reviewOrder.seller_id]: res.review!,
+      }));
+      setReviewOrder(null);
+      showFeedback('Thank You!', 'Your rating and comment have been saved.');
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleDeleteReview = async () => {
+    if (!reviewOrder?.seller_id) return;
+    setDeletingReview(true);
+    try {
+      const res = await deleteProviderReview(reviewOrder.seller_id);
+      if (!res.ok) {
+        showFeedback('Delete Failed', res.error || 'Could not delete your review.');
+        return;
+      }
+      setMyReviewsByProvider((prev) => {
+        const next = { ...prev };
+        delete next[reviewOrder.seller_id];
+        return next;
+      });
+      setReviewOrder(null);
+      showFeedback('Deleted', 'Your review has been removed.');
+    } finally {
+      setDeletingReview(false);
+    }
+  };
+
   const handleStartRealChat = async (targetId: string, orderTitle: string) => {
     if (!userId) return;
     const buyer_id = currentRole === 'seller' ? targetId : userId;
@@ -164,11 +266,12 @@ export default function OrdersScreen() {
         router.push({ pathname: '/chat/[id]', params: { id: newConvo.id } });
       }
     } catch (err: any) {
-      alert('Failed to start chat: ' + err.message);
+      showFeedback('Error', 'Failed to start chat: ' + err.message);
     }
   };
 
-  const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
+  const handleUpdateOrderStatus = async (orderItem: any, newStatus: string) => {
+    const orderId = orderItem.id;
     setLoading(true);
     try {
       const { data, error } = await supabase
@@ -184,11 +287,13 @@ export default function OrdersScreen() {
         prevOrders.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
       );
 
-      if (newStatus === 'in_progress') alert('✅ Workspace started! Order is now in progress.');
-      if (newStatus === 'delivered') alert('📤 Work delivered! Waiting for buyer to approve.');
-      if (newStatus === 'completed') alert('🎉 Order Completed! Funds released.');
+      if (newStatus === 'in_progress') showFeedback('Started', 'Workspace started! Order is now in progress.');
+      if (newStatus === 'delivered') showFeedback('Delivered', 'Work delivered! Waiting for buyer to approve.');
+      if (newStatus === 'completed') {
+        openReviewModal({ ...orderItem, status: 'completed' });
+      }
     } catch (err: any) {
-      alert('🚨 Database update failed:\n' + err.message);
+      showFeedback('Update Failed', err.message);
     } finally {
       setLoading(false);
     }
@@ -249,6 +354,8 @@ export default function OrdersScreen() {
 
     const isCompleted = status === 'COMPLETED';
     const isCancelled = status === 'CANCELLED';
+    const existingReview =
+      currentRole === 'buyer' && item.seller_id ? myReviewsByProvider[item.seller_id] : undefined;
 
     const renderActionButton = () => {
       if (currentRole === 'buyer') {
@@ -259,10 +366,42 @@ export default function OrdersScreen() {
               activeOpacity={0.7}
               onPress={(e) => {
                 e.stopPropagation();
-                handleUpdateOrderStatus(item.id, 'completed');
+                handleUpdateOrderStatus(item, 'completed');
               }}
             >
               <Text style={[styles.actionBtnTxt, { color: '#FFF' }]}>✓ Approve & Complete</Text>
+            </TouchableOpacity>
+          );
+        }
+        if (status === 'COMPLETED' && item.seller_id && item.seller_id !== userId) {
+          return (
+            <TouchableOpacity
+              style={[
+                styles.actionBtn,
+                existingReview
+                  ? {
+                      backgroundColor: colors.surfaceMuted,
+                      borderWidth: 1,
+                      borderColor: colors.borderStrong,
+                    }
+                  : { backgroundColor: colors.brand },
+              ]}
+              activeOpacity={0.75}
+              onPress={(e) => {
+                e.stopPropagation();
+                openReviewModal(item);
+              }}
+            >
+              <Text
+                style={[
+                  styles.actionBtnTxt,
+                  existingReview ? { color: colors.text } : { color: colors.brandText },
+                ]}
+              >
+                {existingReview
+                  ? `★ Rated ${existingReview.rating.toFixed(1)} · Edit Review`
+                  : '★ Rate & Review Provider'}
+              </Text>
             </TouchableOpacity>
           );
         }
@@ -286,8 +425,8 @@ export default function OrdersScreen() {
             activeOpacity={0.7}
             onPress={(e) => {
               e.stopPropagation();
-              if (status === 'PENDING') handleUpdateOrderStatus(item.id, 'in_progress');
-              if (status === 'IN_PROGRESS') handleUpdateOrderStatus(item.id, 'delivered');
+              if (status === 'PENDING') handleUpdateOrderStatus(item, 'in_progress');
+              if (status === 'IN_PROGRESS') handleUpdateOrderStatus(item, 'delivered');
             }}
           >
             <Text
@@ -315,7 +454,6 @@ export default function OrdersScreen() {
           router.push({ pathname: '/order-detail', params: { id: item.id, viewRole: currentRole } });
         }}
       >
-        {/* Top Row: Thumbnail + Price + 2-Line Title (Fiverr iOS IMG_2122 layout) */}
         <View style={styles.cardBody}>
           {imgs.length > 0 ? (
             <Image source={{ uri: imgs[0] }} style={styles.serviceImg} />
@@ -332,7 +470,6 @@ export default function OrdersScreen() {
           </View>
         </View>
 
-        {/* Middle Row: Avatar + Counterparty + Status Pill */}
         <View style={styles.buyerRowWrapper}>
           <TouchableOpacity
             style={styles.buyerClickableArea}
@@ -395,7 +532,6 @@ export default function OrdersScreen() {
           </View>
         </View>
 
-        {/* Bottom Hairline + Date & More */}
         <View style={[styles.cardBottomRow, { borderTopColor: colors.divider }]}>
           <Text style={[styles.orderDateBold, { color: colors.text }]}>
             {formatDate(item.created_at)}
@@ -407,6 +543,12 @@ export default function OrdersScreen() {
       </TouchableOpacity>
     );
   };
+
+  const reviewProviderName =
+    reviewOrder?.seller?.display_name || reviewOrder?.seller?.full_name || 'Provider';
+  const isEditingExistingReview = Boolean(
+    reviewOrder?.seller_id && myReviewsByProvider[reviewOrder.seller_id]
+  );
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
@@ -431,7 +573,6 @@ export default function OrdersScreen() {
         </View>
       </View>
 
-      {/* Fiverr iOS Underline Tabs */}
       <View
         style={[
           styles.tabsWrapper,
@@ -489,6 +630,114 @@ export default function OrdersScreen() {
           )}
         />
       )}
+
+      {/* Buyer Star Rating & Comment Modal */}
+      <Modal
+        visible={Boolean(reviewOrder)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReviewOrder(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.reviewSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.reviewHeaderRow}>
+              <Text style={[styles.reviewTitle, { color: colors.text }]}>
+                {isEditingExistingReview ? 'Edit Provider Review' : 'Rate & Review Provider'}
+              </Text>
+              <TouchableOpacity onPress={() => setReviewOrder(null)}>
+                <Text style={[styles.reviewClose, { color: colors.textSecondary }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.reviewProviderLabel, { color: colors.text }]} numberOfLines={1}>
+              {reviewProviderName}
+            </Text>
+            <Text style={[styles.reviewServiceLabel, { color: colors.textSecondary }]} numberOfLines={2}>
+              {reviewOrder?.service?.title || 'Completed Service'}
+            </Text>
+
+            <View style={styles.starPickerRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <TouchableOpacity
+                  key={star}
+                  activeOpacity={0.75}
+                  onPress={() => setReviewRating(star)}
+                  style={styles.starHit}
+                  accessibilityLabel={`Rate ${star} out of 5 stars`}
+                >
+                  <StarButtonIcon
+                    filled={star <= reviewRating}
+                    size={32}
+                    color={star <= reviewRating ? '#FDCB02' : isDark ? '#52525B' : '#CBD5E1'}
+                  />
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.ratingLabelTxt, { color: colors.textSecondary }]}>
+              {reviewRating} / 5 stars
+            </Text>
+
+            <TextInput
+              style={[
+                styles.reviewInput,
+                {
+                  backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                  borderColor: colors.borderStrong,
+                  color: colors.text,
+                },
+              ]}
+              placeholder="Share your experience (optional, up to 1000 characters)..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              maxLength={1000}
+              value={reviewComment}
+              onChangeText={setReviewComment}
+            />
+            <Text style={[styles.charCounter, { color: colors.textMuted }]}>
+              {reviewComment.length}/1000
+            </Text>
+
+            <TouchableOpacity
+              style={[styles.reviewSubmitBtn, { backgroundColor: colors.brand }]}
+              disabled={savingReview || deletingReview}
+              onPress={handleSubmitReview}
+            >
+              {savingReview ? (
+                <ActivityIndicator color={colors.brandText} />
+              ) : (
+                <Text style={[styles.reviewSubmitTxt, { color: colors.brandText }]}>
+                  {isEditingExistingReview ? 'Update Review' : 'Submit Review'}
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.reviewFooterRow}>
+              <TouchableOpacity onPress={() => setReviewOrder(null)} style={{ paddingVertical: 8 }}>
+                <Text style={[styles.reviewCancelTxt, { color: colors.textSecondary }]}>
+                  Skip for now
+                </Text>
+              </TouchableOpacity>
+
+              {isEditingExistingReview && (
+                <TouchableOpacity
+                  disabled={savingReview || deletingReview}
+                  onPress={handleDeleteReview}
+                  style={{ paddingVertical: 8 }}
+                >
+                  <Text style={[styles.reviewDeleteTxt, { color: colors.danger }]}>
+                    {deletingReview ? 'Deleting...' : 'Delete Review'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -607,4 +856,53 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', marginTop: 80 },
   emptyTitle: { fontSize: 17, fontWeight: '700', marginBottom: 6 },
   emptySub: { fontSize: 14 },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  reviewSheet: {
+    width: '100%',
+    maxWidth: 440,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 22,
+  },
+  reviewHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  reviewTitle: { fontSize: 18, fontWeight: '800' },
+  reviewClose: { fontSize: 18, padding: 4 },
+  reviewProviderLabel: { fontSize: 15, fontWeight: '700' },
+  reviewServiceLabel: { fontSize: 12.5, marginTop: 2, marginBottom: 16 },
+  starPickerRow: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  starHit: { padding: 4 },
+  ratingLabelTxt: { textAlign: 'center', fontSize: 12.5, fontWeight: '600', marginTop: 6, marginBottom: 14 },
+  reviewInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 96,
+    fontSize: 13.5,
+    textAlignVertical: 'top',
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
+  charCounter: { textAlign: 'right', fontSize: 11, marginTop: 4, marginBottom: 14 },
+  reviewSubmitBtn: { paddingVertical: 13, borderRadius: 10, alignItems: 'center' },
+  reviewSubmitTxt: { fontSize: 14, fontWeight: '800' },
+  reviewFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  reviewCancelTxt: { fontSize: 13, fontWeight: '600' },
+  reviewDeleteTxt: { fontSize: 13, fontWeight: '700' },
 });

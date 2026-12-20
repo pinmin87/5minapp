@@ -1,6 +1,6 @@
-// app/service-detail.tsx (Fiverr-Inspired 3-Tier Package UI/UX + Buyer 5% Protection Fee + Pro WhatsApp Direct + Light/Dark Sync)
+// app/service-detail.tsx (Aligned with Real Supabase Schema + Cloud Save Package via lib/savedAndReviews + Real Provider Rating + Fiverr 3-Tier Package UI/UX + Light/Dark Sync)
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,6 +15,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {
+  fetchSavedPackageIds,
+  isPackageSavedLocally,
+  showFeedback,
+  subscribeSavedChanges,
+  toggleSavePackage,
+} from '../lib/savedAndReviews';
 import { supabase } from '../lib/supabase';
 import { useResponsiveUI, useTheme } from '../theme';
 
@@ -32,12 +39,16 @@ interface PackageTierInfo {
 
 const parseJsonArray = (val: any): string[] => {
   if (!val) return [];
-  if (Array.isArray(val)) return val;
-  try {
-    return JSON.parse(val);
-  } catch {
-    return [];
+  if (Array.isArray(val)) return val.map((v) => String(v || '').trim()).filter(Boolean);
+  const str = String(val).trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      const arr = JSON.parse(str);
+      if (Array.isArray(arr)) return arr.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {}
   }
+  return str.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
 const normalizeWhatsAppNumber = (raw: string): string => {
@@ -49,8 +60,44 @@ const normalizeWhatsAppNumber = (raw: string): string => {
   return digits;
 };
 
+const formatRevisions = (rev: any, fallback: string): string => {
+  if (rev === null || rev === undefined || rev === '') return fallback;
+  const n = Number(rev);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  if (n === 0) return 'No Revisions';
+  return `${Math.floor(n)} Revision${Math.floor(n) === 1 ? '' : 's'}`;
+};
+
+function HeartIcon({ saved, size, color }: { saved: boolean; size: number; color: string }) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: saved ? color : 'none',
+        stroke: color,
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block', flexShrink: 0 },
+      },
+      createElement('path' as any, {
+        d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
+      })
+    );
+  }
+  return (
+    <Text style={{ fontSize: size + 1, color, lineHeight: size + 2 }}>
+      {saved ? '♥\uFE0E' : '♡'}
+    </Text>
+  );
+}
+
 export default function ServiceDetailScreen() {
   const { id } = useLocalSearchParams();
+  const serviceId = Array.isArray(id) ? String(id[0] || '') : String(id || '');
   const navigation = useNavigation();
   const { colors, isDark } = useTheme();
   const { isDesktop, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
@@ -61,7 +108,11 @@ export default function ServiceDetailScreen() {
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [selectedTier, setSelectedTier] = useState<TierKey>('basic');
 
-  // Monetization rules from DB (with safe defaults: Buyer 5% min MYR 3 max MYR 30; Seller 12% / 8% / 5%)
+  // Cloud Saved Package state
+  const [isPackageSaved, setIsPackageSaved] = useState(false);
+  const savingPackageRef = useRef(false);
+
+  // Monetization rules from DB (real columns: buyer_fee_pct, buyer_fee_min_myr, buyer_fee_max_myr, comm_free_pct, comm_monthly_pct, comm_yearly_pct)
   const [feeRules, setFeeRules] = useState({
     buyerPct: 5,
     buyerMin: 3,
@@ -78,28 +129,58 @@ export default function ServiceDetailScreen() {
   const [contacting, setContacting] = useState(false);
   const [bannerAlert, setBannerAlert] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
+  const syncSavedPackageState = useCallback(async () => {
+    if (!serviceId) return;
+    setIsPackageSaved(isPackageSavedLocally(serviceId));
+    try {
+      const ids = await fetchSavedPackageIds();
+      setIsPackageSaved(ids.has(serviceId));
+    } catch {}
+  }, [serviceId]);
+
   useEffect(() => {
+    syncSavedPackageState();
+    const unsubSaved = subscribeSavedChanges(() => {
+      if (serviceId) setIsPackageSaved(isPackageSavedLocally(serviceId));
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      syncSavedPackageState();
+    });
+    return () => {
+      unsubSaved();
+      subscription.unsubscribe();
+    };
+  }, [serviceId, syncSavedPackageState]);
+
+  useEffect(() => {
+    let active = true;
     async function loadServiceAndSettings() {
-      if (!id) return;
+      if (!serviceId) {
+        if (active) setLoading(false);
+        return;
+      }
       try {
         const [svcRes, settingsRes] = await Promise.all([
-          supabase.from('services').select('*').eq('id', id).single(),
+          supabase.from('services').select('*').eq('id', serviceId).single(),
           supabase.from('monetization_settings').select('*').limit(1).maybeSingle(),
         ]);
 
         if (svcRes.error) throw svcRes.error;
         const svc = svcRes.data;
+        if (!active) return;
         setService(svc);
 
         if (settingsRes.data) {
           const s = settingsRes.data;
           setFeeRules({
-            buyerPct: Number(s.buyer_protection_pct ?? 5),
-            buyerMin: Number(s.buyer_protection_min ?? 3),
-            buyerMax: Number(s.buyer_protection_max ?? 30),
-            freeCommPct: Number(s.free_commission_pct ?? 12),
-            proMonthlyCommPct: Number(s.pro_monthly_commission_pct ?? 8),
-            proYearlyCommPct: Number(s.pro_yearly_commission_pct ?? 5),
+            buyerPct: Number(s.buyer_fee_pct ?? 5),
+            buyerMin: Number(s.buyer_fee_min_myr ?? 3),
+            buyerMax: Number(s.buyer_fee_max_myr ?? 30),
+            freeCommPct: Number(s.comm_free_pct ?? 12),
+            proMonthlyCommPct: Number(s.comm_monthly_pct ?? 8),
+            proYearlyCommPct: Number(s.comm_yearly_pct ?? 5),
           });
         }
 
@@ -109,16 +190,44 @@ export default function ServiceDetailScreen() {
             .select('*')
             .eq('id', svc.seller_id)
             .maybeSingle();
-          setSeller(prof || null);
+          if (active) setSeller(prof || null);
         }
       } catch (err: any) {
-        setBannerAlert({ type: 'error', text: `Failed to load service: ${err.message}` });
+        if (active) {
+          setBannerAlert({ type: 'error', text: `Failed to load service: ${err.message}` });
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     loadServiceAndSettings();
-  }, [id]);
+    return () => {
+      active = false;
+    };
+  }, [serviceId]);
+
+  const handleToggleSavePackage = useCallback(async () => {
+    if (!serviceId || savingPackageRef.current) return;
+    const next = !isPackageSaved;
+    savingPackageRef.current = true;
+    setIsPackageSaved(next);
+
+    try {
+      const res = await toggleSavePackage(serviceId, next);
+      if (!res.ok) {
+        setIsPackageSaved(!next);
+        showFeedback(
+          res.requiresAuth ? 'Sign In Required' : 'Could Not Save',
+          res.error || 'Please try again.'
+        );
+      }
+    } catch (err: any) {
+      setIsPackageSaved(!next);
+      showFeedback('Could Not Save', err?.message || 'Please try again.');
+    } finally {
+      savingPackageRef.current = false;
+    }
+  }, [serviceId, isPackageSaved]);
 
   const handleSafeBack = () => {
     if (navigation.canGoBack()) router.back();
@@ -141,10 +250,11 @@ export default function ServiceDetailScreen() {
     );
   }
 
-  // Build Fiverr 3-tier packages safely from service columns
+  // Build Fiverr 3-tier packages strictly from real services table columns
   const basicPrice = Number(service.price_lite) || 0;
-  const stdPrice = Number(service.price_standard ?? service.price_plus) || 0;
-  const premPrice = Number(service.price_premium ?? service.price_pro) || 0;
+  const stdPrice = Number(service.price_plus) || 0;
+  const premPrice = Number(service.price_pro) || 0;
+  const baseDeliveryDays = Number(service.delivery_days);
 
   const tiers: PackageTierInfo[] = [
     {
@@ -153,10 +263,9 @@ export default function ServiceDetailScreen() {
       price: basicPrice,
       description:
         service.desc_lite ||
-        service.lite_desc ||
         'Essential service package covering core scope and standard workmanship.',
-      deliveryDays: Number(service.delivery_lite ?? service.delivery_days ?? 2) || 2,
-      revisions: service.revisions_lite || '2 Revisions',
+      deliveryDays: Number.isFinite(baseDeliveryDays) && baseDeliveryDays > 0 ? baseDeliveryDays : 2,
+      revisions: formatRevisions(service.revisions, '2 Revisions'),
       features: [
         'Verified local specialist',
         'Standard materials / checklist included',
@@ -171,11 +280,10 @@ export default function ServiceDetailScreen() {
       label: 'Standard',
       price: stdPrice,
       description:
-        service.desc_standard ||
         service.desc_plus ||
         'Most popular option with extended coverage, priority scheduling, and full inspection.',
-      deliveryDays: Number(service.delivery_standard ?? service.delivery_plus ?? 3) || 3,
-      revisions: service.revisions_standard || '3 Revisions',
+      deliveryDays: Number.isFinite(baseDeliveryDays) && baseDeliveryDays > 0 ? baseDeliveryDays : 3,
+      revisions: formatRevisions(service.revisions, '3 Revisions'),
       features: [
         'Everything in Basic package',
         'Priority booking slot',
@@ -190,11 +298,10 @@ export default function ServiceDetailScreen() {
       label: 'Premium',
       price: premPrice,
       description:
-        service.desc_premium ||
         service.desc_pro ||
         'Complete VIP end-to-end service with comprehensive maintenance and dedicated support.',
-      deliveryDays: Number(service.delivery_premium ?? service.delivery_pro ?? 5) || 5,
-      revisions: service.revisions_premium || 'Unlimited Revisions',
+      deliveryDays: Number.isFinite(baseDeliveryDays) && baseDeliveryDays > 0 ? baseDeliveryDays : 5,
+      revisions: formatRevisions(service.revisions, 'Unlimited Revisions'),
       features: [
         'Everything in Standard package',
         'Full deep-clean / complete overhaul',
@@ -208,23 +315,42 @@ export default function ServiceDetailScreen() {
   const sellerName = seller?.display_name || seller?.full_name || 'Verified Pro';
   const cleanWa = normalizeWhatsAppNumber(seller?.whatsapp_number || '');
   const hasWhatsAppDirect = !!seller?.is_subscribed && cleanWa.length >= 8;
+  const isLicenseVerified = !!seller?.is_subscribed && !!seller?.license_verified;
 
-  // Buyer 5% Protection Fee calculation (min MYR 3, max MYR 30)
+  // Real Rating display (prefers provider review aggregate, falls back to service rating, never fakes 5.0)
+  const sellerRating = Number(seller?.rating ?? 0);
+  const sellerReviewCount = Number(seller?.review_count ?? 0);
+  const svcRating = Number(service.rating ?? 0);
+  const ratingDisplay =
+    Number.isFinite(sellerReviewCount) && sellerReviewCount > 0 && sellerRating > 0
+      ? `★ ${sellerRating.toFixed(1)} (${Math.floor(sellerReviewCount)})`
+      : Number.isFinite(svcRating) && svcRating > 0
+      ? `★ ${svcRating.toFixed(1)}`
+      : '☆ New (0)';
+
+  // Buyer Protection Fee calculation (from monetization_settings.buyer_fee_*)
   const rawBuyerFee = (currentTier.price * feeRules.buyerPct) / 100;
+  const flooredBuyerFee = Math.max(feeRules.buyerMin, rawBuyerFee);
   const buyerProtectionFee =
     currentTier.price > 0
-      ? Number(Math.min(feeRules.buyerMax, Math.max(feeRules.buyerMin, rawBuyerFee)).toFixed(2))
+      ? Number(
+          (feeRules.buyerMax > 0
+            ? Math.min(feeRules.buyerMax, flooredBuyerFee)
+            : flooredBuyerFee
+          ).toFixed(2)
+        )
       : 0;
   const totalPayable = Number((currentTier.price + buyerProtectionFee).toFixed(2));
 
-  // Seller tiered commission calculation (Free 12% / Pro Monthly 8% / Pro Yearly 5%)
+  // Seller tiered commission calculation (from monetization_settings.comm_*)
   const subPlan = (seller?.subscription_plan || 'free').toLowerCase();
   const sellerCommPct = !seller?.is_subscribed
     ? feeRules.freeCommPct
     : subPlan === 'yearly'
     ? feeRules.proYearlyCommPct
     : feeRules.proMonthlyCommPct;
-  const sellerNetPayout = Number((currentTier.price * (1 - sellerCommPct / 100)).toFixed(2));
+  const platformCommission = Number(((currentTier.price * sellerCommPct) / 100).toFixed(2));
+  const sellerNetPayout = Number((currentTier.price - platformCommission).toFixed(2));
 
   const handleOpenWhatsApp = () => {
     if (!hasWhatsAppDirect) return;
@@ -243,9 +369,14 @@ export default function ServiceDetailScreen() {
     if (contacting) return;
     setContacting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session) {
-        setBannerAlert({ type: 'error', text: 'Please sign in from the Profile tab to message this provider.' });
+        setBannerAlert({
+          type: 'error',
+          text: 'Please sign in from the Profile tab to message this provider.',
+        });
         setContacting(false);
         return;
       }
@@ -293,7 +424,9 @@ export default function ServiceDetailScreen() {
     setSubmittingOrder(true);
     setBannerAlert(null);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session) {
         setCheckoutVisible(false);
         setBannerAlert({ type: 'error', text: 'Please sign in first to place an order.' });
@@ -307,35 +440,23 @@ export default function ServiceDetailScreen() {
         return;
       }
 
-      const fullOrderPayload = {
+      const trimmedNotes = buyerNotes.trim();
+      const orderPayload = {
         buyer_id: session.user.id,
         seller_id: service.seller_id,
         service_id: service.id,
-        package_name: `${currentTier.label} Package`,
+        package_selected: `${currentTier.label} Package`,
         base_amount: currentTier.price,
-        buyer_fee: buyerProtectionFee,
+        buyer_service_fee: buyerProtectionFee,
+        platform_commission: platformCommission,
         price_paid: totalPayable,
         seller_net_payout: sellerNetPayout,
-        buyer_notes: buyerNotes.trim() || null,
+        requirements: trimmedNotes ? { notes: trimmedNotes } : null,
         status: 'pending',
       };
 
-      const { error: firstErr } = await supabase.from('orders').insert([fullOrderPayload]);
-      if (firstErr) {
-        // Fallback if optional metadata columns differ in table schema
-        const { error: fallbackErr } = await supabase.from('orders').insert([
-          {
-            buyer_id: session.user.id,
-            seller_id: service.seller_id,
-            service_id: service.id,
-            base_amount: currentTier.price,
-            price_paid: totalPayable,
-            seller_net_payout: sellerNetPayout,
-            status: 'pending',
-          },
-        ]);
-        if (fallbackErr) throw fallbackErr;
-      }
+      const { error } = await supabase.from('orders').insert([orderPayload]);
+      if (error) throw error;
 
       setCheckoutVisible(false);
       setBuyerNotes('');
@@ -353,6 +474,8 @@ export default function ServiceDetailScreen() {
       setSubmittingOrder(false);
     }
   };
+
+  const heartColor = isPackageSaved ? '#EF4444' : colors.text;
 
   // Reusable Fiverr 3-Tier Package Selector Card (rendered in Right Column on Desktop, Inline on Mobile)
   const renderPackageBox = () => (
@@ -496,6 +619,38 @@ export default function ServiceDetailScreen() {
             )}
           </TouchableOpacity>
         )}
+
+        {/* Save Package Action inside Desktop Card */}
+        {isDesktop && (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={isPackageSaved ? 'Remove package from saved' : 'Save package'}
+            accessibilityState={{ selected: isPackageSaved }}
+            onPress={handleToggleSavePackage}
+            style={[
+              styles.savePkgCardBtn,
+              {
+                borderColor: isPackageSaved ? 'rgba(239,68,68,0.4)' : colors.borderStrong,
+                backgroundColor: isPackageSaved
+                  ? isDark
+                    ? 'rgba(239,68,68,0.12)'
+                    : '#FEF2F2'
+                  : 'transparent',
+              },
+            ]}
+          >
+            <HeartIcon saved={isPackageSaved} size={16} color={heartColor} />
+            <Text
+              style={[
+                styles.savePkgCardTxt,
+                { color: isPackageSaved ? '#EF4444' : colors.text },
+              ]}
+            >
+              {isPackageSaved ? 'Saved to Favorites' : 'Save Package'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -514,9 +669,36 @@ export default function ServiceDetailScreen() {
             <Text style={[styles.backTxt, { color: colors.text }]}>← Back</Text>
           </TouchableOpacity>
           <Text style={[styles.topBarCategory, { color: colors.textSecondary }]} numberOfLines={1}>
-            {service.category || 'Local Service'}
+            {service.category_name || 'Local Service'}
           </Text>
-          <View style={{ width: 50 }} />
+          <TouchableOpacity
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={isPackageSaved ? 'Remove package from saved' : 'Save package'}
+            accessibilityState={{ selected: isPackageSaved }}
+            onPress={handleToggleSavePackage}
+            style={[
+              styles.saveHeaderPill,
+              {
+                borderColor: isPackageSaved ? 'rgba(239,68,68,0.45)' : colors.borderStrong,
+                backgroundColor: isPackageSaved
+                  ? isDark
+                    ? 'rgba(239,68,68,0.14)'
+                    : '#FEF2F2'
+                  : colors.surface,
+              },
+            ]}
+          >
+            <HeartIcon saved={isPackageSaved} size={15} color={heartColor} />
+            <Text
+              style={[
+                styles.saveHeaderPillTxt,
+                { color: isPackageSaved ? '#EF4444' : colors.text },
+              ]}
+            >
+              {isPackageSaved ? 'Saved' : 'Save'}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -594,7 +776,7 @@ export default function ServiceDetailScreen() {
                       <Text style={styles.proTagTxt}>👑 PRO</Text>
                     </View>
                   )}
-                  {seller?.license_verified && (
+                  {isLicenseVerified && (
                     <View style={[styles.licTag, { backgroundColor: colors.successSoft }]}>
                       <Text style={[styles.licTagTxt, { color: colors.success }]}>
                         🏅 VERIFIED
@@ -603,7 +785,7 @@ export default function ServiceDetailScreen() {
                   )}
                 </View>
                 <Text style={[styles.stripMeta, { color: colors.textSecondary }]}>
-                  ★ {service.rating || '5.0'} · 📍 {seller?.service_state || seller?.country || 'Malaysia'}
+                  {ratingDisplay} · 📍 {seller?.service_state || seller?.country || 'Malaysia'}
                 </Text>
               </View>
 
@@ -812,7 +994,7 @@ export default function ServiceDetailScreen() {
                 </View>
                 <View style={styles.feeLine}>
                   <Text style={[styles.feeLabel, { color: colors.textSecondary }]}>
-                    Buyer Protection Fee (5%)
+                    Buyer Protection Fee ({feeRules.buyerPct}%)
                   </Text>
                   <Text style={[styles.feeVal, { color: colors.text }]}>
                     MYR {buyerProtectionFee.toFixed(2)}
@@ -866,10 +1048,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
-  backBtn: { paddingVertical: 4 },
+  backBtn: { paddingVertical: 4, minWidth: 58, flexShrink: 0 },
   backTxt: { fontSize: 15, fontWeight: '800' },
-  topBarCategory: { fontSize: 12, fontWeight: '700', flex: 1, textAlign: 'center' },
+  topBarCategory: {
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+    textAlign: 'center',
+    paddingHorizontal: 4,
+  },
+  saveHeaderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  saveHeaderPillTxt: { fontSize: 12.5, fontWeight: '700' },
 
   alertStrip: { padding: 12, alignItems: 'center' },
   alertStripTxt: { fontSize: 13, fontWeight: '800', textAlign: 'center' },
@@ -1026,6 +1226,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   contactOutlineTxt: { fontSize: 14, fontWeight: '800' },
+  savePkgCardBtn: {
+    marginTop: 10,
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  savePkgCardTxt: { fontSize: 13.5, fontWeight: '700' },
 
   infoCard: {
     borderRadius: 14,
