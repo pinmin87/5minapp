@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Compact Profile Completeness under Avatar + Portfolio (Photo), Portfolio (Video) & Platform-Selectable Social/Website Links)
+// app/become-seller.tsx (Shortened Profile Completeness under Avatar + Portfolio (Photo), Portfolio (Video) & Platform-Selectable Social/Website Links)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -1809,7 +1809,7 @@ export default function BecomeSellerScreen() {
               ]}
             >
               <Text style={[styles.compactStrengthLabel, { color: secondaryText }]}>
-                Profile Completeness
+                Completeness
               </Text>
               <View style={[styles.compactProgressBg, { backgroundColor: colors.surfaceMuted }]}>
                 <View
@@ -3140,16 +3140,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 280,
   },
   compactStrengthLabel: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
   },
   compactProgressBg: {
@@ -3163,7 +3163,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   compactStrengthVal: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
   },
 
