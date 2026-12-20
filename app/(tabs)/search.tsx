@@ -1,6 +1,6 @@
-// app/(tabs)/search.tsx (Fiverr Web Pure White #FFFFFF Light Canvas + Centered 1220px Container + 24px Col / 32px Row Gaps + 4-Col 4:3 CSS Grid on Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting)
+// app/(tabs)/search.tsx (Fiverr Web Pure White #FFFFFF Light Canvas + 48 Cards Per Page Desktop Pagination + Centered 1220px Container + 24px Col / 32px Row Gaps + 4-Col 4:3 CSS Grid on Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting)
 import { router } from 'expo-router';
-import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -18,6 +18,8 @@ import {
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
 import { supabase } from '../../lib/supabase';
 import { FiverrServiceCard, useResponsiveUI, useTheme } from '../../theme';
+
+const DESKTOP_ITEMS_PER_PAGE = 48; // 4 columns x 12 rows per page on Web Desktop
 
 interface MidCategoryGroup {
   title: string;
@@ -532,6 +534,23 @@ const getPackagePriority = (item: any): number => {
   return 0;
 };
 
+// Build compact page numbers array (e.g. [1, '...', 4, 5, 6, '...', 12])
+const getPaginationRange = (current: number, total: number): (number | '...')[] => {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: (number | '...')[] = [1];
+  if (current > 3) pages.push('...');
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p++) {
+    pages.push(p);
+  }
+  if (current < total - 2) pages.push('...');
+  pages.push(total);
+  return pages;
+};
+
 // Hydration-safe viewport width so Expo Web reads the live browser width
 function useViewportWidth(): number {
   const nativeDim = useWindowDimensions();
@@ -625,12 +644,15 @@ export default function SearchDirectBrowseScreen() {
   const isDesktopOrLaptop = useIsDesktopOrLaptop(viewportWidth);
   const { isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
 
+  const mainScrollRef = useRef<ScrollView>(null);
   const [measuredGridWidth, setMeasuredGridWidth] = useState<number>(0);
 
   // Pure white #FFFFFF canvas in Light Mode matching Fiverr Web
   const pageBg = isDark ? colors.bg : '#FFFFFF';
 
   const isDesktopView = isDesktopOrLaptop || viewportWidth >= 1024;
+  const shouldPaginate = Platform.OS === 'web' && isDesktopView;
+
   const baseMaxWidth =
     typeof containerMaxWidth === 'number' && containerMaxWidth > 0 ? containerMaxWidth : 1200;
 
@@ -644,7 +666,7 @@ export default function SearchDirectBrowseScreen() {
     : 16;
   const pageMaxWidth = isDesktopView ? 1220 : baseMaxWidth;
 
-  // Normal list scroll clearance so last cards clear the floating 5-button tab bar comfortably
+  // Normal list scroll clearance so last cards / pagination clear the floating 5-button tab bar comfortably
   const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
 
   // Stop the open category view cleanly above the floating 5-button tab bar
@@ -704,6 +726,7 @@ export default function SearchDirectBrowseScreen() {
       : undefined;
 
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Applied filter category states
   const [selectedMainCat, setSelectedMainCat] = useState<string>('All');
@@ -739,13 +762,58 @@ export default function SearchDirectBrowseScreen() {
   const desktopPreviewMainObj =
     COMPLETE_CATEGORIES.find((c) => c.name === selectedMainCat) || COMPLETE_CATEGORIES[0];
 
+  // Reset to page 1 whenever tab, search query, category, filter, or sort changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    resultTab,
+    selectedMainCat,
+    selectedMidCat,
+    selectedSubCat,
+    searchQuery,
+    selectedRegion,
+    onlyVerified,
+    onlyOnline,
+    selectedLang,
+    maxBudget,
+    sortBy,
+  ]);
+
+  const currentListCount = resultTab === 'providers' ? providers.length : packages.length;
+  const totalPages = shouldPaginate
+    ? Math.max(1, Math.ceil(currentListCount / DESKTOP_ITEMS_PER_PAGE))
+    : 1;
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  const pagedProviders = useMemo(() => {
+    if (!shouldPaginate) return providers;
+    const startIdx = (safeCurrentPage - 1) * DESKTOP_ITEMS_PER_PAGE;
+    return providers.slice(startIdx, startIdx + DESKTOP_ITEMS_PER_PAGE);
+  }, [providers, shouldPaginate, safeCurrentPage]);
+
+  const pagedPackages = useMemo(() => {
+    if (!shouldPaginate) return packages;
+    const startIdx = (safeCurrentPage - 1) * DESKTOP_ITEMS_PER_PAGE;
+    return packages.slice(startIdx, startIdx + DESKTOP_ITEMS_PER_PAGE);
+  }, [packages, shouldPaginate, safeCurrentPage]);
+
   const providerRows = useMemo(() => {
     const rows: any[][] = [];
-    for (let i = 0; i < providers.length; i += providerCols) {
-      rows.push(providers.slice(i, i + providerCols));
+    for (let i = 0; i < pagedProviders.length; i += providerCols) {
+      rows.push(pagedProviders.slice(i, i + providerCols));
     }
     return rows;
-  }, [providers, providerCols]);
+  }, [pagedProviders, providerCols]);
+
+  const handleChangePage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.max(1, Math.min(totalPages, nextPage));
+      if (clamped === safeCurrentPage) return;
+      setCurrentPage(clamped);
+      mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+    },
+    [totalPages, safeCurrentPage]
+  );
 
   const fetchFilteredResults = useCallback(
     async (overrideKeyword?: string) => {
@@ -1034,6 +1102,7 @@ export default function SearchDirectBrowseScreen() {
     setMaxBudget('');
     setSortBy('Recommended');
     setDesktopCatsExpanded(false);
+    setCurrentPage(1);
     fetchFilteredResults('');
   };
 
@@ -1052,7 +1121,10 @@ export default function SearchDirectBrowseScreen() {
   const primaryText = isDark ? colors.text : '#222325';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
   const cardWidthPercent = isDesktopView ? '23.6%' : isTablet ? '31.8%' : '48%';
-  const currentListCount = resultTab === 'providers' ? providers.length : packages.length;
+
+  const pageStartItem =
+    currentListCount === 0 ? 0 : (safeCurrentPage - 1) * DESKTOP_ITEMS_PER_PAGE + 1;
+  const pageEndItem = Math.min(safeCurrentPage * DESKTOP_ITEMS_PER_PAGE, currentListCount);
 
   const activeCategoryDisplay =
     selectedSubCat !== 'All'
@@ -1096,7 +1168,7 @@ export default function SearchDirectBrowseScreen() {
             alignItems: 'start',
           },
         },
-        providers.map((prov) =>
+        pagedProviders.map((prov) =>
           createElement(
             'div' as any,
             {
@@ -1152,6 +1224,105 @@ export default function SearchDirectBrowseScreen() {
         })}
       </View>
     ));
+  };
+
+  // Fiverr-style Desktop Pagination Bar (shows only when > 48 results exist on Web Desktop)
+  const renderPaginationBar = () => {
+    if (!shouldPaginate || totalPages <= 1) return null;
+    const pageItems = getPaginationRange(safeCurrentPage, totalPages);
+
+    return (
+      <View style={[styles.paginationWrap, { borderTopColor: hairlineColor }]}>
+        <Text style={[styles.paginationMetaTxt, { color: secondaryText }]}>
+          Showing {pageStartItem}–{pageEndItem} of {currentListCount}
+        </Text>
+
+        <View style={styles.paginationControls}>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            disabled={safeCurrentPage === 1}
+            onPress={() => handleChangePage(safeCurrentPage - 1)}
+            style={[
+              styles.pageNavBtn,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.surface,
+              },
+              safeCurrentPage === 1 && styles.pageNavBtnDisabled,
+            ]}
+          >
+            <Text style={[styles.pageNavTxt, { color: primaryText }]}>‹ Prev</Text>
+          </TouchableOpacity>
+
+          {pageItems.map((entry, idx) =>
+            entry === '...' ? (
+              <Text
+                key={`ellipsis-${idx}`}
+                style={[styles.pageEllipsis, { color: colors.textMuted }]}
+              >
+                …
+              </Text>
+            ) : (
+              <TouchableOpacity
+                key={`page-${entry}`}
+                activeOpacity={0.8}
+                onPress={() => handleChangePage(entry)}
+                style={[
+                  styles.pageNumBtn,
+                  {
+                    borderColor:
+                      entry === safeCurrentPage
+                        ? isDark
+                          ? colors.brand
+                          : '#18181B'
+                        : 'transparent',
+                    backgroundColor:
+                      entry === safeCurrentPage
+                        ? isDark
+                          ? colors.brand
+                          : '#18181B'
+                        : 'transparent',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.pageNumTxt,
+                    {
+                      color:
+                        entry === safeCurrentPage
+                          ? isDark
+                            ? '#18181B'
+                            : '#FFFFFF'
+                          : primaryText,
+                    },
+                    entry === safeCurrentPage && { fontWeight: '800' },
+                  ]}
+                >
+                  {entry}
+                </Text>
+              </TouchableOpacity>
+            )
+          )}
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            disabled={safeCurrentPage === totalPages}
+            onPress={() => handleChangePage(safeCurrentPage + 1)}
+            style={[
+              styles.pageNavBtn,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.surface,
+              },
+              safeCurrentPage === totalPages && styles.pageNavBtnDisabled,
+            ]}
+          >
+            <Text style={[styles.pageNavTxt, { color: primaryText }]}>Next ›</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
   };
 
   return (
@@ -1534,6 +1705,7 @@ export default function SearchDirectBrowseScreen() {
       ) : (
         /* NORMAL BROWSE MODE: Filters + Pro Providers / Packages */
         <ScrollView
+          ref={mainScrollRef}
           style={[styles.mainScroll, { backgroundColor: pageBg }]}
           showsVerticalScrollIndicator={true}
           contentContainerStyle={{ paddingBottom: bottomClearance }}
@@ -1760,7 +1932,9 @@ export default function SearchDirectBrowseScreen() {
           >
             <View style={[styles.metaRowInner, { maxWidth: pageMaxWidth }]}>
               <Text style={[styles.countTxt, { color: secondaryText }]}>
-                {currentListCount}{' '}
+                {shouldPaginate && totalPages > 1
+                  ? `${pageStartItem}–${pageEndItem} of ${currentListCount} `
+                  : `${currentListCount} `}
                 {resultTab === 'providers'
                   ? currentListCount === 1
                     ? 'Pro provider'
@@ -1778,7 +1952,7 @@ export default function SearchDirectBrowseScreen() {
             </View>
           </View>
 
-          {/* Direct Cards Display: Airy Fiverr Web Pure White 4-Col 4:3 Cards OR Packages */}
+          {/* Direct Cards Display: Airy Fiverr Web Pure White 4-Col 4:3 Cards (48/page) OR Packages */}
           <View
             style={[
               styles.resultsContentWrap,
@@ -1836,17 +2010,20 @@ export default function SearchDirectBrowseScreen() {
                     </View>
                   </View>
                 ) : (
-                  <View
-                    style={styles.providersRowsContainer}
-                    onLayout={(e) => {
-                      const w = Math.round(e.nativeEvent.layout.width);
-                      if (w > 0 && Math.abs(w - measuredGridWidth) > 2) {
-                        setMeasuredGridWidth(w);
-                      }
-                    }}
-                  >
-                    {renderProvidersGrid()}
-                  </View>
+                  <>
+                    <View
+                      style={styles.providersRowsContainer}
+                      onLayout={(e) => {
+                        const w = Math.round(e.nativeEvent.layout.width);
+                        if (w > 0 && Math.abs(w - measuredGridWidth) > 2) {
+                          setMeasuredGridWidth(w);
+                        }
+                      }}
+                    >
+                      {renderProvidersGrid()}
+                    </View>
+                    {renderPaginationBar()}
+                  </>
                 )
               ) : packages.length === 0 ? (
                 <View
@@ -1887,19 +2064,22 @@ export default function SearchDirectBrowseScreen() {
                   </View>
                 </View>
               ) : (
-                <View style={styles.waterfallGrid}>
-                  {packages.map((item, idx) => (
-                    <FiverrServiceCard
-                      key={item.id}
-                      item={item}
-                      index={idx}
-                      widthStyle={{ width: cardWidthPercent }}
-                      onPress={() =>
-                        router.push({ pathname: '/service-detail', params: { id: item.id } })
-                      }
-                    />
-                  ))}
-                </View>
+                <>
+                  <View style={styles.waterfallGrid}>
+                    {pagedPackages.map((item, idx) => (
+                      <FiverrServiceCard
+                        key={item.id}
+                        item={item}
+                        index={idx}
+                        widthStyle={{ width: cardWidthPercent }}
+                        onPress={() =>
+                          router.push({ pathname: '/service-detail', params: { id: item.id } })
+                        }
+                      />
+                    ))}
+                  </View>
+                  {renderPaginationBar()}
+                </>
               )}
             </View>
           </View>
@@ -2821,6 +3001,59 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     gap: 10,
+  },
+
+  // Desktop Pagination Bar
+  paginationWrap: {
+    marginTop: 32,
+    paddingTop: 22,
+    paddingBottom: 12,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  paginationMetaTxt: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  paginationControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pageNavBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  pageNavBtnDisabled: {
+    opacity: 0.4,
+  },
+  pageNavTxt: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  pageNumBtn: {
+    minWidth: 36,
+    height: 36,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageNumTxt: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  pageEllipsis: {
+    paddingHorizontal: 4,
+    fontSize: 14,
+    fontWeight: '600',
   },
 
   emptyBox: {
