@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Cloud Save Provider & Packages + Real Star Ratings & Buyer Reviews Section + Pro Subscription Gating + Watermark & Lightbox Preserved)
+// app/public-profile.tsx (Unified Portfolio Photo/Video & Social Links Labels + Clean Rating Row + Compact Centered Action Pills + Cloud Save + Reviews + Pro Gating Preserved)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -79,13 +79,13 @@ const normalizeWhatsAppNumber = (raw: string): string => {
 
 const formatLinkLabel = (url: string, isVideo = false): string => {
   const lower = url.toLowerCase();
-  if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook Page';
-  if (lower.includes('instagram.com')) return 'Instagram Page';
-  if (lower.includes('tiktok.com')) return isVideo ? 'Watch TikTok Video' : 'TikTok Page';
-  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return isVideo ? 'Watch YouTube Video' : 'YouTube Channel';
-  if (lower.includes('drive.google.com')) return isVideo ? 'Watch Google Drive Video' : 'Google Drive Folder';
-  if (isVideo) return `Work Video: ${url.replace(/^https?:\/\//i, '').slice(0, 28)}`;
-  return url.replace(/^https?:\/\//i, '').slice(0, 36);
+  if (lower.includes('facebook.com') || lower.includes('fb.com')) return 'Facebook';
+  if (lower.includes('instagram.com') || lower.includes('instagr.am')) return 'Instagram';
+  if (lower.includes('tiktok.com')) return isVideo ? 'Watch TikTok Video' : 'TikTok';
+  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return isVideo ? 'Watch YouTube Video' : 'YouTube';
+  if (lower.includes('drive.google.com')) return isVideo ? 'Watch Google Drive Video' : 'Google Drive';
+  if (isVideo) return `Video: ${url.replace(/^https?:\/\//i, '').slice(0, 32)}`;
+  return url.replace(/^https?:\/\//i, '').slice(0, 38);
 };
 
 const formatReviewDate = (iso?: string): string => {
@@ -577,7 +577,7 @@ export default function PublicProfileScreen() {
     ]);
   };
 
-  // Core Subscription Flag: Unsubscribed providers cannot expose phone/WhatsApp, Past Work Photos, Social/Video Links, or Verification
+  // Core Subscription Flag: Unsubscribed providers cannot expose phone/WhatsApp, Portfolio (Photo/Video), Social & Website Links, or Verification
   const isPro = !!profile?.is_subscribed;
   const sellerName = profile?.display_name || profile?.full_name || 'Service Provider';
   const cleanWa = normalizeWhatsAppNumber(profile?.whatsapp_number || '');
@@ -1159,7 +1159,7 @@ export default function PublicProfileScreen() {
           </View>
         ) : null}
 
-        {/* Real Rating Strip (tappable to jump to Reviews tab) */}
+        {/* Clean Rating Strip (star + comment count only; tappable to jump to Reviews tab) */}
         <TouchableOpacity
           activeOpacity={0.75}
           style={styles.ratingRow}
@@ -1174,99 +1174,127 @@ export default function PublicProfileScreen() {
             {hasReviews ? avgRating.toFixed(1) : 'New'}
           </Text>
           <Text style={[styles.ratingCount, { color: colors.textMuted }]}>
-            ({reviewCount}) · 📍 {profile.service_state || 'Malaysia'}
+            ({reviewCount})
           </Text>
         </TouchableOpacity>
 
+        {/* Compact Centered Action Pills */}
         {isOwner ? (
-          <View style={{ width: '100%', gap: 10 }}>
-            <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
+          <View style={styles.ownerActionsWrap}>
+            <View style={styles.actionPillRow}>
               <TouchableOpacity
+                activeOpacity={0.8}
                 style={[
-                  styles.editBtn,
+                  styles.actionPill,
                   {
-                    flex: 1,
                     backgroundColor: colors.surfaceMuted,
                     borderColor: colors.borderStrong,
                   },
                 ]}
                 onPress={() => router.push('/become-seller')}
               >
-                <Text style={[styles.editBtnTxt, { color: primaryText }]}>
-                  ✏️ Edit Profile & Photos
+                <Text style={[styles.actionPillTxt, { color: primaryText }]}>
+                  ✏️ Edit Profile
                 </Text>
               </TouchableOpacity>
+
               <TouchableOpacity
-                style={[styles.contactBtn, { flex: 1, backgroundColor: colors.brand }]}
+                activeOpacity={0.85}
+                style={[
+                  styles.actionPill,
+                  {
+                    backgroundColor: colors.brand,
+                    borderColor: colors.brand,
+                  },
+                ]}
                 onPress={() => router.push('/(tabs)/explore')}
               >
-                <Text style={[styles.contactBtnTxt, { color: colors.brandText }]}>+ Add Package</Text>
+                <Text style={[styles.actionPillTxt, { color: colors.brandText, fontWeight: '800' }]}>
+                  + Add Package
+                </Text>
               </TouchableOpacity>
-            </View>
 
-            {!isPro ? (
-              <TouchableOpacity style={styles.ownerUpgradeBanner} onPress={() => router.push('/upgrade-pro')}>
-                <Text style={styles.ownerUpgradeTxt}>
-                  👑 Upgrade to Pro to Unlock WhatsApp Direct, Past Work Gallery, Social/Video Links & Verification →
-                </Text>
-              </TouchableOpacity>
-            ) : hasWhatsAppDirect ? (
-              <TouchableOpacity
-                style={styles.whatsappDirectBtn}
-                activeOpacity={0.85}
-                onPress={handleOpenWhatsApp}
-              >
-                <Text style={styles.whatsappDirectTxt}>
-                  💬 WhatsApp Direct (+{cleanWa})
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity style={styles.ownerUpgradeBanner} onPress={() => router.push('/become-seller')}>
-                <Text style={styles.ownerUpgradeTxt}>
-                  Pro Active! Add your WhatsApp number in Edit Profile to show the button →
-                </Text>
-              </TouchableOpacity>
-            )}
+              {isPro && hasWhatsAppDirect ? (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`WhatsApp Direct +${cleanWa}`}
+                  style={[styles.actionPill, styles.actionPillWhatsapp]}
+                  onPress={handleOpenWhatsApp}
+                >
+                  <Text style={[styles.actionPillTxt, { color: '#FFFFFF', fontWeight: '700' }]}>
+                    💬 WhatsApp
+                  </Text>
+                </TouchableOpacity>
+              ) : isPro ? (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={[styles.actionPill, styles.actionPillDark]}
+                  onPress={() => router.push('/become-seller')}
+                >
+                  <Text style={[styles.actionPillTxt, { color: '#FDCB02', fontWeight: '700' }]}>
+                    💬 Add WhatsApp
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={[styles.actionPill, styles.actionPillDark]}
+                  onPress={() => router.push('/upgrade-pro')}
+                >
+                  <Text style={[styles.actionPillTxt, { color: '#FDCB02', fontWeight: '700' }]}>
+                    👑 Upgrade to Pro
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
         ) : (
-          <View style={[styles.visitorCtaRow, (isTablet || isDesktop) ? styles.visitorCtaRowWide : null]}>
+          <View style={styles.actionPillRow}>
             {/* WhatsApp Direct ONLY visible when provider is subscribed (isPro) */}
             {hasWhatsAppDirect && (
               <TouchableOpacity
-                style={[styles.whatsappDirectBtn, (isTablet || isDesktop) && { flex: 1 }]}
                 activeOpacity={0.85}
+                style={[styles.actionPill, styles.actionPillWhatsapp]}
                 onPress={handleOpenWhatsApp}
               >
-                <Text style={styles.whatsappDirectTxt}>💬 WhatsApp Direct</Text>
+                <Text style={[styles.actionPillTxt, { color: '#FFFFFF', fontWeight: '700' }]}>
+                  💬 WhatsApp
+                </Text>
               </TouchableOpacity>
             )}
 
             {/* In-App Website Chat is always available for both Free and Pro providers */}
             <TouchableOpacity
+              activeOpacity={0.85}
               style={[
-                styles.contactBtn,
-                (isTablet || isDesktop) && { flex: 1 },
+                styles.actionPill,
                 hasWhatsAppDirect
                   ? {
                       backgroundColor: colors.surfaceMuted,
-                      borderWidth: 1,
                       borderColor: colors.borderStrong,
                     }
-                  : { backgroundColor: colors.brand },
+                  : {
+                      backgroundColor: colors.brand,
+                      borderColor: colors.brand,
+                    },
               ]}
               onPress={handleContactMe}
               disabled={contacting}
             >
               {contacting ? (
-                <ActivityIndicator color={colors.brandText} size="small" />
+                <ActivityIndicator color={hasWhatsAppDirect ? primaryText : colors.brandText} size="small" />
               ) : (
                 <Text
                   style={[
-                    styles.contactBtnTxt,
-                    { color: hasWhatsAppDirect ? primaryText : colors.brandText },
+                    styles.actionPillTxt,
+                    {
+                      color: hasWhatsAppDirect ? primaryText : colors.brandText,
+                      fontWeight: hasWhatsAppDirect ? '700' : '800',
+                    },
                   ]}
                 >
-                  {hasWhatsAppDirect ? 'Message in App' : 'Chat in App / Ask for Quote'}
+                  {hasWhatsAppDirect ? 'Message in App' : 'Chat / Ask for Quote'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -1349,7 +1377,7 @@ export default function PublicProfileScreen() {
             </View>
           </View>
 
-          {/* Public Approved Past Work Gallery (ONLY shown if provider is subscribed to Pro) */}
+          {/* Public Approved Portfolio (Photo) (ONLY shown if provider is subscribed to Pro) */}
           {isPro && approvedWorkGallery.length > 0 && (
             <View
               style={[
@@ -1363,7 +1391,7 @@ export default function PublicProfileScreen() {
             >
               <View style={styles.sectionHeaderInline}>
                 <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-                  Photos of Past Work ({approvedWorkGallery.length})
+                  Portfolio (Photo) ({approvedWorkGallery.length})
                 </Text>
                 <Text style={[styles.tapHintTxt, { color: colors.textMuted }]}>Tap to enlarge</Text>
               </View>
@@ -1386,7 +1414,7 @@ export default function PublicProfileScreen() {
                       openWatermarkedLightbox(
                         approvedWorkGallery,
                         idx,
-                        `${sellerName} · Past Work (${idx + 1}/${approvedWorkGallery.length})`
+                        `${sellerName} · Portfolio (Photo) (${idx + 1}/${approvedWorkGallery.length})`
                       )
                     }
                   >
@@ -1402,7 +1430,7 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* Owner-Only Newly Added Pending Work Photos Card (when Pro) */}
+          {/* Owner-Only Newly Added Pending Portfolio (Photo) Card (when Pro) */}
           {isOwner && isPro && pendingWorkGallery.length > 0 && (
             <View
               style={[
@@ -1416,7 +1444,7 @@ export default function PublicProfileScreen() {
             >
               <View style={styles.sectionHeaderInline}>
                 <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-                  New Photos ({pendingWorkGallery.length})
+                  New Portfolio (Photo) ({pendingWorkGallery.length})
                 </Text>
                 <View
                   style={[
@@ -1457,7 +1485,7 @@ export default function PublicProfileScreen() {
                       openWatermarkedLightbox(
                         pendingWorkGallery,
                         idx,
-                        `${sellerName} · New Photo (${idx + 1}/${pendingWorkGallery.length})`
+                        `${sellerName} · Portfolio (Photo) (${idx + 1}/${pendingWorkGallery.length})`
                       )
                     }
                   >
@@ -1473,7 +1501,7 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* Owner-Only Notice if Unsubscribed Provider Uploaded Past Work Photos */}
+          {/* Owner-Only Notice if Unsubscribed Provider Uploaded Portfolio (Photo) */}
           {isOwner && !isPro && totalSavedWorkPhotos > 0 && (
             <View
               style={[
@@ -1487,7 +1515,7 @@ export default function PublicProfileScreen() {
             >
               <View style={styles.sectionHeaderInline}>
                 <Text style={[styles.sectionTitle, { color: primaryText, marginBottom: 0 }]}>
-                  Photos of Past Work ({totalSavedWorkPhotos} saved)
+                  Portfolio (Photo) ({totalSavedWorkPhotos} saved)
                 </Text>
                 <View
                   style={[
@@ -1506,7 +1534,7 @@ export default function PublicProfileScreen() {
                 </View>
               </View>
               <Text style={[styles.ownerReviewSubTxt, { color: secondaryText }]}>
-                Hidden from visitors on the Free plan. Subscribe to Pro to display your past work gallery publicly.
+                Hidden from visitors on the Free plan. Subscribe to Pro to display your Portfolio (Photo) publicly.
               </Text>
             </View>
           )}
@@ -1528,7 +1556,7 @@ export default function PublicProfileScreen() {
             </Text>
           </View>
 
-          {/* Services Offered, Service Hours, Main Skills & Languages */}
+          {/* Services Offered, Service Hours, Main Skills, Languages, Portfolio (Video) & Social Links */}
           <View
             style={[
               styles.aboutSection,
@@ -1582,11 +1610,40 @@ export default function PublicProfileScreen() {
               {displayLangs.length > 0 ? displayLangs.join('  •  ') : 'English'}
             </Text>
 
-            {/* Social / Website Links & Work Video Links: ONLY shown if provider is subscribed (isPro) */}
-            {isPro && hasAnyExternalLinks && (
+            {/* Portfolio (Video): ONLY shown if provider is subscribed (isPro) */}
+            {isPro && videoWorkLinks.length > 0 && (
               <>
                 <View style={[styles.divider, { backgroundColor: hairline }]} />
-                <Text style={[styles.sectionTitle, { color: primaryText }]}>Links & Work Videos</Text>
+                <Text style={[styles.sectionTitle, { color: primaryText }]}>
+                  Portfolio (Video) ({videoWorkLinks.length})
+                </Text>
+                <View style={{ gap: 8 }}>
+                  {videoWorkLinks.map((vlnk, idx) => (
+                    <TouchableOpacity
+                      key={`vid_${idx}`}
+                      style={[
+                        styles.linkRowBtn,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                      ]}
+                      onPress={() => openSafeUrl(vlnk)}
+                    >
+                      <Text style={[styles.linkRowTxt, { color: primaryText }]} numberOfLines={1}>
+                        🎬 {formatLinkLabel(vlnk, true)}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {/* Social & Website Links: ONLY shown if provider is subscribed (isPro) */}
+            {isPro && socialLinks.length > 0 && (
+              <>
+                <View style={[styles.divider, { backgroundColor: hairline }]} />
+                <Text style={[styles.sectionTitle, { color: primaryText }]}>
+                  Social & Website Links ({socialLinks.length})
+                </Text>
                 <View style={{ gap: 8 }}>
                   {socialLinks.map((lnk, idx) => (
                     <TouchableOpacity
@@ -1597,23 +1654,8 @@ export default function PublicProfileScreen() {
                       ]}
                       onPress={() => openSafeUrl(lnk)}
                     >
-                      <Text style={[styles.linkRowTxt, { color: primaryText }]}>
+                      <Text style={[styles.linkRowTxt, { color: primaryText }]} numberOfLines={1}>
                         🔗 {formatLinkLabel(lnk, false)}
-                      </Text>
-                      <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
-                    </TouchableOpacity>
-                  ))}
-                  {videoWorkLinks.map((vlnk, idx) => (
-                    <TouchableOpacity
-                      key={`vid_${idx}`}
-                      style={[
-                        styles.linkRowBtn,
-                        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                      ]}
-                      onPress={() => openSafeUrl(vlnk)}
-                    >
-                      <Text style={[styles.linkRowTxt, { color: primaryText }]}>
-                        🎬 {formatLinkLabel(vlnk, true)}
                       </Text>
                       <Text style={{ color: colors.textMuted, fontWeight: '700' }}>›</Text>
                     </TouchableOpacity>
@@ -1634,7 +1676,7 @@ export default function PublicProfileScreen() {
                   onPress={() => router.push('/upgrade-pro')}
                 >
                   <Text style={[styles.linkRowTxt, { color: secondaryText, flex: 1 }]}>
-                    👑 Social & Work Video Links are hidden on Free Plan · Tap to Unlock
+                    👑 Portfolio (Video) & Social & Website Links are hidden on Free Plan · Tap to Unlock
                   </Text>
                   <Text style={{ color: primaryText, fontWeight: '700' }}>›</Text>
                 </TouchableOpacity>
@@ -1862,7 +1904,7 @@ export default function PublicProfileScreen() {
             <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20 }}>
               <Text style={{ fontSize: 30, marginBottom: 8 }}>📦</Text>
               <Text style={{ fontSize: 14, fontWeight: '600', color: secondaryText, textAlign: 'center' }}>
-                No fixed packages listed yet. Tap Chat in App above to request a custom quote.
+                No fixed packages listed yet. Tap Chat above to request a custom quote.
               </Text>
             </View>
           ) : null
@@ -2057,8 +2099,8 @@ const styles = StyleSheet.create({
   profileCard: {
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 22,
+    paddingTop: 22,
+    paddingBottom: 20,
     borderBottomWidth: 1,
   },
   avatarWrapper: { position: 'relative', marginBottom: 12 },
@@ -2122,50 +2164,45 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 10,
   },
-  catStripTxt: { fontSize: 12, fontWeight: '700' },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 18 },
+  catStripTxt: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 14 },
   ratingScore: { fontSize: 14, fontWeight: '800' },
   ratingCount: { fontSize: 13, fontWeight: '500' },
 
-  visitorCtaRow: { width: '100%', gap: 10 },
-  visitorCtaRowWide: { flexDirection: 'row' },
-  whatsappDirectBtn: {
-    backgroundColor: '#25D366',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+  // Compact Centered Action Pills (Owner & Visitor)
+  ownerActionsWrap: {
+    alignItems: 'center',
     width: '100%',
-    alignItems: 'center',
+  },
+  actionPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'center',
-  },
-  whatsappDirectTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  contactBtn: {
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    width: '100%',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
   },
-  contactBtnTxt: { fontSize: 15, fontWeight: '800' },
-  editBtn: {
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  editBtnTxt: { fontSize: 13, fontWeight: '700' },
-  ownerUpgradeBanner: {
-    backgroundColor: '#18181B',
-    paddingVertical: 12,
+  actionPill: {
+    paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#FDCB02',
+    borderRadius: 999,
+    borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 34,
   },
-  ownerUpgradeTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '800', textAlign: 'center', lineHeight: 17 },
+  actionPillWhatsapp: {
+    backgroundColor: '#25D366',
+    borderColor: '#25D366',
+  },
+  actionPillDark: {
+    backgroundColor: '#18181B',
+    borderColor: '#FDCB02',
+  },
+  actionPillTxt: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    letterSpacing: -0.1,
+  },
 
   sectionTabsBar: {
     borderBottomWidth: 1,
@@ -2415,8 +2452,9 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 10,
     borderWidth: 1,
+    gap: 10,
   },
-  linkRowTxt: { fontSize: 14, fontWeight: '600' },
+  linkRowTxt: { fontSize: 14, fontWeight: '600', flex: 1 },
 
   statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
   statusPillTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
