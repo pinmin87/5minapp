@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Added Public Preview Buttons + Collapsible Area Selector + Shortened Profile Completeness + Portfolio Photo/Video + Platform-Selectable Social/Website Links)
+// app/become-seller.tsx (Compact Bottom Preview/Save Pills + Push Navigation so Back Returns to Edit + Removed Header Preview Button + Collapsible Area Selector + Shortened Profile Completeness)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -1678,7 +1678,8 @@ export default function BecomeSellerScreen() {
       }
 
       writeCachedProfile({ ...(initialCached || {}), ...baseUpdates });
-      router.replace({ pathname: '/public-profile', params: { id: session.user.id } });
+      setLoading(false);
+      router.push({ pathname: '/public-profile', params: { id: session.user.id } });
     } catch (err: any) {
       showBanner('error', `Save failed: ${err.message}`);
       setLoading(false);
@@ -1748,23 +1749,7 @@ export default function BecomeSellerScreen() {
         <Text style={[styles.headerTitle, { color: primaryText }]} numberOfLines={1}>
           Service Provider Profile
         </Text>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Preview public profile"
-          style={[
-            styles.previewHeaderBtn,
-            {
-              backgroundColor: colors.surfaceMuted,
-              borderColor: colors.borderStrong,
-            },
-            (!userId || loading) && { opacity: 0.5 },
-          ]}
-          onPress={handlePreviewProfile}
-          disabled={!userId || loading}
-        >
-          <Text style={[styles.previewHeaderTxt, { color: primaryText }]}>👁 Preview</Text>
-        </TouchableOpacity>
+        <View style={{ width: 60 }} />
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -3248,7 +3233,7 @@ export default function BecomeSellerScreen() {
 
             <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
               {loading ? (
-                <ActivityIndicator color="#18181B" />
+                <ActivityIndicator size="small" color="#18181B" />
               ) : (
                 <Text style={styles.submitBtnTxt}>Save & View My Page</Text>
               )}
@@ -3273,7 +3258,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
   },
-  backBtn: { paddingVertical: 4, minWidth: 74, alignItems: 'flex-start', flexShrink: 0 },
+  backBtn: { paddingVertical: 4, minWidth: 60, alignItems: 'flex-start', flexShrink: 0 },
   backTxt: { fontSize: 15, fontWeight: '700' },
   headerTitle: {
     fontSize: 16,
@@ -3283,16 +3268,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginHorizontal: 6,
   },
-  previewHeaderBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    minWidth: 74,
-    alignItems: 'center',
-    flexShrink: 0,
-  },
-  previewHeaderTxt: { fontSize: 12, fontWeight: '700' },
   scroll: { padding: 18 },
   fullWidthWrapper: { width: '100%' },
 
@@ -3722,14 +3697,32 @@ const styles = StyleSheet.create({
   verifyBadgeTxt: { fontSize: 10, fontWeight: '800' },
   uploadDocBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1 },
   uploadDocBtnTxt: { fontSize: 12, fontWeight: '700' },
-  bottomActionsWrap: { marginTop: 24, gap: 10 },
+  bottomActionsWrap: {
+    marginTop: 22,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
   previewBottomBtn: {
-    padding: 15,
-    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    minHeight: 40,
+    borderRadius: 999,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  previewBottomBtnTxt: { fontSize: 14, fontWeight: '700' },
-  submitBtn: { backgroundColor: '#FDCB02', padding: 17, borderRadius: 12, alignItems: 'center' },
-  submitBtnTxt: { fontSize: 15, fontWeight: '800', color: '#18181B' },
+  previewBottomBtnTxt: { fontSize: 13, fontWeight: '700' },
+  submitBtn: {
+    backgroundColor: '#FDCB02',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    minHeight: 40,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitBtnTxt: { fontSize: 13, fontWeight: '800', color: '#18181B' },
 });
