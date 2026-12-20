@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Fiverr Web Comfortable 4:3 Vertical Card for Desktop/Tablet Grids + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Bare Fiverr Overlay Heart + Calm Fallback Tile + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Fiverr Web Pure White 4:3 Vertical Card with Star/Comment + Service Area on the Same Row + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -332,8 +332,8 @@ export default function SubscribedProviderCard({
     const vBadgeInset = isTight ? 7 : 9;
     const vHeadlineFont = isTight ? 12 : isMedium ? 13.5 : 14.5;
     const vHeadlineLH = isTight ? 16.5 : isMedium ? 19 : 20.5;
-    const vRatingFont = isTight ? 11 : isMedium ? 12 : 13;
-    const vStarSize = isTight ? 11 : isMedium ? 12.5 : 13.5;
+    const vRatingFont = isTight ? 11 : isMedium ? 11.5 : 12;
+    const vStarSize = isTight ? 11 : isMedium ? 12 : 13;
     const vHeartBtnSize = isTight ? 26 : 30;
     const vHeartSize = isTight ? 17 : isMedium ? 19 : 21;
     const vMetaFont = isTight ? 10 : isMedium ? 11 : 11.5;
@@ -506,51 +506,50 @@ export default function SubscribedProviderCard({
             {shortHeadline}
           </Text>
 
-          {/* Row 2: Star Rating & Comment Count Slot */}
-          <View style={[styles.verticalRatingRow, { marginTop: isTight ? 5 : 7 }]}>
-            <StarIcon
-              filled={hasRating}
-              size={vStarSize}
-              color={hasRating ? starActiveColor : starMutedColor}
-            />
-            <Text
-              style={[
-                styles.ratingScoreTxt,
-                {
-                  fontSize: vRatingFont,
-                  color: hasRating ? primaryText : mutedText,
-                  fontWeight: hasRating ? '700' : '600',
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {ratingText}
-            </Text>
-            <Text
-              style={[
-                styles.ratingCountTxt,
-                {
-                  fontSize: vRatingFont,
-                  color: isDark ? colors.textSecondary : '#74767E',
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {commentCountText}
-            </Text>
-          </View>
-
-          {/* Row 3: Service Area + Subtle Verification Tag (inline wrap, zero truncation) */}
+          {/* Row 2: Star Rating & Comment Count + Service Area on the SAME Row */}
           <View
             style={[
-              styles.bottomMetaWrap,
+              styles.verticalInlineMetaRow,
               {
-                marginTop: isTight ? 6 : 7,
-                columnGap: 7,
-                rowGap: 4,
+                marginTop: isTight ? 5 : 6,
+                columnGap: 8,
+                rowGap: 3,
               },
             ]}
           >
+            <View style={styles.verticalRatingGroup}>
+              <StarIcon
+                filled={hasRating}
+                size={vStarSize}
+                color={hasRating ? starActiveColor : starMutedColor}
+              />
+              <Text
+                style={[
+                  styles.ratingScoreTxt,
+                  {
+                    fontSize: vRatingFont,
+                    color: hasRating ? primaryText : mutedText,
+                    fontWeight: hasRating ? '700' : '600',
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {ratingText}
+              </Text>
+              <Text
+                style={[
+                  styles.ratingCountTxt,
+                  {
+                    fontSize: vRatingFont,
+                    color: isDark ? colors.textSecondary : '#74767E',
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {commentCountText}
+              </Text>
+            </View>
+
             <Text
               style={[
                 styles.areaTxt,
@@ -563,7 +562,15 @@ export default function SubscribedProviderCard({
             >
               📍 {areaText}
             </Text>
+          </View>
 
+          {/* Row 3: Subtle Verification Badge */}
+          <View
+            style={[
+              styles.verticalVerifyRow,
+              { marginTop: isTight ? 5 : 6 },
+            ]}
+          >
             <View
               style={[
                 styles.verifyInlineTag,
@@ -965,11 +972,22 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     letterSpacing: -0.1,
   },
-  verticalRatingRow: {
+  verticalInlineMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  verticalRatingGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minWidth: 0,
+    gap: 3.5,
+    flexShrink: 0,
+  },
+  verticalVerifyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
   },
 
   // ===== Fiverr Mobile iOS Horizontal Card Styles =====
