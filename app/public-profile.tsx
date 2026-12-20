@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Removed Top Rating Row & Overview Reviews Section + Kept Reviews Tab + Unified Portfolio Photo/Video & Social Links Labels + Compact Centered Action Pills + Cloud Save + Pro Gating Preserved)
+// app/public-profile.tsx (Public Preview Mode + Removed Top Rating Row & Overview Reviews Section + Kept Reviews Tab + Unified Portfolio Photo/Video & Social Links Labels + Compact Centered Action Pills + Cloud Save + Pro Gating Preserved)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -231,8 +231,9 @@ function HeartIcon({
 }
 
 export default function PublicProfileScreen() {
-  const { id } = useLocalSearchParams();
+  const { id, preview } = useLocalSearchParams();
   const providerId = Array.isArray(id) ? String(id[0] || '') : String(id || '');
+  const previewParam = Array.isArray(preview) ? String(preview[0] || '') : String(preview || '');
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const { colors, isDark } = useTheme();
@@ -254,8 +255,13 @@ export default function PublicProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [contacting, setContacting] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isPublicPreview, setIsPublicPreview] = useState(previewParam === 'public');
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [activeSectionTab, setActiveSectionTab] = useState<'all' | 'reviews' | 'packages'>('all');
+
+  useEffect(() => {
+    setIsPublicPreview(previewParam === 'public');
+  }, [previewParam]);
 
   // Cloud Saved Provider & Package state
   const [isProviderSaved, setIsProviderSaved] = useState(false);
@@ -287,7 +293,11 @@ export default function PublicProfileScreen() {
     caption: '',
   });
 
-  const isOwner = Boolean(currentUserId && providerId && currentUserId === providerId);
+  // Only the actual profile owner can enter public preview mode
+  const isActualOwner = Boolean(currentUserId && providerId && currentUserId === providerId);
+  const isPreviewMode = isActualOwner && isPublicPreview;
+  const isOwner = isActualOwner && !isPreviewMode;
+
   const myReview = useMemo(
     () => (currentUserId ? reviews.find((r) => r.buyer_id === currentUserId) || null : null),
     [reviews, currentUserId]
@@ -442,7 +452,19 @@ export default function PublicProfileScreen() {
     }, [syncSavedState, loadReviews, loading, providerId])
   );
 
+  const handleExitPreview = () => {
+    if (previewParam === 'public' && navigation.canGoBack()) {
+      router.back();
+      return;
+    }
+    setIsPublicPreview(false);
+  };
+
   const handleToggleSaveProvider = useCallback(async () => {
+    if (isPreviewMode || isActualOwner) {
+      showToast('Preview mode: Buyers tap here to save your profile.');
+      return;
+    }
     if (!providerId || savingProviderRef.current) return;
     const next = !isProviderSaved;
     savingProviderRef.current = true;
@@ -465,10 +487,14 @@ export default function PublicProfileScreen() {
     } finally {
       savingProviderRef.current = false;
     }
-  }, [providerId, isProviderSaved, showToast]);
+  }, [isPreviewMode, isActualOwner, providerId, isProviderSaved, showToast]);
 
   const handleToggleSavePackage = useCallback(
     async (serviceId: string) => {
+      if (isPreviewMode || isActualOwner) {
+        showToast('Preview mode: Buyers tap here to save this package.');
+        return;
+      }
       if (!serviceId || savingPackageIdsRef.current.has(serviceId)) return;
       const nextSaved = !savedPackageIds.has(serviceId);
       savingPackageIdsRef.current.add(serviceId);
@@ -508,7 +534,7 @@ export default function PublicProfileScreen() {
         savingPackageIdsRef.current.delete(serviceId);
       }
     },
-    [savedPackageIds, showToast]
+    [isPreviewMode, isActualOwner, savedPackageIds, showToast]
   );
 
   const handleStartEditReview = () => {
@@ -519,6 +545,10 @@ export default function PublicProfileScreen() {
   };
 
   const handleSubmitReview = async () => {
+    if (isPreviewMode || isActualOwner) {
+      showToast('Preview mode: You cannot review your own profile.');
+      return;
+    }
     if (!providerId || submittingReview) return;
     setReviewError(null);
     setSubmittingReview(true);
@@ -545,6 +575,7 @@ export default function PublicProfileScreen() {
   };
 
   const performDeleteReview = async () => {
+    if (isPreviewMode || isActualOwner) return;
     if (!providerId || deletingReview) return;
     setReviewError(null);
     setDeletingReview(true);
@@ -565,6 +596,7 @@ export default function PublicProfileScreen() {
   };
 
   const handleConfirmDeleteReview = () => {
+    if (isPreviewMode || isActualOwner) return;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       if (window.confirm('Delete your rating and comment for this provider?')) {
         performDeleteReview();
@@ -585,6 +617,10 @@ export default function PublicProfileScreen() {
 
   const handleOpenWhatsApp = () => {
     if (!hasWhatsAppDirect) return;
+    if (isPreviewMode) {
+      showToast(`Preview mode: Opens WhatsApp (+${cleanWa}) for buyers.`);
+      return;
+    }
     const text = encodeURIComponent(
       `Hi ${sellerName}, I found your profile on 5minute and would like to ask for a quote.`
     );
@@ -599,7 +635,7 @@ export default function PublicProfileScreen() {
   const handleShareProfile = async () => {
     const shareUrl =
       Platform.OS === 'web' && typeof window !== 'undefined'
-        ? window.location.href
+        ? `${window.location.origin}/public-profile?id=${providerId}`
         : `https://5minapp.vercel.app/public-profile?id=${providerId}`;
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -614,6 +650,10 @@ export default function PublicProfileScreen() {
   };
 
   const handleContactMe = async () => {
+    if (isPreviewMode || isActualOwner) {
+      showToast('Preview mode: Buyers tap here to start an in-app chat.');
+      return;
+    }
     if (contacting) return;
     setContacting(true);
     try {
@@ -733,6 +773,7 @@ export default function PublicProfileScreen() {
     : !!(hasPublicLicenseInfo || hasTrainingInfo);
 
   const hasReviews = reviewCount > 0 && avgRating > 0;
+  const displayProviderSaved = isPreviewMode ? false : isProviderSaved;
 
   const renderReviewsSection = () => (
     <View
@@ -815,7 +856,7 @@ export default function PublicProfileScreen() {
         </View>
       </View>
 
-      {/* Visitor Review Composer / Existing Review Actions */}
+      {/* Visitor Review Composer / Preview Notice / Existing Review Actions */}
       {!isOwner && (
         <View
           key="review-composer"
@@ -827,7 +868,13 @@ export default function PublicProfileScreen() {
             },
           ]}
         >
-          {!currentUserId ? (
+          {isPreviewMode ? (
+            <View style={styles.previewComposerBox}>
+              <Text style={[styles.previewComposerTxt, { color: secondaryText }]}>
+                👁 Preview mode: Buyers will see the star rating & comment form here to review your service.
+              </Text>
+            </View>
+          ) : !currentUserId ? (
             <View style={styles.signInPromptRow}>
               <Text style={[styles.signInPromptTxt, { color: secondaryText }]}>
                 Sign in to give a star rating and leave a comment.
@@ -1000,7 +1047,7 @@ export default function PublicProfileScreen() {
           {reviews.map((rev, idx) => {
             const reviewerName =
               rev.buyer?.display_name || rev.buyer?.full_name || '5minute Buyer';
-            const isMine = Boolean(currentUserId && rev.buyer_id === currentUserId);
+            const isMine = !isPreviewMode && Boolean(currentUserId && rev.buyer_id === currentUserId);
             const wasEdited =
               Boolean(rev.updated_at && rev.created_at) &&
               Math.abs(new Date(rev.updated_at!).getTime() - new Date(rev.created_at).getTime()) >
@@ -1814,37 +1861,56 @@ export default function PublicProfileScreen() {
             {sellerName}
           </Text>
           <View style={styles.topNavActionsRow}>
+            {isOwner && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Preview as public"
+                style={[
+                  styles.saveTopPill,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={() => setIsPublicPreview(true)}
+              >
+                <Text style={[styles.saveTopPillTxt, { color: primaryText }]}>
+                  👁 Preview
+                </Text>
+              </TouchableOpacity>
+            )}
             {!isOwner && (
               <TouchableOpacity
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={isProviderSaved ? 'Remove from saved providers' : 'Save provider'}
-                accessibilityState={{ selected: isProviderSaved }}
+                accessibilityLabel={displayProviderSaved ? 'Remove from saved providers' : 'Save provider'}
+                accessibilityState={{ selected: displayProviderSaved }}
                 style={[
                   styles.saveTopPill,
                   {
-                    backgroundColor: isProviderSaved
+                    backgroundColor: displayProviderSaved
                       ? isDark
                         ? 'rgba(239,68,68,0.14)'
                         : '#FEF2F2'
                       : colors.surfaceMuted,
-                    borderColor: isProviderSaved ? 'rgba(239,68,68,0.45)' : colors.border,
+                    borderColor: displayProviderSaved ? 'rgba(239,68,68,0.45)' : colors.border,
                   },
                 ]}
                 onPress={handleToggleSaveProvider}
               >
                 <HeartIcon
-                  saved={isProviderSaved}
+                  saved={displayProviderSaved}
                   size={13.5}
-                  color={isProviderSaved ? '#EF4444' : primaryText}
+                  color={displayProviderSaved ? '#EF4444' : primaryText}
                 />
                 <Text
                   style={[
                     styles.saveTopPillTxt,
-                    { color: isProviderSaved ? '#EF4444' : primaryText },
+                    { color: displayProviderSaved ? '#EF4444' : primaryText },
                   ]}
                 >
-                  {isProviderSaved ? 'Saved' : 'Save'}
+                  {displayProviderSaved ? 'Saved' : 'Save'}
                 </Text>
               </TouchableOpacity>
             )}
@@ -1860,6 +1926,21 @@ export default function PublicProfileScreen() {
           </View>
         </View>
       </View>
+
+      {isPreviewMode && (
+        <View style={styles.previewBanner}>
+          <Text style={styles.previewBannerTxt} numberOfLines={2}>
+            👁 Public Preview · Viewing as a buyer (saved info only)
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={styles.previewExitBtn}
+            onPress={handleExitPreview}
+          >
+            <Text style={styles.previewExitBtnTxt}>Exit Preview</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {bannerMsg && (
         <View style={styles.toastBar}>
@@ -1889,7 +1970,7 @@ export default function PublicProfileScreen() {
         }
         renderItem={({ item }) => {
           const safeImgs = parseJsonArray(item.image_urls);
-          const pkgSaved = savedPackageIds.has(String(item.id));
+          const pkgSaved = isPreviewMode ? false : savedPackageIds.has(String(item.id));
           const svcRating = Number(item.rating ?? 0);
           const hasSvcRating = Number.isFinite(svcRating) && svcRating > 0;
           return (
@@ -2069,6 +2150,36 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     alignItems: 'center',
+  },
+  previewBanner: {
+    backgroundColor: '#18181B',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#FDCB02',
+  },
+  previewBannerTxt: {
+    color: '#FDCB02',
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+    lineHeight: 16,
+  },
+  previewExitBtn: {
+    backgroundColor: '#FDCB02',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  previewExitBtnTxt: {
+    color: '#18181B',
+    fontSize: 11.5,
+    fontWeight: '800',
   },
   toastBar: { backgroundColor: '#18181B', padding: 10, alignItems: 'center' },
   toastTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '800' },
@@ -2270,6 +2381,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     padding: 16,
+  },
+  previewComposerBox: {
+    paddingVertical: 4,
+  },
+  previewComposerTxt: {
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    fontWeight: '500',
   },
   signInPromptRow: {
     flexDirection: 'row',

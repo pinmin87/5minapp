@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Collapsible Area Selector + Shortened Profile Completeness + Portfolio Photo/Video + Platform-Selectable Social/Website Links)
+// app/become-seller.tsx (Added Public Preview Buttons + Collapsible Area Selector + Shortened Profile Completeness + Portfolio Photo/Video + Platform-Selectable Social/Website Links)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -1552,6 +1552,17 @@ export default function BecomeSellerScreen() {
     }
   };
 
+  const handlePreviewProfile = () => {
+    if (!userId) {
+      showBanner('error', 'Please sign in first to preview your public profile.');
+      return;
+    }
+    router.push({
+      pathname: '/public-profile',
+      params: { id: userId, preview: 'public' },
+    });
+  };
+
   const handleSubmit = async () => {
     setFeedback(null);
     if (!displayName.trim()) {
@@ -1734,8 +1745,26 @@ export default function BecomeSellerScreen() {
         <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
           <Text style={[styles.backTxt, { color: secondaryText }]}>← Back</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: primaryText }]}>Service Provider Profile</Text>
-        <View style={{ width: 60 }} />
+        <Text style={[styles.headerTitle, { color: primaryText }]} numberOfLines={1}>
+          Service Provider Profile
+        </Text>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Preview public profile"
+          style={[
+            styles.previewHeaderBtn,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderColor: colors.borderStrong,
+            },
+            (!userId || loading) && { opacity: 0.5 },
+          ]}
+          onPress={handlePreviewProfile}
+          disabled={!userId || loading}
+        >
+          <Text style={[styles.previewHeaderTxt, { color: primaryText }]}>👁 Preview</Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -3198,13 +3227,33 @@ export default function BecomeSellerScreen() {
             />
           </View>
 
-          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
-            {loading ? (
-              <ActivityIndicator color="#18181B" />
-            ) : (
-              <Text style={styles.submitBtnTxt}>Save & View My Page</Text>
-            )}
-          </TouchableOpacity>
+          <View style={styles.bottomActionsWrap}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                styles.previewBottomBtn,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderStrong,
+                },
+                (!userId || loading) && { opacity: 0.5 },
+              ]}
+              onPress={handlePreviewProfile}
+              disabled={!userId || loading}
+            >
+              <Text style={[styles.previewBottomBtnTxt, { color: primaryText }]}>
+                👁 Preview Public Profile
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
+              {loading ? (
+                <ActivityIndicator color="#18181B" />
+              ) : (
+                <Text style={styles.submitBtnTxt}>Save & View My Page</Text>
+              )}
+            </TouchableOpacity>
+          </View>
 
           <View style={{ height: 130, width: '100%' }} />
         </View>
@@ -3220,13 +3269,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     borderBottomWidth: 1,
   },
-  backBtn: { paddingVertical: 4 },
+  backBtn: { paddingVertical: 4, minWidth: 74, alignItems: 'flex-start', flexShrink: 0 },
   backTxt: { fontSize: 15, fontWeight: '700' },
-  headerTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 6,
+  },
+  previewHeaderBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    minWidth: 74,
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  previewHeaderTxt: { fontSize: 12, fontWeight: '700' },
   scroll: { padding: 18 },
   fullWidthWrapper: { width: '100%' },
 
@@ -3656,6 +3722,14 @@ const styles = StyleSheet.create({
   verifyBadgeTxt: { fontSize: 10, fontWeight: '800' },
   uploadDocBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1 },
   uploadDocBtnTxt: { fontSize: 12, fontWeight: '700' },
-  submitBtn: { backgroundColor: '#FDCB02', padding: 17, borderRadius: 12, alignItems: 'center', marginTop: 24 },
+  bottomActionsWrap: { marginTop: 24, gap: 10 },
+  previewBottomBtn: {
+    padding: 15,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  previewBottomBtnTxt: { fontSize: 14, fontWeight: '700' },
+  submitBtn: { backgroundColor: '#FDCB02', padding: 17, borderRadius: 12, alignItems: 'center' },
   submitBtnTxt: { fontSize: 15, fontWeight: '800', color: '#18181B' },
 });
