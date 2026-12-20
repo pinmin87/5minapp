@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Desktop: Home Top-Left Aligned + Other 4 Tabs Top-Center + Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged)
+// app/(tabs)/_layout.tsx (Desktop: Home Top-Left Auto-Minimize + Other 4 Tabs Top-Center Always Expanded (No Scroll Minimize) + Mobile/Tablet Completely Unchanged)
 import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -346,7 +346,7 @@ function getDeviceTabProfile(
   const barHeight = isWideDesktop ? 48 : 46;
   const expandedWidth = isWideDesktop ? 268 : 250;
 
-  // 6a. Home page ('index'): Top-left pill aligned with Popular services left edge & subtitle baseline
+  // 6a. Home page ('index'): Top-left pill aligned with Popular services left edge & subtitle baseline, auto-minimizes on scroll down OR up
   if (isHomeRoute) {
     const contentWidth = 1130;
     const leftInset = Math.max(20, Math.round((safeW - contentWidth) / 2));
@@ -376,12 +376,12 @@ function getDeviceTabProfile(
     };
   }
 
-  // 6b. Other 4 tabs ('inbox', 'search', 'orders', 'two'): Top-center pill, minimizes in place at top-center on scroll down OR up
+  // 6b. Other 4 tabs ('inbox', 'search', 'orders', 'two'): Top-center pill, ALWAYS expanded (no scroll-to-minimize)
   const topInset = isWideDesktop ? 12 : 11;
   return {
     tier: 'desktop',
     positionMode: 'top',
-    canMinimize: true,
+    canMinimize: false,
     barHeight,
     minimizedSize: barHeight,
     pillSize: isWideDesktop ? 36 : 34,
@@ -394,11 +394,11 @@ function getDeviceTabProfile(
     topInset,
     webBottomCss: '',
     webTopCss: `${topInset}px`,
-    scrollTriggerPx: 14,
-    minContainerPx: 220,
-    minScrollableGapPx: 36,
-    expandCooldownMs: 550,
-    minimizeDurationMs: 210,
+    scrollTriggerPx: 9999,
+    minContainerPx: 9999,
+    minScrollableGapPx: 9999,
+    expandCooldownMs: 0,
+    minimizeDurationMs: 0,
     expandSpringSpeed: 18,
   };
 }
