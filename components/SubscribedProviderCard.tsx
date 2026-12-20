@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Fiverr Web Pure White 4:3 Vertical Card with 1-Town Area + Wider 18px Rating/Area Gap on Web Only + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Fiverr Web Pure White 4:3 Vertical Card with 2-Area Smart Fit + 16px Rating/Area Gap on Web Only + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -273,9 +273,12 @@ export default function SubscribedProviderCard({
   const ratingText = hasRating ? rawRating.toFixed(1) : 'New';
   const commentCountText = `(${safeCount})`;
 
-  // On Web desktop vertical cards, show 1 town + remaining count (+N) so Star/Comment & Area stay cleanly on one row
+  // On Web desktop vertical cards, show up to 2 areas (+N) when width permits,
+  // with a character-length guard so unusually long names drop cleanly to 1 area instead of wrapping
   const maxAreasShown = isWebVertical
-    ? 1
+    ? gridWidth === 0 || gridWidth >= 250
+      ? 2
+      : 1
     : isVertical
     ? gridWidth === 0 || gridWidth >= 265
       ? 2
@@ -288,8 +291,20 @@ export default function SubscribedProviderCard({
   const stateLabel = (provider.service_state || '').trim();
   let areaText = stateLabel || 'Malaysia';
   if (areas.length > 0) {
-    const topAreas = areas.slice(0, maxAreasShown).join(', ');
-    const extraCount = areas.length > maxAreasShown ? ` +${areas.length - maxAreasShown}` : '';
+    let countToShow = maxAreasShown;
+    if (isWebVertical && countToShow > 1 && areas.length > 1) {
+      const twoAreas = areas.slice(0, 2).join(', ');
+      const twoExtra = areas.length > 2 ? ` +${areas.length - 2}` : '';
+      const candidateTwo = stateLabel
+        ? `${stateLabel} · ${twoAreas}${twoExtra}`
+        : `${twoAreas}${twoExtra}`;
+      const maxLen = gridWidth === 0 || gridWidth >= 275 ? 42 : 34;
+      if (candidateTwo.length > maxLen) {
+        countToShow = 1;
+      }
+    }
+    const topAreas = areas.slice(0, countToShow).join(', ');
+    const extraCount = areas.length > countToShow ? ` +${areas.length - countToShow}` : '';
     areaText = stateLabel ? `${stateLabel} · ${topAreas}${extraCount}` : `${topAreas}${extraCount}`;
   }
 
@@ -336,23 +351,55 @@ export default function SubscribedProviderCard({
     const vBadgeInset = isTight ? 7 : 9;
     const vHeadlineFont = isTight ? 12 : isMedium ? 13.5 : 14.5;
     const vHeadlineLH = isTight ? 16.5 : isMedium ? 19 : 20.5;
-    const vRatingFont = isTight ? 11 : isMedium ? 11.5 : 12;
-    const vStarSize = isTight ? 11 : isMedium ? 12 : 13;
+    const vRatingFont = isWebVertical
+      ? isTight
+        ? 10
+        : 10.5
+      : isTight
+      ? 11
+      : isMedium
+      ? 11.5
+      : 12;
+    const vStarSize = isWebVertical
+      ? isTight
+        ? 10.5
+        : 11.5
+      : isTight
+      ? 11
+      : isMedium
+      ? 12
+      : 13;
     const vHeartBtnSize = isTight ? 26 : 30;
     const vHeartSize = isTight ? 17 : isMedium ? 19 : 21;
-    const vMetaFont = isTight ? 10 : isMedium ? 11 : 11.5;
-    const vMetaLH = isTight ? 13.5 : isMedium ? 15 : 16;
+    const vMetaFont = isWebVertical
+      ? isTight
+        ? 9.5
+        : 10
+      : isTight
+      ? 10
+      : isMedium
+      ? 11
+      : 11.5;
+    const vMetaLH = isWebVertical
+      ? isTight
+        ? 13
+        : 14
+      : isTight
+      ? 13.5
+      : isMedium
+      ? 15
+      : 16;
     const vVerifyFont = isTight ? 9 : isMedium ? 9.5 : 10;
     const vVerifyLH = isTight ? 11.5 : isMedium ? 12 : 13;
     const vFallbackInitial = isTight ? 32 : isMedium ? 38 : 42;
     const vInfoPadTop = isTight ? 8 : 10;
-    // Wider breathing gap between Star/Comment and Service Area on Web only
+    // Clear breathing gap between Star/Comment and 2-area Service Area on Web only
     const vMetaRowColGap = isWebVertical
       ? isTight
-        ? 12
+        ? 10
         : isMedium
-        ? 14
-        : 18
+        ? 12
+        : 16
       : 8;
 
     // Fiverr-like calm charcoal body copy for comfortable scanning
@@ -518,7 +565,7 @@ export default function SubscribedProviderCard({
             {shortHeadline}
           </Text>
 
-          {/* Row 2: Star Rating & Comment Count + Service Area on the SAME Row */}
+          {/* Row 2: Star Rating & Comment Count + Service Area (up to 2 areas on Web) on the SAME Row */}
           <View
             style={[
               styles.verticalInlineMetaRow,
@@ -529,7 +576,12 @@ export default function SubscribedProviderCard({
               },
             ]}
           >
-            <View style={styles.verticalRatingGroup}>
+            <View
+              style={[
+                styles.verticalRatingGroup,
+                isWebVertical && { gap: 3 },
+              ]}
+            >
               <StarIcon
                 filled={hasRating}
                 size={vStarSize}
