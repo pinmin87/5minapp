@@ -1,4 +1,4 @@
-// app/public-profile.tsx (Public Preview Mode + Removed Top Rating Row & Overview Reviews Section + Kept Reviews Tab + Unified Portfolio Photo/Video & Social Links Labels + Compact Centered Action Pills + Cloud Save + Pro Gating Preserved)
+// app/public-profile.tsx (Synced with 5-Field Profile: Removed Services Offered & Renamed Main Skills to Specific Services + Public Preview Mode + Kept Reviews Tab + Unified Portfolio Photo/Video & Social Links Labels + Compact Centered Action Pills + Cloud Save + Pro Gating Preserved)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -761,9 +761,6 @@ export default function PublicProfileScreen() {
   const hasAnyExternalLinks = socialLinks.length > 0 || videoWorkLinks.length > 0;
 
   const categoryDisplay = [profile.primary_category, profile.sub_category].filter(Boolean).join(' › ');
-  const servicesOfferedText =
-    profile.services_offered ||
-    (categoryDisplay ? `${categoryDisplay}${displaySkills.length > 0 ? ` — ${displaySkills.join(', ')}` : ''}` : '');
 
   const hasPublicLicenseInfo =
     effectiveLicenseVerified && (profile.license_type || profile.certifications || profile.license_doc_url);
@@ -1567,7 +1564,7 @@ export default function PublicProfileScreen() {
             </View>
           )}
 
-          {/* About {Provider Name} */}
+          {/* About {Provider Name} (falls back to legacy services_offered if about is empty) */}
           <View
             style={[
               styles.aboutSection,
@@ -1580,11 +1577,11 @@ export default function PublicProfileScreen() {
           >
             <Text style={[styles.sectionTitle, { color: primaryText }]}>About {sellerName}</Text>
             <Text style={[styles.bioText, { color: secondaryText }]}>
-              {profile.about || profile.seller_bio || 'Trusted local service provider on 5minute.'}
+              {profile.about || profile.services_offered || profile.seller_bio || 'Trusted local service provider on 5minute.'}
             </Text>
           </View>
 
-          {/* Services Offered, Service Hours, Main Skills, Languages, Portfolio (Video) & Social Links */}
+          {/* Service Hours, Specific Services, Languages, Portfolio (Video) & Social Links */}
           <View
             style={[
               styles.aboutSection,
@@ -1595,23 +1592,17 @@ export default function PublicProfileScreen() {
               },
             ]}
           >
-            <Text style={[styles.sectionTitle, { color: primaryText }]}>Services Offered</Text>
-            <Text style={[styles.bioText, { color: secondaryText }]}>
-              {servicesOfferedText || 'Message directly in app to discuss your requirements and get a quote.'}
-            </Text>
-
             {profile.service_hours ? (
               <>
-                <View style={[styles.divider, { backgroundColor: hairline }]} />
                 <Text style={[styles.sectionTitle, { color: primaryText }]}>Service Hours</Text>
                 <Text style={[styles.bioText, { color: secondaryText }]}>
                   🕒 {profile.service_hours}
                 </Text>
+                <View style={[styles.divider, { backgroundColor: hairline }]} />
               </>
             ) : null}
 
-            <View style={[styles.divider, { backgroundColor: hairline }]} />
-            <Text style={[styles.sectionTitle, { color: primaryText }]}>Main Skills</Text>
+            <Text style={[styles.sectionTitle, { color: primaryText }]}>Specific Services</Text>
             <View style={styles.skillsWrapper}>
               {displaySkills.length > 0 ? (
                 displaySkills.map((skill: string, i: number) => (

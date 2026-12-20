@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Compact Bottom Preview/Save Pills + Push Navigation so Back Returns to Edit + Removed Header Preview Button + Collapsible Area Selector + Shortened Profile Completeness)
+// app/become-seller.tsx (Simplified 5-Field Service Info + Required Short Headline + Fixed service_hours Upsert Bug + Compact Bottom Preview/Save Pills + Collapsible Area Selector)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -994,10 +994,11 @@ export default function BecomeSellerScreen() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
 
-  // Section 2: Service Category (Single) -> Service Type (Multi) -> Specific Services (Multi up to 10)
+  // Section 2: Service Category (Single) -> Service Type (Multi) -> Specific Services (Multi up to 10) + Optional Other Services/Keywords
   const [primaryCategory, setPrimaryCategory] = useState(SERVICE_CATEGORIES[0]);
   const [selectedSubCats, setSelectedSubCats] = useState<string[]>([]);
   const [selectedSubSubCats, setSelectedSubSubCats] = useState<string[]>([]);
+  const [skills, setSkills] = useState('');
 
   const [selectedLangs, setSelectedLangs] = useState<string[]>(['English']);
   const [customLang, setCustomLang] = useState('');
@@ -1009,15 +1010,14 @@ export default function BecomeSellerScreen() {
   const [isAreaPickerOpen, setIsAreaPickerOpen] = useState(false);
   const [areaSearch, setAreaSearch] = useState('');
 
+  // Section 3: Short Headline (Required) & About (Required, includes service scope)
   const [title, setTitle] = useState('');
   const [about, setAbout] = useState('');
-  const [servicesOffered, setServicesOffered] = useState('');
 
   const [workingDays, setWorkingDays] = useState('Mon – Sat');
   const [startTime, setStartTime] = useState('9:00 AM');
   const [endTime, setEndTime] = useState('6:00 PM');
 
-  const [skills, setSkills] = useState('');
   const [workExp, setWorkExp] = useState('3 – 5 years');
   const [education, setEducation] = useState('');
 
@@ -1074,18 +1074,13 @@ export default function BecomeSellerScreen() {
       (subMap[sk] || []).forEach((ssk) => allValidSubSubsUnderMain.add(ssk));
     });
 
-    const explicitSubSubs = parseJsonArray(data.sub_sub_categories).filter((item) =>
-      allValidSubSubsUnderMain.has(item)
-    );
     const skillTokens = parseJsonArray(data.skills_and_expertise);
-    const matchedFromSkills = skillTokens.filter((t) => allValidSubSubsUnderMain.has(t));
-    const mergedSubSubs = Array.from(new Set([...explicitSubSubs, ...matchedFromSkills])).slice(
-      0,
-      MAX_SUB_SUB_CATEGORIES
-    );
-    setSelectedSubSubCats(mergedSubSubs);
+    const matchedFromSkills = Array.from(
+      new Set(skillTokens.filter((t) => allValidSubSubsUnderMain.has(t)))
+    ).slice(0, MAX_SUB_SUB_CATEGORIES);
+    setSelectedSubSubCats(matchedFromSkills);
 
-    const subSubSet = new Set(mergedSubSubs);
+    const subSubSet = new Set(matchedFromSkills);
     const remainingExtraSkills = skillTokens.filter((t) => !subSubSet.has(t));
     setSkills(remainingExtraSkills.join(', '));
 
@@ -1111,8 +1106,8 @@ export default function BecomeSellerScreen() {
     }
 
     setTitle(data.title || '');
-    setAbout(data.about || '');
-    setServicesOffered(data.services_offered || '');
+    // Fallback to legacy services_offered only when about is empty so older providers don't lose text
+    setAbout(data.about || data.services_offered || '');
 
     if (data.service_hours) {
       const rawHrs = String(data.service_hours).trim();
@@ -1219,14 +1214,13 @@ export default function BecomeSellerScreen() {
     title,
     finalAreasPreview.length > 0 ? 'ok' : '',
     about,
-    servicesOffered,
     formattedServiceHours,
     selectedSubSubCats.length > 0 || skills.trim() ? 'ok' : '',
     workExp,
     hasPortfolioEvidence ? 'ok' : '',
   ];
   const filledCount = strengthFields.filter((v) => v && v.trim() !== '').length;
-  const strengthPct = Math.round((filledCount / 11) * 100);
+  const strengthPct = Math.round((filledCount / strengthFields.length) * 100);
 
   // Toggle Service Type (Level 2)
   const toggleSubCategory = (subName: string) => {
@@ -1587,13 +1581,13 @@ export default function BecomeSellerScreen() {
       return;
     }
 
-    if (!about.trim()) {
-      showBanner('error', `Please fill in About ${displayName.trim() || 'your business'}.`);
+    if (!title.trim()) {
+      showBanner('error', 'Please enter a Short Headline (shown directly on your search card).');
       return;
     }
 
-    if (!servicesOffered.trim()) {
-      showBanner('error', 'Please fill in Services Offered.');
+    if (!about.trim()) {
+      showBanner('error', `Please fill in About ${displayName.trim() || 'your business'}.`);
       return;
     }
 
@@ -1634,6 +1628,7 @@ export default function BecomeSellerScreen() {
         new Set([...selectedSubSubCats, ...manualSkillTokens])
       ).join(', ');
 
+      // Strictly matches real public.profiles columns (removed non-existent sub_sub_categories so service_hours saves reliably)
       const baseUpdates: Record<string, any> = {
         id: session.user.id,
         avatar_url: avatarUrl,
@@ -1642,14 +1637,12 @@ export default function BecomeSellerScreen() {
         whatsapp_number: cleanWa,
         primary_category: primaryCategory,
         sub_category: selectedSubCats.join(', '),
-        sub_sub_categories: selectedSubSubCats,
         speak_language: finalLangs.join(', '),
         title: title.trim(),
         country: formattedCountrySummary,
         service_state: serviceState,
         service_areas: finalAreasPreview,
         about: about.trim(),
-        services_offered: servicesOffered.trim(),
         service_hours: formattedServiceHours,
         skills_and_expertise: combinedSkillsString,
         work_experience: workExp,
@@ -1666,16 +1659,7 @@ export default function BecomeSellerScreen() {
       };
 
       const { error } = await supabase.from('profiles').upsert(baseUpdates);
-      if (error) {
-        const {
-          sub_sub_categories,
-          service_hours,
-          services_offered,
-          ...safeUpdates
-        } = baseUpdates;
-        const { error: retryErr } = await supabase.from('profiles').upsert(safeUpdates);
-        if (retryErr) throw retryErr;
-      }
+      if (error) throw error;
 
       writeCachedProfile({ ...(initialCached || {}), ...baseUpdates });
       setLoading(false);
@@ -2228,18 +2212,35 @@ export default function BecomeSellerScreen() {
                 })}
               </View>
             )}
+
+            {/* Optional extra services / keywords right beneath Specific Services */}
+            <Text style={[styles.label, { color: secondaryText }]}>
+              Other Services / Keywords (Optional, separate with commas)
+            </Text>
+            <TextInput
+              style={inputThemedStyle}
+              placeholder="e.g. Inverter Specialist, Same-Day Service, Heavy Duty Equipment"
+              placeholderTextColor={colors.textMuted}
+              value={skills}
+              onChangeText={setSkills}
+            />
           </View>
 
-          {/* Section 3: About, Services, Hours & Portfolio */}
+          {/* Section 3: About, Hours & Portfolio */}
           <View
             style={[
               styles.formBox,
               { marginTop: 16, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.sectionHeader}>3. About, Services, Hours & Portfolio</Text>
+            <Text style={styles.sectionHeader}>3. About, Hours & Portfolio</Text>
 
-            <Text style={[styles.label, { color: secondaryText }]}>Short Headline</Text>
+            <Text style={[styles.label, { color: secondaryText }]}>
+              Short Headline <Text style={{ color: '#EF4444' }}>*</Text>
+            </Text>
+            <Text style={[styles.subHelper, { color: secondaryText }]}>
+              Shown directly on your search card so buyers know what you do at a glance.
+            </Text>
             <TextInput
               style={inputThemedStyle}
               placeholder="e.g. Experienced Aircond & Wiring Specialist"
@@ -2252,24 +2253,11 @@ export default function BecomeSellerScreen() {
               About {providerLabelName} <Text style={{ color: '#EF4444' }}>*</Text>
             </Text>
             <TextInput
-              style={[...inputThemedStyle, { height: 95 }]}
-              placeholder={`Introduce ${providerLabelName} — your background, team, and work standards...`}
+              style={[...inputThemedStyle, { height: 120 }]}
+              placeholder={`Introduce ${providerLabelName} — your background, services covered, and workmanship warranty...`}
               placeholderTextColor={colors.textMuted}
               value={about}
               onChangeText={setAbout}
-              multiline
-              textAlignVertical="top"
-            />
-
-            <Text style={[styles.label, { color: secondaryText }]}>
-              Services Offered <Text style={{ color: '#EF4444' }}>*</Text>
-            </Text>
-            <TextInput
-              style={[...inputThemedStyle, { height: 105 }]}
-              placeholder="List the specific services you offer, package scope, and workmanship warranty..."
-              placeholderTextColor={colors.textMuted}
-              value={servicesOffered}
-              onChangeText={setServicesOffered}
               multiline
               textAlignVertical="top"
             />
@@ -2421,17 +2409,6 @@ export default function BecomeSellerScreen() {
                 🕒 Selected Schedule: {formattedServiceHours}
               </Text>
             </View>
-
-            <Text style={[styles.label, { color: secondaryText }]}>
-              Additional Skills or Keywords (Optional, separate with commas)
-            </Text>
-            <TextInput
-              style={inputThemedStyle}
-              placeholder="e.g. Inverter Specialist, Same-Day Service, Heavy Duty Equipment"
-              placeholderTextColor={colors.textMuted}
-              value={skills}
-              onChangeText={setSkills}
-            />
 
             <Text style={[styles.label, { color: secondaryText }]}>Years of Experience</Text>
             <View style={styles.chipsContainer}>
