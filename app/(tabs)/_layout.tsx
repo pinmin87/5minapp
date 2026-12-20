@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Desktop Top-Left Floating Pill with Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged + CSS Transition on Web + Native Animated)
+// app/(tabs)/_layout.tsx (Desktop Floating Pill Aligned with Popular Services & Subtitle Baseline + Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged)
 import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -340,12 +340,15 @@ function getDeviceTabProfile(
     };
   }
 
-  // 6. Desktop / Laptop (≥ 1024px non-touch): Top-left floating pill, auto-minimizes on scroll down OR up (same behavior as mobile)
+  // 6. Desktop / Laptop (≥ 1024px non-touch): Aligned with Popular services left edge & subtitle baseline, auto-minimizes on scroll down OR up
   const isWideDesktop = safeW >= 1440;
   const barHeight = isWideDesktop ? 48 : 46;
   const expandedWidth = isWideDesktop ? 268 : 250;
-  const leftInset = isWideDesktop ? 24 : 20;
-  const topInset = isWideDesktop ? 13 : 12;
+  // Matches the centered Popular services content edge (~1130px inner width -> ~170px left on 1470px MacBook Air)
+  const contentWidth = 1130;
+  const leftInset = Math.max(20, Math.round((safeW - contentWidth) / 2));
+  // Moves pill down so its bottom sits level with "Find Trusted Local Skilled Workers Near You"
+  const topInset = isWideDesktop ? 24 : 23;
   return {
     tier: 'desktop',
     positionMode: 'top',
@@ -777,7 +780,7 @@ function FloatingTabBar({ state, navigation }: any) {
     );
   });
 
-  // WEB PWA: Plain View + CSS transition (100% immune to RN Animated SSR width=0 hydration squish)
+  // WEB PWA: Plain View + CSS transition
   if (isWeb) {
     const shellPositionStyle = viewport.ready
       ? {
@@ -825,7 +828,7 @@ function FloatingTabBar({ state, navigation }: any) {
           webShellTransition,
         ]}
       >
-        {/* Full 5-Button Row: always fills 100% width when expanded; locks width & fades out when minimized */}
+        {/* Full 5-Button Row */}
         <View
           style={[
             styles.expandedRow,
