@@ -1,4 +1,4 @@
-// components/SubscribedProviderCard.tsx (Fiverr Web Pure White 4:3 Vertical Card with Star/Comment + Service Area on the Same Row + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
+// components/SubscribedProviderCard.tsx (Fiverr Web Pure White 4:3 Vertical Card with 1-Town Area + Wider 18px Rating/Area Gap on Web Only + Fiverr Mobile iOS Locked 4:3 Horizontal Card + Zero Truncation)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -244,6 +244,7 @@ export default function SubscribedProviderCard({
   // Mobile single-column stays Fiverr Mobile iOS horizontal style (locked 4:3 left image)
   const isVertical =
     layout === 'vertical' || (layout === 'auto' && hasExplicitGridWidth);
+  const isWebVertical = isVertical && Platform.OS === 'web';
 
   const isTinyPhone = viewportWidth > 0 && viewportWidth < 365;
   const isSmallPhone = viewportWidth >= 365 && viewportWidth < 390;
@@ -272,7 +273,10 @@ export default function SubscribedProviderCard({
   const ratingText = hasRating ? rawRating.toFixed(1) : 'New';
   const commentCountText = `(${safeCount})`;
 
-  const maxAreasShown = isVertical
+  // On Web desktop vertical cards, show 1 town + remaining count (+N) so Star/Comment & Area stay cleanly on one row
+  const maxAreasShown = isWebVertical
+    ? 1
+    : isVertical
     ? gridWidth === 0 || gridWidth >= 265
       ? 2
       : 1
@@ -342,6 +346,14 @@ export default function SubscribedProviderCard({
     const vVerifyLH = isTight ? 11.5 : isMedium ? 12 : 13;
     const vFallbackInitial = isTight ? 32 : isMedium ? 38 : 42;
     const vInfoPadTop = isTight ? 8 : 10;
+    // Wider breathing gap between Star/Comment and Service Area on Web only
+    const vMetaRowColGap = isWebVertical
+      ? isTight
+        ? 12
+        : isMedium
+        ? 14
+        : 18
+      : 8;
 
     // Fiverr-like calm charcoal body copy for comfortable scanning
     const headlineColor = isDark ? colors.text : '#404145';
@@ -512,7 +524,7 @@ export default function SubscribedProviderCard({
               styles.verticalInlineMetaRow,
               {
                 marginTop: isTight ? 5 : 6,
-                columnGap: 8,
+                columnGap: vMetaRowColGap,
                 rowGap: 3,
               },
             ]}
