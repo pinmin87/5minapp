@@ -6,7 +6,38 @@ export const SAVED_PROVIDERS_STORAGE_KEY = '5min_saved_providers_v1';
 export const SAVED_PACKAGES_STORAGE_KEY = '5min_saved_packages_v1';
 
 const g = global as any;
-if (!g.CatDoesStore) g.CatDoesStore = {};
+if (!g.CatDoesStore || typeof g.CatDoesStore !== 'object') {
+  g.CatDoesStore = {};
+}
+if (!g.CatDoesStore.role) {
+  g.CatDoesStore.role = 'buyer';
+}
+if (!Array.isArray(g.CatDoesStore.listeners)) {
+  g.CatDoesStore.listeners = [];
+}
+if (typeof g.CatDoesStore.setRole !== 'function') {
+  g.CatDoesStore.setRole = function setRole(newRole: 'buyer' | 'seller') {
+    this.role = newRole;
+    if (Array.isArray(this.listeners)) {
+      this.listeners.forEach((l: any) => {
+        try {
+          l(newRole);
+        } catch {}
+      });
+    }
+  };
+}
+if (typeof g.CatDoesStore.subscribe !== 'function') {
+  g.CatDoesStore.subscribe = function subscribe(listener: any) {
+    if (!Array.isArray(this.listeners)) {
+      this.listeners = [];
+    }
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = (this.listeners || []).filter((l: any) => l !== listener);
+    };
+  };
+}
 if (!Array.isArray(g.CatDoesStore.savedListeners)) {
   g.CatDoesStore.savedListeners = [];
 }
@@ -218,7 +249,6 @@ export async function toggleSaveProvider(
     const { error } = await supabase
       .from('saved_providers')
       .insert({ user_id: userId, provider_id: providerId });
-    // Ignore duplicate key error (23505) if already saved on another tab
     if (error && (error as any).code !== '23505') {
       return { ok: false, saved: false, error: error.message };
     }
@@ -504,7 +534,6 @@ export async function saveProviderReview(params: {
   }
   const safeComment = String(comment || '').trim().slice(0, 1000);
 
-  // Check existing row first so RLS behaves cleanly for both 1A and 1B policies
   const { data: existing, error: checkErr } = await supabase
     .from('provider_reviews')
     .select('id, order_id')
