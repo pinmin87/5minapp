@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Desktop Floating Pill Aligned with Popular Services & Subtitle Baseline + Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged)
+// app/(tabs)/_layout.tsx (Desktop: Home Top-Left Aligned + Other 4 Tabs Bottom-Center + Auto-Minimize on Scroll Up/Down + Mobile/Tablet Completely Unchanged)
 import { Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -181,7 +181,8 @@ function getDeviceTabProfile(
   width: number,
   height: number,
   isTouchWeb: boolean,
-  isStandalonePWA: boolean
+  isStandalonePWA: boolean,
+  isHomeRoute: boolean
 ): DeviceTabProfile {
   const safeW = width > 0 ? width : 390;
   const safeH = height > 0 ? height : 844;
@@ -340,31 +341,61 @@ function getDeviceTabProfile(
     };
   }
 
-  // 6. Desktop / Laptop (≥ 1024px non-touch): Aligned with Popular services left edge & subtitle baseline, auto-minimizes on scroll down OR up
+  // 6. Desktop / Laptop (≥ 1024px non-touch)
   const isWideDesktop = safeW >= 1440;
-  const barHeight = isWideDesktop ? 48 : 46;
-  const expandedWidth = isWideDesktop ? 268 : 250;
-  // Matches the centered Popular services content edge (~1130px inner width -> ~170px left on 1470px MacBook Air)
-  const contentWidth = 1130;
-  const leftInset = Math.max(20, Math.round((safeW - contentWidth) / 2));
-  // Moves pill down so its bottom sits level with "Find Trusted Local Skilled Workers Near You"
-  const topInset = isWideDesktop ? 24 : 23;
+
+  // 6a. Home page ('index'): Top-left pill aligned with Popular services left edge & subtitle baseline
+  if (isHomeRoute) {
+    const barHeight = isWideDesktop ? 48 : 46;
+    const expandedWidth = isWideDesktop ? 268 : 250;
+    const contentWidth = 1130;
+    const leftInset = Math.max(20, Math.round((safeW - contentWidth) / 2));
+    const topInset = isWideDesktop ? 24 : 23;
+    return {
+      tier: 'desktop',
+      positionMode: 'top',
+      canMinimize: true,
+      barHeight,
+      minimizedSize: barHeight,
+      pillSize: isWideDesktop ? 36 : 34,
+      glyphSize: isWideDesktop ? 19 : 18,
+      expandedLeft: leftInset,
+      expandedWidth,
+      minimizedLeft: leftInset,
+      horizontalPadding: 6,
+      bottomInset: 0,
+      topInset,
+      webBottomCss: '',
+      webTopCss: `${topInset}px`,
+      scrollTriggerPx: 14,
+      minContainerPx: 220,
+      minScrollableGapPx: 36,
+      expandCooldownMs: 550,
+      minimizeDurationMs: 210,
+      expandSpringSpeed: 18,
+    };
+  }
+
+  // 6b. Other 4 tabs ('inbox', 'search', 'orders', 'two'): Bottom-center pill, auto-minimizes on scroll down OR up
+  const barHeight = isWideDesktop ? 58 : 56;
+  const expandedWidth = isWideDesktop ? 460 : 420;
+  const bottomInset = isWideDesktop ? 22 : 20;
   return {
     tier: 'desktop',
-    positionMode: 'top',
+    positionMode: 'bottom',
     canMinimize: true,
     barHeight,
     minimizedSize: barHeight,
-    pillSize: isWideDesktop ? 36 : 34,
-    glyphSize: isWideDesktop ? 19 : 18,
-    expandedLeft: leftInset,
+    pillSize: isWideDesktop ? 44 : 42,
+    glyphSize: isWideDesktop ? 24 : 23,
+    expandedLeft: Math.max(24, (safeW - expandedWidth) / 2),
     expandedWidth,
-    minimizedLeft: leftInset,
-    horizontalPadding: 6,
-    bottomInset: 0,
-    topInset,
-    webBottomCss: '',
-    webTopCss: `${topInset}px`,
+    minimizedLeft: 24,
+    horizontalPadding: 10,
+    bottomInset,
+    topInset: 0,
+    webBottomCss: `${bottomInset}px`,
+    webTopCss: '',
     scrollTriggerPx: 14,
     minContainerPx: 220,
     minScrollableGapPx: 36,
@@ -536,9 +567,19 @@ function FloatingTabBar({ state, navigation }: any) {
   const isTouchWeb = useIsTouchWeb();
   const isStandalonePWA = useIsStandalonePWA();
 
+  const currentRouteName = state?.routes?.[state.index]?.name || 'index';
+  const isHomeRoute = currentRouteName === 'index';
+
   const profile = useMemo(
-    () => getDeviceTabProfile(viewport.width, viewport.height, isTouchWeb, isStandalonePWA),
-    [viewport.width, viewport.height, isTouchWeb, isStandalonePWA]
+    () =>
+      getDeviceTabProfile(
+        viewport.width,
+        viewport.height,
+        isTouchWeb,
+        isStandalonePWA,
+        isHomeRoute
+      ),
+    [viewport.width, viewport.height, isTouchWeb, isStandalonePWA, isHomeRoute]
   );
 
   const profileRef = useRef(profile);
@@ -710,6 +751,7 @@ function FloatingTabBar({ state, navigation }: any) {
   }, [isWeb, viewport.ready, profile.canMinimize, minimizeBar]);
 
   const isTop = profile.positionMode === 'top';
+  const isDesktop = profile.tier === 'desktop';
   const showMinimized = profile.canMinimize && isMinimized;
 
   const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
@@ -780,13 +822,14 @@ function FloatingTabBar({ state, navigation }: any) {
     );
   });
 
-  // WEB PWA: Plain View + CSS transition
+  // WEB PWA: Plain View + CSS transition (keyed by tier + positionMode so switching Home <-> other tabs snaps cleanly)
   if (isWeb) {
     const shellPositionStyle = viewport.ready
       ? {
+          ...(isDesktop ? { position: 'fixed' as any } : {}),
           ...(isTop
-            ? { position: 'fixed' as any, top: profile.webTopCss as any }
-            : { bottom: profile.webBottomCss as any }),
+            ? { top: profile.webTopCss as any, bottom: 'auto' as any }
+            : { bottom: profile.webBottomCss as any, top: 'auto' as any }),
           left: showMinimized ? profile.minimizedLeft : profile.expandedLeft,
           width: showMinimized ? profile.minimizedSize : profile.expandedWidth,
           height: profile.barHeight,
@@ -813,6 +856,7 @@ function FloatingTabBar({ state, navigation }: any) {
 
     return (
       <View
+        key={viewport.ready ? `${profile.tier}-${profile.positionMode}` : 'web-init'}
         style={[
           styles.barShell,
           shellPositionStyle,
@@ -940,6 +984,7 @@ function FloatingTabBar({ state, navigation }: any) {
 
   return (
     <Animated.View
+      key={`${profile.tier}-${profile.positionMode}`}
       style={[
         styles.barShell,
         verticalPosStyle,
