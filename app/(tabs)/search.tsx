@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Fiverr Web Pure White #FFFFFF Light Canvas + 48 Cards Per Page Desktop Pagination + Centered 1220px Container + 24px Col / 32px Row Gaps + 4-Col 4:3 CSS Grid on Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting)
+// app/(tabs)/search.tsx (Desktop Top-Center Nav Bar Clearance + Fiverr Web Pure White #FFFFFF Light Canvas + 48 Cards Per Page Desktop Pagination + Centered 1220px Container + 4-Col 4:3 CSS Grid on Desktop + Tablet 2-Col + Mobile 1-Col + Sponsored > Pro > Free Package Sorting)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -653,6 +653,15 @@ export default function SearchDirectBrowseScreen() {
   const isDesktopView = isDesktopOrLaptop || viewportWidth >= 1024;
   const shouldPaginate = Platform.OS === 'web' && isDesktopView;
 
+  // Matches app/(tabs)/_layout.tsx desktop top-center pill cutoff (>= 1024px non-touch)
+  const hasDesktopTopBar = isDesktopOrLaptop && viewportWidth >= 1024;
+  // Pill sits at top 12 + height 48 = 60px (>=1440px) or top 11 + height 46 = 57px (1024-1439px); +16px breathing gap
+  const desktopTopBarClearance = hasDesktopTopBar
+    ? viewportWidth >= 1440
+      ? 76
+      : 73
+    : 12;
+
   const baseMaxWidth =
     typeof containerMaxWidth === 'number' && containerMaxWidth > 0 ? containerMaxWidth : 1200;
 
@@ -666,14 +675,17 @@ export default function SearchDirectBrowseScreen() {
     : 16;
   const pageMaxWidth = isDesktopView ? 1220 : baseMaxWidth;
 
-  // Normal list scroll clearance so last cards / pagination clear the floating 5-button tab bar comfortably
-  const bottomClearance = Math.max(bottomSafeSpace || 0, 116);
+  // When the floating pill sits at the top on desktop, reclaim extra bottom padding
+  const bottomClearance = hasDesktopTopBar
+    ? 48
+    : Math.max(bottomSafeSpace || 0, 116);
 
-  // Stop the open category view cleanly above the floating 5-button tab bar
-  const categoryPanelBottomGap =
-    Platform.OS === 'web'
-      ? 94
-      : Math.max(bottomSafeSpace || 0, 102);
+  // Stop the open category view cleanly above the floating 5-button tab bar on mobile/tablet
+  const categoryPanelBottomGap = hasDesktopTopBar
+    ? 24
+    : Platform.OS === 'web'
+    ? 94
+    : Math.max(bottomSafeSpace || 0, 102);
 
   // Keep desktop Category view aligned to the EXACT same pageMaxWidth & pagePaddingH as header & provider grid
   const effectiveContentWidth =
@@ -1327,7 +1339,7 @@ export default function SearchDirectBrowseScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: pageBg }]}>
-      {/* Fixed Slim Top Search & Compact Category Trigger Bar (Aligned with Pro Providers) */}
+      {/* Fixed Slim Top Search & Compact Category Trigger Bar (shifted down on desktop to clear top-center pill) */}
       <View
         style={[
           styles.topHeader,
@@ -1335,6 +1347,7 @@ export default function SearchDirectBrowseScreen() {
             backgroundColor: colors.surface,
             borderBottomColor: hairlineColor,
             paddingHorizontal: pagePaddingH,
+            paddingTop: desktopTopBarClearance,
           },
         ]}
       >
