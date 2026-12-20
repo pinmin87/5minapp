@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Shortened Profile Completeness under Avatar + Portfolio (Photo), Portfolio (Video) & Platform-Selectable Social/Website Links)
+// app/become-seller.tsx (Collapsible Area Selector + Shortened Profile Completeness + Portfolio Photo/Video + Platform-Selectable Social/Website Links)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -1006,6 +1006,8 @@ export default function BecomeSellerScreen() {
   const [serviceState, setServiceState] = useState('Johor');
   const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   const [customArea, setCustomArea] = useState('');
+  const [isAreaPickerOpen, setIsAreaPickerOpen] = useState(false);
+  const [areaSearch, setAreaSearch] = useState('');
 
   const [title, setTitle] = useState('');
   const [about, setAbout] = useState('');
@@ -1185,6 +1187,11 @@ export default function BecomeSellerScreen() {
   const locationDict = country === 'Singapore' ? SINGAPORE_LOCATIONS : MALAYSIA_LOCATIONS;
   const availableStates = Object.keys(locationDict);
   const currentStateDistricts = locationDict[serviceState] || [];
+  const filteredDistricts = areaSearch.trim()
+    ? currentStateDistricts.filter((area) =>
+        area.toLowerCase().includes(areaSearch.trim().toLowerCase())
+      )
+    : currentStateDistricts;
 
   const finalLangPreview = [...selectedLangs, ...(customLang.trim() ? [customLang.trim()] : [])].join(', ');
   const finalAreasPreview = [
@@ -2777,6 +2784,7 @@ export default function BecomeSellerScreen() {
                       setServiceState(nextStates[0]);
                       setLicenseType(OFFICIAL_LICENSE_TYPES[nextC][0]);
                       setSelectedAreas([]);
+                      setAreaSearch('');
                       setIsCountryOpen(false);
                     }}
                   >
@@ -2823,6 +2831,7 @@ export default function BecomeSellerScreen() {
                     onPress={() => {
                       setServiceState(st);
                       setSelectedAreas([]);
+                      setAreaSearch('');
                       setIsStateOpen(false);
                     }}
                   >
@@ -2844,46 +2853,163 @@ export default function BecomeSellerScreen() {
               </ScrollView>
             )}
 
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
+            {/* Collapsible Service Areas Selector */}
+            <View style={styles.areaHeaderRow}>
               <Text style={[styles.label, { color: secondaryText, marginTop: 0, marginBottom: 0 }]}>
-                Areas You Cover in {serviceState} ({selectedAreas.length}) <Text style={{ color: '#EF4444' }}>*</Text>
+                Areas You Cover in {serviceState} <Text style={{ color: '#EF4444' }}>*</Text>
               </Text>
-              <TouchableOpacity onPress={selectAllDistrictsInState}>
+              <TouchableOpacity
+                onPress={() => {
+                  setIsAreaPickerOpen((prev) => !prev);
+                  if (isAreaPickerOpen) setAreaSearch('');
+                }}
+              >
                 <Text style={[styles.selectAllTxt, { color: isDark ? colors.brand : '#222325' }]}>
-                  {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
+                  {isAreaPickerOpen ? 'Done' : 'Select / Edit'}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.chipsContainer}>
-              {currentStateDistricts.map((area) => {
-                const active = selectedAreas.includes(area);
-                return (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                triggerThemedStyle,
+                isAreaPickerOpen && { borderColor: isDark ? colors.brand : '#18181B' },
+              ]}
+              onPress={() => {
+                setIsAreaPickerOpen((prev) => !prev);
+                if (isAreaPickerOpen) setAreaSearch('');
+              }}
+            >
+              <Text
+                style={[
+                  styles.dropdownTriggerTxt,
+                  { color: selectedAreas.length > 0 ? primaryText : colors.textMuted },
+                ]}
+                numberOfLines={1}
+              >
+                {selectedAreas.length > 0
+                  ? `${selectedAreas.length} area${selectedAreas.length > 1 ? 's' : ''} selected (${selectedAreas.slice(0, 2).join(', ')}${selectedAreas.length > 2 ? ` +${selectedAreas.length - 2}` : ''})`
+                  : `Tap to select areas in ${serviceState}...`}
+              </Text>
+              <Text style={[styles.arrowIcon, { color: colors.textMuted }]}>
+                {isAreaPickerOpen ? '▲' : '▼'}
+              </Text>
+            </TouchableOpacity>
+
+            {selectedAreas.length > 0 && (
+              <View style={styles.selectedAreaChipsWrap}>
+                {selectedAreas.map((area) => (
                   <TouchableOpacity
-                    key={area}
+                    key={`sel_area_${area}`}
+                    activeOpacity={0.8}
                     style={[
-                      styles.areaChip,
+                      styles.selectedAreaChip,
                       {
-                        backgroundColor: active ? colors.brandSoft : colors.surfaceMuted,
-                        borderColor: active ? colors.brand : colors.border,
+                        backgroundColor: isDark ? '#27272C' : '#F4F4F5',
+                        borderColor: colors.borderStrong,
                       },
                     ]}
                     onPress={() => toggleDistrict(area)}
                   >
-                    <Text
-                      style={[
-                        styles.areaChipTxt,
-                        { color: active ? (isDark ? colors.brand : '#222325') : secondaryText },
-                        active && { fontWeight: '800' },
-                      ]}
-                    >
-                      {active ? '✓ ' : '+ '}
-                      {area}
+                    <Text style={[styles.selectedAreaChipTxt, { color: primaryText }]}>
+                      {area}  ✕
                     </Text>
                   </TouchableOpacity>
-                );
-              })}
-            </View>
+                ))}
+              </View>
+            )}
+
+            {isAreaPickerOpen && (
+              <View
+                style={[
+                  styles.areaPickerPanel,
+                  {
+                    backgroundColor: isDark ? colors.surfaceElevated : '#FAFAFA',
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
+              >
+                <View style={styles.areaPickerToolbar}>
+                  <TextInput
+                    style={[
+                      styles.areaSearchInput,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: hairline,
+                        color: primaryText,
+                      },
+                    ]}
+                    placeholder={`Search ${serviceState} areas...`}
+                    placeholderTextColor={colors.textMuted}
+                    value={areaSearch}
+                    onChangeText={setAreaSearch}
+                  />
+                  <TouchableOpacity onPress={selectAllDistrictsInState} style={styles.areaToolbarBtn}>
+                    <Text style={[styles.areaToolbarBtnTxt, { color: primaryText }]}>
+                      {selectedAreas.length === currentStateDistricts.length ? 'Clear All' : 'Select All'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView style={styles.areaListScroll} nestedScrollEnabled>
+                  {filteredDistricts.length === 0 ? (
+                    <Text style={[styles.areaEmptyTxt, { color: colors.textMuted }]}>
+                      No matching area found.
+                    </Text>
+                  ) : (
+                    filteredDistricts.map((area) => {
+                      const active = selectedAreas.includes(area);
+                      return (
+                        <TouchableOpacity
+                          key={area}
+                          activeOpacity={0.75}
+                          style={[
+                            styles.areaListRow,
+                            { borderBottomColor: hairline },
+                            active && { backgroundColor: colors.brandSoft },
+                          ]}
+                          onPress={() => toggleDistrict(area)}
+                        >
+                          <Text
+                            style={[
+                              styles.areaListTxt,
+                              { color: active ? primaryText : secondaryText },
+                              active && { fontWeight: '700' },
+                            ]}
+                          >
+                            {area}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.areaCheckMark,
+                              { color: active ? (isDark ? colors.brand : '#18181B') : colors.textMuted },
+                            ]}
+                          >
+                            {active ? '✓' : '+'}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
+
+                <View style={[styles.areaPickerFooter, { borderTopColor: hairline }]}>
+                  <Text style={[styles.areaFooterCount, { color: secondaryText }]}>
+                    {selectedAreas.length} of {currentStateDistricts.length} selected
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.areaDoneBtn, { backgroundColor: colors.brand }]}
+                    onPress={() => {
+                      setIsAreaPickerOpen(false);
+                      setAreaSearch('');
+                    }}
+                  >
+                    <Text style={styles.areaDoneBtnTxt}>Done</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
 
             <Text style={[styles.label, { color: secondaryText }]}>
               Other Towns / Taman (Optional, separate with commas)
@@ -3423,6 +3549,109 @@ const styles = StyleSheet.create({
   chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   areaChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
   areaChipTxt: { fontSize: 12, fontWeight: '600' },
+
+  // Collapsible Service Areas Selector
+  areaHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  selectedAreaChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  selectedAreaChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  selectedAreaChipTxt: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  areaPickerPanel: {
+    marginTop: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  areaPickerToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+  },
+  areaSearchInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13,
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
+  areaToolbarBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  areaToolbarBtnTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  areaListScroll: {
+    maxHeight: 220,
+  },
+  areaEmptyTxt: {
+    padding: 16,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  areaListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+  },
+  areaListTxt: {
+    fontSize: 13.5,
+    flex: 1,
+    paddingRight: 8,
+  },
+  areaCheckMark: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  areaPickerFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderTopWidth: 1,
+  },
+  areaFooterCount: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  areaDoneBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  areaDoneBtnTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+
   verifyBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   verifyBadgeTxt: { fontSize: 10, fontWeight: '800' },
   uploadDocBtn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1 },
