@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Added Cloud Saved Providers & Packages Entry + Live Count Badge + Fixed accepting_custom_orders Field Name + Fiverr iOS Grouped Menu & Full Existing Logic Preserved)
+// app/(tabs)/two.tsx (Separated Pro Subscription & My Ads Manager Menu Labels + Ads Boost Receipt Filter + Cloud Saved Entry + Live Count Badge + Fixed accepting_custom_orders Field Name)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -1855,7 +1855,7 @@ export default function ProfileScreen() {
                         style={[styles.subscribeGoBtn, { marginTop: 12 }]}
                         onPress={() => router.push('/upgrade-pro')}
                       >
-                        <Text style={styles.subscribeGoTxt}>Subscribe in Pro Plans & Ads Boost →</Text>
+                        <Text style={styles.subscribeGoTxt}>Subscribe in Pro Subscription →</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -2527,7 +2527,7 @@ export default function ProfileScreen() {
                     <MenuItem
                       colors={colors}
                       icon="👑"
-                      title="Pro Subscription & Ads Boost"
+                      title="Pro Subscription"
                       badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
                       onPress={() => router.push('/upgrade-pro')}
                     />
@@ -2535,7 +2535,7 @@ export default function ProfileScreen() {
                       colors={colors}
                       icon="📢"
                       title="My Ads Manager"
-                      badgeText="BANNERS"
+                      badgeText="BANNERS & BOOST"
                       onPress={() => router.push('/my-ads')}
                     />
                     <MenuItem
@@ -2951,7 +2951,7 @@ export default function ProfileScreen() {
                 </Text>
               </View>
               {filterModal.type === 'Document' &&
-                ['All Documents', 'Invoice', 'Subscription Receipt'].map((opt) => (
+                ['All Documents', 'Invoice', 'Subscription Receipt', 'Ads Boost Receipt'].map((opt) => (
                   <TouchableOpacity
                     key={opt}
                     style={styles.filterOptionBtn}
