@@ -1,4 +1,4 @@
-// app/become-seller.tsx (Simplified 5-Field Service Info + Required Short Headline + Fixed service_hours Upsert Bug + Compact Bottom Preview/Save Pills + Collapsible Area Selector)
+// app/become-seller.tsx (Removed Duplicate Preview Button + Simplified 5-Field Service Info + Required Short Headline + Fixed service_hours Upsert Bug + Compact Save Pill + Collapsible Area Selector)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -1512,7 +1512,7 @@ export default function BecomeSellerScreen() {
           'pending',
           isSubscribed
             ? '⏳ License photo attached and queued for Admin verification. Tap Save below to submit.'
-            : '⏳ License photo saved. Subscribe in Pro Plans & Ads Boost to submit for official verification.'
+            : '⏳ License photo saved. Subscribe in Pro Subscription to submit for official verification.'
         );
       } catch (err: any) {
         showBanner('error', `Upload failed: ${err.message}`);
@@ -1544,17 +1544,6 @@ export default function BecomeSellerScreen() {
     } else {
       setSelectedAreas([...currentStateDistricts]);
     }
-  };
-
-  const handlePreviewProfile = () => {
-    if (!userId) {
-      showBanner('error', 'Please sign in first to preview your public profile.');
-      return;
-    }
-    router.push({
-      pathname: '/public-profile',
-      params: { id: userId, preview: 'public' },
-    });
   };
 
   const handleSubmit = async () => {
@@ -1871,7 +1860,7 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.subHelper, { color: secondaryText, marginTop: 4 }]}>
               {isSubscribed
                 ? 'Active: Customers can tap WhatsApp on your page to chat with you directly.'
-                : 'Hidden on Free Plan. Subscribe in Pro Plans & Ads Boost to show your WhatsApp button.'}
+                : 'Hidden on Free Plan. Subscribe in Pro Subscription to show your WhatsApp button.'}
             </Text>
 
             <Text style={[styles.label, { color: secondaryText }]}>
@@ -3068,7 +3057,7 @@ export default function BecomeSellerScreen() {
             <Text style={[styles.subHelper, { color: secondaryText }]}>
               {isSubscribed
                 ? `Upload your ${country === 'Malaysia' ? 'SSM / CIDB / Trade' : 'ACRA / BCA / Trade'} license. Our Admin team will review and approve your Verified badge.`
-                : `Verification is exclusively available to Pro Plan subscribers. Subscribe in Pro Plans & Ads Boost to verify your ${country === 'Malaysia' ? 'SSM / CIDB' : 'ACRA / BCA'} license.`}
+                : `Verification is exclusively available to Pro Plan subscribers. Subscribe in Pro Subscription to verify your ${country === 'Malaysia' ? 'SSM / CIDB' : 'ACRA / BCA'} license.`}
             </Text>
 
             {licenseRejectReason ? (
@@ -3190,24 +3179,6 @@ export default function BecomeSellerScreen() {
           </View>
 
           <View style={styles.bottomActionsWrap}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[
-                styles.previewBottomBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.borderStrong,
-                },
-                (!userId || loading) && { opacity: 0.5 },
-              ]}
-              onPress={handlePreviewProfile}
-              disabled={!userId || loading}
-            >
-              <Text style={[styles.previewBottomBtnTxt, { color: primaryText }]}>
-                👁 Preview Public Profile
-              </Text>
-            </TouchableOpacity>
-
             <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
               {loading ? (
                 <ActivityIndicator size="small" color="#18181B" />
@@ -3676,26 +3647,12 @@ const styles = StyleSheet.create({
   uploadDocBtnTxt: { fontSize: 12, fontWeight: '700' },
   bottomActionsWrap: {
     marginTop: 22,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: 10,
   },
-  previewBottomBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    minHeight: 40,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewBottomBtnTxt: { fontSize: 13, fontWeight: '700' },
   submitBtn: {
     backgroundColor: '#FDCB02',
     paddingVertical: 10,
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     minHeight: 40,
     borderRadius: 999,
     alignItems: 'center',
