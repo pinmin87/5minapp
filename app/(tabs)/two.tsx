@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Separated Pro Subscription & My Ads Manager Menu Labels + Ads Boost Receipt Filter + Cloud Saved Entry + Live Count Badge + Fixed accepting_custom_orders Field Name)
+// app/(tabs)/two.tsx (Shortened Buyer Saved Label + Separated Pro Subscription & My Ads Manager Menu Labels + Ads Boost Receipt Filter + Live Count Badge + Fixed accepting_custom_orders Field Name)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -2489,7 +2489,7 @@ export default function ProfileScreen() {
                     <MenuItem
                       colors={colors}
                       icon="❤️"
-                      title="Saved Providers & Packages"
+                      title="Saved"
                       badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
                       onPress={() => router.push('/saved')}
                     />
