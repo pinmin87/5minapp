@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> Upwork-Style How It Works -> Filters, Pro Providers & Service Packages)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Filters, Pro Providers & Service Packages)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -135,6 +135,23 @@ const HOW_IT_WORKS_STEPS: Record<HowItWorksRole, HowItWorksStep[]> = {
   ],
 };
 
+const PLAN_FEATURES = {
+  free: [
+    { lead: 'Provider profile', detail: 'list your skills, service areas, and working hours' },
+    { lead: 'Service packages', detail: 'publish fixed-price offers for local buyers to book' },
+    { lead: 'In-app messaging', detail: 'chat with customers and reply to job requests' },
+    { lead: 'Job board access', detail: 'browse incoming jobs across Malaysia & Singapore' },
+    { lead: 'Optional ad boosts', detail: 'promote your listing anytime in My Ads Manager' },
+  ],
+  pro: [
+    { lead: 'WhatsApp Direct', detail: 'show your WhatsApp button and phone number on your page' },
+    { lead: 'Portfolio gallery', detail: 'display up to 6 approved work photos and 5 video links' },
+    { lead: 'Social & website links', detail: 'connect your Website, Facebook, Instagram, and TikTok' },
+    { lead: 'Verified license badge', detail: 'submit SSM, ACRA, or CIDB documents for review' },
+    { lead: 'Pro badge & visibility', detail: 'stand out in search results and featured sections' },
+  ],
+};
+
 const QUICK_FILTERS = [
   { id: 'all', label: 'All Services' },
   { id: 'pro', label: 'Pro Direct' },
@@ -203,6 +220,27 @@ const writeCache = (key: string, data: any) => {
     } catch {}
   }
 };
+
+function ThinCheckIcon({ color, size = 15 }: { color: string; size?: number }) {
+  if (Platform.OS !== 'web') {
+    return <Text style={{ color, fontSize: size - 1, fontWeight: '700', lineHeight: size + 3 }}>✓</Text>;
+  }
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flexShrink: 0, marginTop: 2 },
+    },
+    createElement('path' as any, { d: 'M20 6L9 17l-5-5' })
+  );
+}
 
 // Minimal thin-line outline icons (Upwork style) rendered via inline SVG on Web
 function CategoryOutlineIcon({
@@ -803,6 +841,199 @@ function HowItWorksSection({
   );
 }
 
+// Upwork-style centered 2-column Subscription Plans section (Free vs Pro Plan)
+function SubscriptionPlansSection({
+  isDark,
+  colors,
+  viewportWidth,
+}: {
+  isDark: boolean;
+  colors: any;
+  viewportWidth: number;
+}) {
+  const isTwoCol = viewportWidth >= 768;
+  const isDesktop = viewportWidth >= 1024;
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#52525B';
+  const dividerColor = isDark ? colors.border : '#EFEFEF';
+  const checkColor = isDark ? '#FDCB02' : '#18181B';
+
+  const backdropWebStyle =
+    Platform.OS === 'web'
+      ? isDark
+        ? ({
+            backgroundImage:
+              'repeating-linear-gradient(-45deg, rgba(253,203,2,0.04) 0px, rgba(253,203,2,0.04) 1px, transparent 1px, transparent 14px), radial-gradient(circle at 68% 36%, rgba(253,203,2,0.12), transparent 58%), linear-gradient(180deg, #17171A 0%, #0F0F12 100%)',
+          } as any)
+        : ({
+            backgroundImage:
+              'repeating-linear-gradient(-45deg, rgba(253,203,2,0.065) 0px, rgba(253,203,2,0.065) 1px, transparent 1px, transparent 14px), radial-gradient(circle at 68% 36%, rgba(253,203,2,0.14), transparent 58%), linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 100%)',
+          } as any)
+      : null;
+
+  return (
+    <View style={styles.subSection}>
+      {/* Soft tinted striped backdrop spanning behind heading and upper half of cards */}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.subBackdrop,
+          {
+            height: isTwoCol ? 280 : 210,
+            backgroundColor: isDark ? '#17171A' : '#FFFDF5',
+            borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(24,24,27,0.05)',
+          },
+          backdropWebStyle,
+        ]}
+      />
+
+      <View style={styles.subContentInner}>
+        <Text
+          style={[
+            styles.subHeading,
+            isDesktop && styles.subHeadingDesktop,
+            { color: primaryText },
+          ]}
+        >
+          Choose your provider plan
+        </Text>
+        <Text style={[styles.subSubtitle, { color: secondaryText }]}>
+          Free for buyers. Flexible plans built for local providers.
+        </Text>
+
+        <View style={[styles.subCardsGrid, isTwoCol && styles.subCardsGridTwoCol]}>
+          {/* Left Card: Free Plan */}
+          <View
+            style={[
+              styles.subCard,
+              !isTwoCol && styles.subCardMobile,
+              {
+                backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                borderColor: isDark ? colors.border : '#E5E7EB',
+              },
+              !isDark && styles.subCardShadow,
+            ]}
+          >
+            <View>
+              <Text style={[styles.subPlanName, { color: primaryText }]}>Free</Text>
+              <Text style={[styles.subPlanTagline, { color: secondaryText }]}>
+                For getting started and listing your services
+              </Text>
+              <View style={styles.subPriceRow}>
+                <Text style={[styles.subPriceNum, { color: primaryText }]}>MYR 0</Text>
+                <Text style={[styles.subPriceUnit, { color: secondaryText }]}>forever</Text>
+              </View>
+              <Text style={[styles.subPlanDesc, { color: secondaryText }]}>
+                Create a clean profile and connect with local customers — no commitment needed.
+              </Text>
+
+              <View style={[styles.subDivider, { backgroundColor: dividerColor }]} />
+
+              <Text style={[styles.subListHeading, { color: primaryText }]}>Free includes:</Text>
+              <View style={styles.subFeatureList}>
+                {PLAN_FEATURES.free.map((item) => (
+                  <View key={item.lead} style={styles.subFeatureRow}>
+                    <ThinCheckIcon color={isDark ? '#A1A1AA' : '#52525B'} />
+                    <Text style={[styles.subFeatureTxt, { color: secondaryText }]}>
+                      <Text style={[styles.subFeatureLead, { color: primaryText }]}>
+                        {item.lead}
+                      </Text>{' '}
+                      — {item.detail}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                styles.subBtnOutline,
+                {
+                  borderColor: isDark ? '#52525B' : '#18181B',
+                  backgroundColor: 'transparent',
+                },
+              ]}
+              onPress={() => router.push('/become-seller')}
+            >
+              <Text style={[styles.subBtnOutlineTxt, { color: primaryText }]}>
+                Get started for free
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Right Card: Pro Plan (Highlighted) */}
+          <View
+            style={[
+              styles.subCard,
+              !isTwoCol && styles.subCardMobile,
+              styles.subCardPro,
+              {
+                backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                borderColor: '#FDCB02',
+              },
+              !isDark && styles.subCardProShadow,
+              Platform.OS === 'web'
+                ? ({
+                    boxShadow: isDark
+                      ? '0 10px 28px rgba(0,0,0,0.45)'
+                      : '0 8px 26px rgba(253,203,2,0.16), 0 2px 10px rgba(24,24,27,0.05)',
+                  } as any)
+                : null,
+            ]}
+          >
+            {/* Flush top-right POPULAR corner badge (Upwork style) */}
+            <View style={styles.subPopularBadge}>
+              <Text style={styles.subPopularBadgeTxt}>POPULAR</Text>
+            </View>
+
+            <View>
+              <Text style={[styles.subPlanName, { color: primaryText }]}>Pro Plan</Text>
+              <Text style={[styles.subPlanTagline, { color: secondaryText }]}>
+                For active pros who want direct leads and trust
+              </Text>
+              <View style={styles.subPriceRow}>
+                <Text style={[styles.subPriceNum, { color: primaryText }]}>MYR 49</Text>
+                <Text style={[styles.subPriceUnit, { color: secondaryText }]}>/ month</Text>
+              </View>
+              <Text style={[styles.subYearlyNote, { color: isDark ? '#FDCB02' : '#A16207' }]}>
+                Or MYR 468 / year — save 20%
+              </Text>
+
+              <View style={[styles.subDivider, { backgroundColor: dividerColor }]} />
+
+              <Text style={[styles.subListHeading, { color: primaryText }]}>
+                Everything in Free, plus:
+              </Text>
+              <View style={styles.subFeatureList}>
+                {PLAN_FEATURES.pro.map((item) => (
+                  <View key={item.lead} style={styles.subFeatureRow}>
+                    <ThinCheckIcon color={checkColor} />
+                    <Text style={[styles.subFeatureTxt, { color: secondaryText }]}>
+                      <Text style={[styles.subFeatureLead, { color: primaryText }]}>
+                        {item.lead}
+                      </Text>{' '}
+                      — {item.detail}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.88}
+              style={styles.subBtnSolid}
+              onPress={() => router.push('/upgrade-pro')}
+            >
+              <Text style={styles.subBtnSolidTxt}>Upgrade to Pro</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
@@ -1143,7 +1374,10 @@ export default function HomeScreen() {
           {/* 4. How It Works (Upwork-style 3-column interactive section) */}
           <HowItWorksSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} />
 
-          {/* 5. Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
+          {/* 5. Subscription Plans (Upwork-style centered 2-column Free vs Pro section) */}
+          <SubscriptionPlansSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} />
+
+          {/* 6. Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -1178,7 +1412,7 @@ export default function HomeScreen() {
             })}
           </ScrollView>
 
-          {/* 6. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
+          {/* 7. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
           {filteredProProviders.length > 0 && (
             <View style={{ marginTop: 6, marginBottom: 18 }}>
               <View style={styles.sectionHeaderRow}>
@@ -1198,7 +1432,7 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* 7. FIXED-PRICE SERVICE PACKAGES */}
+          {/* 8. FIXED-PRICE SERVICE PACKAGES */}
           <View style={[styles.sectionHeaderRow, { marginTop: 8, marginBottom: 12 }]}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Service Packages</Text>
             <TouchableOpacity onPress={() => router.push('/service-list')}>
@@ -1368,7 +1602,7 @@ const styles = StyleSheet.create({
 
   // Upwork-style How It Works Section
   hiwSection: {
-    marginBottom: 38,
+    marginBottom: 44,
   },
   hiwHeaderRow: {
     flexDirection: 'row',
@@ -1668,6 +1902,200 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '600',
     color: '#A1A1AA',
+  },
+
+  // Upwork-style Subscription Plans Section
+  subSection: {
+    position: 'relative',
+    marginBottom: 42,
+    paddingTop: 34,
+    paddingBottom: 6,
+  },
+  subBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    borderRadius: 24,
+    borderWidth: 1,
+  },
+  subContentInner: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    zIndex: 2,
+  },
+  subHeading: {
+    fontSize: 24,
+    fontWeight: '600',
+    letterSpacing: -0.6,
+    textAlign: 'center',
+    lineHeight: 30,
+  },
+  subHeadingDesktop: {
+    fontSize: 34,
+    letterSpacing: -0.9,
+    lineHeight: 40,
+  },
+  subSubtitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 10,
+    marginBottom: 28,
+    lineHeight: 20,
+  },
+  subCardsGrid: {
+    width: '100%',
+    maxWidth: 880,
+    flexDirection: 'column',
+    gap: 18,
+  },
+  subCardsGridTwoCol: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 24,
+  },
+  subCard: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 28,
+    paddingTop: 28,
+    paddingBottom: 26,
+    justifyContent: 'space-between',
+    position: 'relative',
+  },
+  subCardMobile: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 22,
+  },
+  subCardPro: {
+    borderWidth: 1.5,
+  },
+  subCardShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 18,
+    elevation: 3,
+  },
+  subCardProShadow: {
+    shadowColor: '#CA8A04',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 20,
+    elevation: 5,
+  },
+  subPopularBadge: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    backgroundColor: '#18181B',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderTopRightRadius: 15,
+    borderBottomLeftRadius: 10,
+  },
+  subPopularBadgeTxt: {
+    color: '#FDCB02',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  subPlanName: {
+    fontSize: 21,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  subPlanTagline: {
+    fontSize: 13,
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  subPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 14,
+  },
+  subPriceNum: {
+    fontSize: 28,
+    fontWeight: '900',
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  subPriceUnit: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  subPlanDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+  },
+  subYearlyNote: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  subDivider: {
+    height: 1,
+    width: '100%',
+    marginVertical: 20,
+  },
+  subListHeading: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    marginBottom: 14,
+  },
+  subFeatureList: {
+    gap: 13,
+    marginBottom: 28,
+  },
+  subFeatureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  subFeatureTxt: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  subFeatureLead: {
+    fontWeight: '600',
+  },
+  subBtnOutline: {
+    width: '100%',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    borderWidth: 1.25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  subBtnOutlineTxt: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  subBtnSolid: {
+    width: '100%',
+    paddingVertical: 12.5,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    backgroundColor: '#FDCB02',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  subBtnSolidTxt: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#18181B',
   },
 
   sectionHeaderRow: {
