@@ -1,6 +1,6 @@
-// app/(tabs)/index.tsx (Centered Responsive Brand & Slogan Header + Direct Pro Subscribers Showcase + Service Packages)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> Filters, Pro Providers & Service Packages | Removed Popular Services)
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -10,21 +10,51 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { LocalFeaturedProvidersCarousel, RegionalHeroBannerCarousel } from '../../components/ads/AdPlacements';
+import {
+  LocalFeaturedProvidersCarousel,
+  RegionalHeroBannerCarousel,
+} from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
 import { supabase } from '../../lib/supabase';
 import { FiverrServiceCard, TYPO, useResponsiveUI, useTheme } from '../../theme';
 
-const POPULAR_CATEGORIES = [
-  { name: 'House Cleaning', icon: '🧹', lightBg: '#FEF9C3', darkBg: '#272318' },
-  { name: 'Air Conditioning', icon: '❄️', lightBg: '#E0F2FE', darkBg: '#172333' },
-  { name: 'Plumbing', icon: '🔧', lightBg: '#DCFCE7', darkBg: '#15291E' },
-  { name: 'House Moving', icon: '🚚', lightBg: '#EDE9FE', darkBg: '#221C33' },
-  { name: 'Logo Design', icon: '🎨', lightBg: '#CCFBF1', darkBg: '#142927' },
-  { name: 'House Renovation', icon: '🏗️', lightBg: '#FFEDD5', darkBg: '#2B1D14' },
+type CategoryIconKey =
+  | 'home'
+  | 'renovation'
+  | 'car'
+  | 'truck'
+  | 'briefcase'
+  | 'code'
+  | 'palette'
+  | 'sparkles'
+  | 'book'
+  | 'scissors'
+  | 'heartPulse'
+  | 'paw'
+  | 'leaf'
+  | 'shirt'
+  | 'key';
+
+const ALL_CATEGORIES: { name: string; iconKey: CategoryIconKey; fallbackEmoji: string }[] = [
+  { name: 'Home Services & Cleaning', iconKey: 'home', fallbackEmoji: '🏠' },
+  { name: 'Construction & Renovation', iconKey: 'renovation', fallbackEmoji: '🛠️' },
+  { name: 'Automotive Services', iconKey: 'car', fallbackEmoji: '🚗' },
+  { name: 'Moving & Logistics', iconKey: 'truck', fallbackEmoji: '🚚' },
+  { name: 'Business & Professional Services', iconKey: 'briefcase', fallbackEmoji: '💼' },
+  { name: 'IT & Digital Technology', iconKey: 'code', fallbackEmoji: '💻' },
+  { name: 'Design, Marketing & Creative', iconKey: 'palette', fallbackEmoji: '🎨' },
+  { name: 'Events & Entertainment', iconKey: 'sparkles', fallbackEmoji: '✨' },
+  { name: 'Education & Coaching', iconKey: 'book', fallbackEmoji: '📚' },
+  { name: 'Beauty & Personal Wellness', iconKey: 'scissors', fallbackEmoji: '✂️' },
+  { name: 'Healthcare & Caregiving', iconKey: 'heartPulse', fallbackEmoji: '🩺' },
+  { name: 'Pet Services', iconKey: 'paw', fallbackEmoji: '🐾' },
+  { name: 'Gardening & Outdoor Services', iconKey: 'leaf', fallbackEmoji: '🌿' },
+  { name: 'Laundry & Garment Care', iconKey: 'shirt', fallbackEmoji: '👔' },
+  { name: 'Rental & Equipment Services', iconKey: 'key', fallbackEmoji: '🔑' },
 ];
 
 const QUICK_FILTERS = [
@@ -40,17 +70,45 @@ const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
 const CACHE_KEY_SVCS = '5min_cache_home_services_v2';
 const CACHE_KEY_PRO_PROVIDERS = '5min_cache_pro_providers_v1';
 
-const g = global as any;
-if (!g.CatDoesStore) g.CatDoesStore = {};
+// Safely ensure CatDoesStore preserves subscribe/setRole so tab layout never crashes
+const ensureCatDoesStore = () => {
+  const g = global as any;
+  if (!g.CatDoesStore || typeof g.CatDoesStore !== 'object') {
+    g.CatDoesStore = {};
+  }
+  if (!g.CatDoesStore.role) g.CatDoesStore.role = 'buyer';
+  if (!Array.isArray(g.CatDoesStore.listeners)) g.CatDoesStore.listeners = [];
+  if (typeof g.CatDoesStore.setRole !== 'function') {
+    g.CatDoesStore.setRole = function setRole(newRole: 'buyer' | 'seller') {
+      this.role = newRole;
+      (this.listeners || []).forEach((l: any) => {
+        try {
+          l(newRole);
+        } catch {}
+      });
+    };
+  }
+  if (typeof g.CatDoesStore.subscribe !== 'function') {
+    g.CatDoesStore.subscribe = function subscribe(listener: any) {
+      if (!Array.isArray(this.listeners)) this.listeners = [];
+      this.listeners.push(listener);
+      return () => {
+        this.listeners = (this.listeners || []).filter((l: any) => l !== listener);
+      };
+    };
+  }
+  return g.CatDoesStore;
+};
 
 const readInitialCache = (key: string) => {
-  if (g.CatDoesStore[key]) return g.CatDoesStore[key];
-  if (Platform.OS === 'web') {
+  const store = ensureCatDoesStore();
+  if (store[key]) return store[key];
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
     try {
       const raw = window.localStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw);
-        g.CatDoesStore[key] = parsed;
+        store[key] = parsed;
         return parsed;
       }
     } catch {}
@@ -59,17 +117,185 @@ const readInitialCache = (key: string) => {
 };
 
 const writeCache = (key: string, data: any) => {
-  g.CatDoesStore[key] = data;
-  if (Platform.OS === 'web') {
+  const store = ensureCatDoesStore();
+  store[key] = data;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(key, JSON.stringify(data));
     } catch {}
   }
 };
 
+// Minimal thin-line outline icons (Upwork style) rendered via inline SVG on Web
+function CategoryOutlineIcon({
+  iconKey,
+  fallbackEmoji,
+  color,
+  size = 24,
+}: {
+  iconKey: CategoryIconKey;
+  fallbackEmoji: string;
+  color: string;
+  size?: number;
+}) {
+  if (Platform.OS !== 'web') {
+    return <Text style={{ fontSize: size - 2, lineHeight: size + 2 }}>{fallbackEmoji}</Text>;
+  }
+
+  const p = (d: string, key: string) => createElement('path' as any, { key, d });
+  const c = (cx: number, cy: number, r: number, key: string, fill = 'none') =>
+    createElement('circle' as any, { key, cx, cy, r, fill });
+  const rect = (x: number, y: number, w: number, h: number, rx: number, key: string) =>
+    createElement('rect' as any, { key, x, y, width: w, height: h, rx });
+
+  let children: any[] = [];
+  switch (iconKey) {
+    case 'home':
+      children = [
+        p('M3 10.5L12 3l9 7.5', '1'),
+        p('M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5', '2'),
+        p('M9 21v-6h6v6', '3'),
+      ];
+      break;
+    case 'renovation':
+      children = [
+        p(
+          'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a5.5 5.5 0 0 1-7.4 7.4l-6.6 6.6a2 2 0 1 1-2.8-2.8l6.6-6.6a5.5 5.5 0 0 1 7.4-7.4l-3.3 2.9z',
+          '1'
+        ),
+      ];
+      break;
+    case 'car':
+      children = [
+        p('M5 12l2-5h10l2 5', '1'),
+        p('M3 12h18v5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z', '2'),
+        c(7, 14.5, 0.9, '3', color),
+        c(17, 14.5, 0.9, '4', color),
+      ];
+      break;
+    case 'truck':
+      children = [
+        p('M1 5h14v11H1z', '1'),
+        p('M15 9h4l4 4v3h-8V9z', '2'),
+        c(5.5, 18.5, 2, '3'),
+        c(18.5, 18.5, 2, '4'),
+      ];
+      break;
+    case 'briefcase':
+      children = [
+        rect(2, 7, 20, 14, 2, '1'),
+        p('M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2', '2'),
+        p('M2 12h20', '3'),
+      ];
+      break;
+    case 'code':
+      children = [
+        p('M16 18l6-6-6-6', '1'),
+        p('M8 6l-6 6 6 6', '2'),
+        p('M14.5 4l-5 16', '3'),
+      ];
+      break;
+    case 'palette':
+      children = [
+        p(
+          'M12 22C6.5 22 2 17.5 2 12S6.5 2 12 2s10 4 10 9c0 2.2-1.8 4-4 4h-1.8c-.9 0-1.6.7-1.6 1.6 0 .4.2.8.4 1.1.3.3.5.7.5 1.2 0 .6-.5 1.1-1.1 1.1H12z',
+          '1'
+        ),
+        c(8.5, 10.5, 0.9, '2', color),
+        c(11.5, 7.5, 0.9, '3', color),
+        c(15.5, 8.5, 0.9, '4', color),
+        c(16.5, 12, 0.9, '5', color),
+      ];
+      break;
+    case 'sparkles':
+      children = [
+        p('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z', '1'),
+        p('M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z', '2'),
+        p('M5 3l.7 1.3L7 5l-1.3.7L5 7l-.7-1.3L3 5l1.3-.7L5 3z', '3'),
+      ];
+      break;
+    case 'book':
+      children = [
+        p('M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2V4z', '1'),
+        p('M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7V4z', '2'),
+      ];
+      break;
+    case 'scissors':
+      children = [
+        c(6, 6, 3, '1'),
+        c(6, 18, 3, '2'),
+        p('M20 4L8.1 15.9', '3'),
+        p('M14.5 14.5L20 20', '4'),
+        p('M8.1 8.1L12 12', '5'),
+      ];
+      break;
+    case 'heartPulse':
+      children = [
+        p(
+          'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z',
+          '1'
+        ),
+        p('M3.5 12h4l1.8-3 2.7 6 1.8-3H18', '2'),
+      ];
+      break;
+    case 'paw':
+      children = [
+        c(6.5, 9, 1.6, '1'),
+        c(10.2, 5.5, 1.6, '2'),
+        c(13.8, 5.5, 1.6, '3'),
+        c(17.5, 9, 1.6, '4'),
+        p(
+          'M12 11.5c-2.8 0-5 2.2-5 4.8 0 1.6 1.2 2.7 2.8 2.7 1 0 1.6-.4 2.2-.4s1.2.4 2.2.4c1.6 0 2.8-1.1 2.8-2.7 0-2.6-2.2-4.8-5-4.8z',
+          '5'
+        ),
+      ];
+      break;
+    case 'leaf':
+      children = [
+        p('M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z', '1'),
+        p('M2 21c0-3 1.9-5.4 5.1-6C9.5 14.5 12 13 13 12', '2'),
+      ];
+      break;
+    case 'shirt':
+      children = [
+        p(
+          'M20.4 3.5L16 2a4 4 0 0 1-8 0L3.6 3.5a1 1 0 0 0-.6 1.2l1.3 4.1a1 1 0 0 0 1.2.6L7 9v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9l1.5.4a1 1 0 0 0 1.2-.6L21 4.7a1 1 0 0 0-.6-1.2z',
+          '1'
+        ),
+      ];
+      break;
+    case 'key':
+      children = [
+        c(7.5, 15.5, 4.5, '1'),
+        p('M10.7 12.3L20 3', '2'),
+        p('M16 7l2.5 2.5', '3'),
+        p('M18.5 4.5L21 7', '4'),
+      ];
+      break;
+  }
+
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 1.6,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flexShrink: 0 },
+    },
+    children
+  );
+}
+
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
+  const { width: rawWidth } = useWindowDimensions();
+  const viewportWidth = rawWidth > 0 ? rawWidth : 390;
 
   const cachedAds = readInitialCache(CACHE_KEY_ADS);
   const cachedSvcs = readInitialCache(CACHE_KEY_SVCS);
@@ -81,6 +307,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(!cachedAds && !cachedSvcs && !cachedPros);
   const [refreshing, setRefreshing] = useState(false);
   const [activeFilter, setActiveFilter] = useState('all');
+  const [hoveredCat, setHoveredCat] = useState<string | null>(null);
 
   const fetchAllMarketData = async () => {
     try {
@@ -218,6 +445,94 @@ export default function HomeScreen() {
       ? activeFilter
       : 'All';
 
+  // Upwork-style category grid: 5x3 on desktop, 3x5 on tablet, 2 cols on mobile
+  const catCols = viewportWidth >= 1024 ? 5 : viewportWidth >= 680 ? 3 : 2;
+  const catGap = viewportWidth >= 1024 ? 18 : viewportWidth >= 680 ? 14 : 12;
+  const catIconColor = isDark ? '#FDCB02' : '#CA8A04';
+  const catIconSize = viewportWidth >= 1024 ? 25 : viewportWidth >= 680 ? 23 : 21;
+
+  const categoryNodes = ALL_CATEGORIES.map((cat) => {
+    const isHovered = Platform.OS === 'web' && hoveredCat === cat.name;
+    const hoverProps =
+      Platform.OS === 'web'
+        ? ({
+            onMouseEnter: () => setHoveredCat(cat.name),
+            onMouseLeave: () => setHoveredCat((prev) => (prev === cat.name ? null : prev)),
+          } as any)
+        : {};
+
+    return (
+      <TouchableOpacity
+        key={cat.name}
+        activeOpacity={0.85}
+        style={[
+          styles.upworkCatCard,
+          viewportWidth >= 1024
+            ? styles.upworkCatCardDesktop
+            : viewportWidth >= 680
+            ? styles.upworkCatCardTablet
+            : styles.upworkCatCardMobile,
+          Platform.OS !== 'web' && {
+            width: catCols === 5 ? '18.4%' : catCols === 3 ? '31.4%' : '48%',
+          },
+          {
+            backgroundColor: isDark ? colors.surface : '#FFFFFF',
+            borderColor: isHovered
+              ? '#FDCB02'
+              : isDark
+              ? colors.border
+              : '#E5E7EB',
+          },
+          !isDark && styles.upworkCatShadow,
+          Platform.OS === 'web'
+            ? ({
+                cursor: 'pointer',
+                transition: 'transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease',
+                transform: isHovered ? [{ translateY: -2 }] : [{ translateY: 0 }],
+                boxShadow: isHovered
+                  ? isDark
+                    ? '0 10px 24px rgba(0,0,0,0.45)'
+                    : '0 8px 22px rgba(24,24,27,0.09)'
+                  : isDark
+                  ? 'none'
+                  : '0 2px 10px rgba(24,24,27,0.05)',
+              } as any)
+            : null,
+        ]}
+        onPress={() =>
+          router.push({
+            pathname: '/service-list',
+            params: { categoryName: encodeURIComponent(cat.name) },
+          })
+        }
+        {...hoverProps}
+      >
+        <View style={styles.upworkCatIconWrap}>
+          <CategoryOutlineIcon
+            iconKey={cat.iconKey}
+            fallbackEmoji={cat.fallbackEmoji}
+            color={catIconColor}
+            size={catIconSize}
+          />
+        </View>
+        <Text
+          style={[
+            styles.upworkCatTitle,
+            viewportWidth >= 1024
+              ? styles.upworkCatTitleDesktop
+              : viewportWidth >= 680
+              ? styles.upworkCatTitleTablet
+              : styles.upworkCatTitleMobile,
+            { color: isDark ? colors.text : '#18181B' },
+          ]}
+          numberOfLines={3}
+        >
+          {cat.name}
+        </Text>
+      </TouchableOpacity>
+    );
+  });
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
       <View
@@ -265,66 +580,55 @@ export default function HomeScreen() {
           />
         }
       >
+        {/* 1. Hero Banner Carousel */}
         <RegionalHeroBannerCarousel
           ads={activeAds}
           selectedState={selectedRegionForAds}
           loading={loading}
         />
 
-        <View style={[styles.innerContent, { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' }]}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Popular services</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
-              <Text style={[styles.seeAllTxt, { color: colors.text }]}>See All</Text>
-            </TouchableOpacity>
-          </View>
+        <View
+          style={[
+            styles.innerContent,
+            { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' },
+          ]}
+        >
+          {/* 2. Featured Local Providers (right below Hero Banner) */}
+          <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedRegionForAds} />
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.popularRowScroll}
-          >
-            {POPULAR_CATEGORIES.map((item, idx) => (
-              <TouchableOpacity
-                key={idx}
-                activeOpacity={0.88}
-                style={[
-                  styles.categorySplitCard,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
+          {/* 3. All 15 Categories (Upwork-style clean rounded card grid) */}
+          <View style={styles.allCategoriesSection}>
+            <Text
+              style={[
+                styles.upworkSectionHeading,
+                isDesktop && styles.upworkSectionHeadingDesktop,
+                { color: isDark ? colors.text : '#18181B' },
+              ]}
+            >
+              Find pros for every type of work
+            </Text>
+
+            {Platform.OS === 'web' ? (
+              createElement(
+                'div' as any,
+                {
+                  style: {
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${catCols}, minmax(0, 1fr))`,
+                    gap: `${catGap}px`,
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    alignItems: 'stretch',
                   },
-                  !isDark && styles.softCardShadow,
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/service-list',
-                    params: { categoryName: encodeURIComponent(item.name) },
-                  })
-                }
-              >
-                <View
-                  style={[
-                    styles.catTopArtArea,
-                    { backgroundColor: isDark ? item.darkBg : item.lightBg },
-                  ]}
-                >
-                  <Text style={styles.catSquareIcon}>{item.icon}</Text>
-                </View>
-                <View style={styles.catBottomLabelArea}>
-                  <Text style={[styles.catSquareName, { color: colors.text }]} numberOfLines={2}>
-                    {item.name}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <View style={{ marginTop: 26 }}>
-            <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedRegionForAds} />
+                },
+                categoryNodes
+              )
+            ) : (
+              <View style={[styles.nativeCatGrid, { gap: catGap }]}>{categoryNodes}</View>
+            )}
           </View>
 
-          {/* Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
+          {/* 4. Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -359,7 +663,7 @@ export default function HomeScreen() {
             })}
           </ScrollView>
 
-          {/* PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
+          {/* 5. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
           {filteredProProviders.length > 0 && (
             <View style={{ marginTop: 6, marginBottom: 18 }}>
               <View style={styles.sectionHeaderRow}>
@@ -379,11 +683,9 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* FIXED-PRICE SERVICE PACKAGES */}
+          {/* 6. FIXED-PRICE SERVICE PACKAGES */}
           <View style={[styles.sectionHeaderRow, { marginTop: 8, marginBottom: 12 }]}>
-            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
-              Service Packages
-            </Text>
+            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Service Packages</Text>
             <TouchableOpacity onPress={() => router.push('/service-list')}>
               <Text style={[styles.seeAllTxt, { color: colors.text }]}>See All</Text>
             </TouchableOpacity>
@@ -472,7 +774,82 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
 
-  innerContent: { paddingHorizontal: 16, paddingTop: 20 },
+  innerContent: { paddingHorizontal: 16, paddingTop: 22 },
+
+  // Upwork-style All Categories Grid
+  allCategoriesSection: {
+    marginTop: 12,
+    marginBottom: 28,
+  },
+  upworkSectionHeading: {
+    fontSize: 22,
+    fontWeight: '600',
+    letterSpacing: -0.5,
+    marginBottom: 18,
+    lineHeight: 28,
+  },
+  upworkSectionHeadingDesktop: {
+    fontSize: 32,
+    letterSpacing: -0.8,
+    marginBottom: 24,
+    lineHeight: 38,
+  },
+  nativeCatGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  upworkCatCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+  },
+  upworkCatCardDesktop: {
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 24,
+    minHeight: 160,
+  },
+  upworkCatCardTablet: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 20,
+    minHeight: 136,
+  },
+  upworkCatCardMobile: {
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 16,
+    minHeight: 108,
+    borderRadius: 14,
+  },
+  upworkCatShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  upworkCatIconWrap: {
+    marginBottom: 16,
+  },
+  upworkCatTitle: {
+    fontWeight: '500',
+    textAlign: 'left',
+  },
+  upworkCatTitleDesktop: {
+    fontSize: 17,
+    lineHeight: 23,
+    letterSpacing: -0.2,
+  },
+  upworkCatTitleTablet: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  upworkCatTitleMobile: {
+    fontSize: 13.5,
+    lineHeight: 18,
+  },
 
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -491,38 +868,6 @@ const styles = StyleSheet.create({
   proCountHint: {
     fontSize: 12,
     fontWeight: '500',
-  },
-
-  popularRowScroll: { paddingBottom: 6, gap: 12 },
-  categorySplitCard: {
-    width: 138,
-    height: 154,
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  softCardShadow: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  catTopArtArea: {
-    height: 94,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  catSquareIcon: { fontSize: 34 },
-  catBottomLabelArea: {
-    flex: 1,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-  },
-  catSquareName: {
-    fontSize: 14,
-    fontWeight: '700',
-    lineHeight: 18,
   },
 
   filterPillsRow: {
