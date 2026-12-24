@@ -1,9 +1,10 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> Filters, Pro Providers & Service Packages | Removed Popular Services)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> Upwork-Style How It Works -> Filters, Pro Providers & Service Packages)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
+  Pressable,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -56,6 +57,83 @@ const ALL_CATEGORIES: { name: string; iconKey: CategoryIconKey; fallbackEmoji: s
   { name: 'Laundry & Garment Care', iconKey: 'shirt', fallbackEmoji: '👔' },
   { name: 'Rental & Equipment Services', iconKey: 'key', fallbackEmoji: '🔑' },
 ];
+
+type HowItWorksRole = 'buyers' | 'providers';
+type HowItWorksStep = {
+  id: string;
+  visualKey:
+    | 'buyer_start'
+    | 'buyer_compare'
+    | 'buyer_done'
+    | 'provider_start'
+    | 'provider_leads'
+    | 'provider_grow';
+  title: string;
+  description: string;
+  ctaLabel: string;
+  route: string;
+};
+
+const HOW_IT_WORKS_STEPS: Record<HowItWorksRole, HowItWorksStep[]> = {
+  buyers: [
+    {
+      id: 'buyer_1',
+      visualKey: 'buyer_start',
+      title: 'Posting jobs is always free',
+      description:
+        'Describe what you need in a few steps, or browse trusted local services near you at no cost.',
+      ctaLabel: 'Post a job',
+      route: '/post-brief',
+    },
+    {
+      id: 'buyer_2',
+      visualKey: 'buyer_compare',
+      title: 'Compare profiles and quotes',
+      description:
+        'Check verified licenses, past work photos, and upfront package prices side by side.',
+      ctaLabel: 'Browse services',
+      route: '/(tabs)/search',
+    },
+    {
+      id: 'buyer_3',
+      visualKey: 'buyer_done',
+      title: 'Book and pay safely',
+      description:
+        'Chat in-app or message Pro providers straight on WhatsApp, with 7-day payment hold on packages.',
+      ctaLabel: 'Explore packages',
+      route: '/service-list',
+    },
+  ],
+  providers: [
+    {
+      id: 'provider_1',
+      visualKey: 'provider_start',
+      title: 'Create your free profile',
+      description:
+        'List your skills, service areas, and working hours so nearby customers can find you easily.',
+      ctaLabel: 'Create profile',
+      route: '/become-seller',
+    },
+    {
+      id: 'provider_2',
+      visualKey: 'provider_leads',
+      title: 'Get direct job inquiries',
+      description:
+        'Reply to posted jobs and buyer messages, or upgrade to Pro to unlock your direct WhatsApp button.',
+      ctaLabel: 'View Pro plans',
+      route: '/upgrade-pro',
+    },
+    {
+      id: 'provider_3',
+      visualKey: 'provider_grow',
+      title: 'Stand out and grow faster',
+      description:
+        'Showcase approved work photos, earn a verified badge, or boost your banner on the Home screen.',
+      ctaLabel: 'Open Ads Manager',
+      route: '/my-ads',
+    },
+  ],
+};
 
 const QUICK_FILTERS = [
   { id: 'all', label: 'All Services' },
@@ -288,6 +366,440 @@ function CategoryOutlineIcon({
       style: { display: 'block', flexShrink: 0 },
     },
     children
+  );
+}
+
+// Self-contained, brand-consistent visual banners for each "How it works" card (no external image links)
+function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'] }) {
+  if (visualKey === 'buyer_start') {
+    return (
+      <View
+        style={[
+          styles.hiwArtBase,
+          { backgroundColor: '#FEF08A' },
+          Platform.OS === 'web'
+            ? ({
+                backgroundImage:
+                  'radial-gradient(circle at 26% 32%, #FDE047 0%, transparent 56%), radial-gradient(circle at 78% 72%, #FEF9C3 0%, transparent 58%), linear-gradient(135deg, #FEF08A 0%, #FFFBEB 55%, #FDE68A 100%)',
+              } as any)
+            : null,
+        ]}
+      >
+        <View style={styles.hiwBrandCenter}>
+          <Text style={styles.hiwBrandWord}>
+            5minute<Text style={{ color: '#CA8A04' }}>.</Text>
+          </Text>
+          <Text style={styles.hiwBrandCaption}>Get started</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (visualKey === 'buyer_compare') {
+    return (
+      <View
+        style={[
+          styles.hiwArtBase,
+          { backgroundColor: '#18181B' },
+          Platform.OS === 'web'
+            ? ({
+                backgroundImage:
+                  'radial-gradient(circle at 80% 18%, rgba(253,203,2,0.22), transparent 50%), linear-gradient(135deg, #111114 0%, #1E1E24 100%)',
+              } as any)
+            : null,
+        ]}
+      >
+        <View style={styles.hiwMockStack}>
+          <View style={styles.hiwMockCardLight}>
+            <View style={styles.hiwMockAvatarGold}>
+              <Text style={styles.hiwMockAvatarTxtDark}>MC</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.hiwMockTitleDark} numberOfLines={1}>
+                Master Cool Aircond
+              </Text>
+              <Text style={styles.hiwMockSubDark} numberOfLines={1}>
+                ★ 4.9 · ✓ Verified Pro
+              </Text>
+            </View>
+            <Text style={styles.hiwMockPriceDark}>MYR 120</Text>
+          </View>
+
+          <View style={[styles.hiwMockCardLight, { opacity: 0.9, transform: [{ translateX: 8 }] }]}>
+            <View style={styles.hiwMockAvatarDark}>
+              <Text style={styles.hiwMockAvatarTxtGold}>CP</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.hiwMockTitleDark} numberOfLines={1}>
+                CleanPro Home JB
+              </Text>
+              <Text style={styles.hiwMockSubDark} numberOfLines={1}>
+                ★ 4.8 · 180+ jobs
+              </Text>
+            </View>
+            <Text style={styles.hiwMockPriceDark}>MYR 95</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (visualKey === 'buyer_done') {
+    return (
+      <View
+        style={[
+          styles.hiwArtBase,
+          { backgroundColor: '#F4F4F5' },
+          Platform.OS === 'web'
+            ? ({
+                backgroundImage:
+                  'radial-gradient(circle at 18% 82%, rgba(34,197,94,0.16), transparent 52%), radial-gradient(circle at 86% 20%, rgba(253,203,2,0.20), transparent 50%), linear-gradient(135deg, #F8FAFC 0%, #EFEFF1 100%)',
+              } as any)
+            : null,
+        ]}
+      >
+        <View style={styles.hiwStatusCard}>
+          <View style={styles.hiwStatusTop}>
+            <View style={styles.hiwCheckCircle}>
+              <Text style={styles.hiwCheckMark}>✓</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.hiwMockTitleDark}>Booking confirmed</Text>
+              <Text style={styles.hiwMockSubDark}>7-day payment protection</Text>
+            </View>
+          </View>
+          <View style={styles.hiwStatusBadgesRow}>
+            <View style={styles.hiwWaPill}>
+              <Text style={styles.hiwWaPillTxt}>WhatsApp Direct</Text>
+            </View>
+            <View style={styles.hiwNeutralPill}>
+              <Text style={styles.hiwNeutralPillTxt}>In-app chat</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (visualKey === 'provider_start') {
+    return (
+      <View
+        style={[
+          styles.hiwArtBase,
+          { backgroundColor: '#141417' },
+          Platform.OS === 'web'
+            ? ({
+                backgroundImage:
+                  'radial-gradient(circle at 76% 24%, rgba(253,203,2,0.28), transparent 54%), radial-gradient(circle at 22% 84%, rgba(253,203,2,0.12), transparent 50%), linear-gradient(135deg, #101012 0%, #1C1B17 100%)',
+              } as any)
+            : null,
+        ]}
+      >
+        <View style={styles.hiwBrandCenter}>
+          <View style={styles.hiwProBadgeTop}>
+            <Text style={styles.hiwProBadgeTopTxt}>FOR PROVIDERS</Text>
+          </View>
+          <Text style={[styles.hiwBrandWord, { color: '#FFFFFF' }]}>
+            5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+          </Text>
+          <Text style={[styles.hiwBrandCaption, { color: '#D4D4D8' }]}>Free to list</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (visualKey === 'provider_leads') {
+    return (
+      <View
+        style={[
+          styles.hiwArtBase,
+          { backgroundColor: '#F4F4F5' },
+          Platform.OS === 'web'
+            ? ({
+                backgroundImage:
+                  'radial-gradient(circle at 82% 24%, rgba(37,211,102,0.18), transparent 52%), linear-gradient(135deg, #F4F4F5 0%, #FEFCE8 100%)',
+              } as any)
+            : null,
+        ]}
+      >
+        <View style={styles.hiwStatusCard}>
+          <View style={styles.hiwLeadTagRow}>
+            <View style={styles.hiwLeadPill}>
+              <Text style={styles.hiwLeadPillTxt}>NEW JOB LEAD</Text>
+            </View>
+            <Text style={styles.hiwMockSubDark}>Just now</Text>
+          </View>
+          <Text style={[styles.hiwMockTitleDark, { marginTop: 6 }]} numberOfLines={1}>
+            3-Unit Aircond Chemical Wash
+          </Text>
+          <Text style={[styles.hiwMockSubDark, { marginTop: 2 }]} numberOfLines={1}>
+            📍 Johor Bahru · Fixed budget
+          </Text>
+          <View style={[styles.hiwWaPill, { alignSelf: 'flex-start', marginTop: 10 }]}>
+            <Text style={styles.hiwWaPillTxt}>Reply on WhatsApp</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.hiwArtBase,
+        { backgroundColor: '#18181B' },
+        Platform.OS === 'web'
+          ? ({
+              backgroundImage:
+                'radial-gradient(circle at 24% 26%, rgba(253,203,2,0.22), transparent 52%), linear-gradient(135deg, #16161A 0%, #221F16 100%)',
+            } as any)
+          : null,
+      ]}
+    >
+      <View style={styles.hiwGrowCard}>
+        <View style={styles.hiwLeadTagRow}>
+          <View style={styles.hiwProBadgeTop}>
+            <Text style={styles.hiwProBadgeTopTxt}>TOP BANNER</Text>
+          </View>
+          <Text style={styles.hiwGrowBadgeTxt}>✓ Verified</Text>
+        </View>
+        <View style={styles.hiwBarsRow}>
+          <View style={[styles.hiwBar, { height: 20, opacity: 0.4 }]} />
+          <View style={[styles.hiwBar, { height: 30, opacity: 0.55 }]} />
+          <View style={[styles.hiwBar, { height: 26, opacity: 0.65 }]} />
+          <View style={[styles.hiwBar, { height: 42, opacity: 0.85 }]} />
+          <View style={[styles.hiwBar, { height: 52, backgroundColor: '#FDCB02' }]} />
+        </View>
+        <Text style={styles.hiwGrowCaption}>5 prime Home banner slots</Text>
+      </View>
+    </View>
+  );
+}
+
+// Upwork-style "How it works" interactive 3-column section
+function HowItWorksSection({
+  isDark,
+  colors,
+  viewportWidth,
+}: {
+  isDark: boolean;
+  colors: any;
+  viewportWidth: number;
+}) {
+  const isThreeCol = viewportWidth >= 860;
+  const isNarrow = viewportWidth < 640;
+
+  const [roleTab, setRoleTab] = useState<HowItWorksRole>('buyers');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [isHovered, setIsHovered] = useState(false);
+
+  const steps = HOW_IT_WORKS_STEPS[roleTab];
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [roleTab]);
+
+  useEffect(() => {
+    if (!isPlaying || isHovered) return;
+    const timer = setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % 3);
+    }, 5500);
+    return () => clearInterval(timer);
+  }, [isPlaying, isHovered]);
+
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#52525B';
+
+  const cardNodes = steps.map((step, idx) => {
+    const isActive = idx === activeIndex;
+    const hoverProps =
+      Platform.OS === 'web'
+        ? ({
+            onMouseEnter: () => {
+              setIsHovered(true);
+              setActiveIndex(idx);
+            },
+            onMouseLeave: () => setIsHovered(false),
+          } as any)
+        : {};
+
+    return (
+      <View
+        key={step.id}
+        style={[
+          styles.hiwCardCol,
+          Platform.OS !== 'web' && isThreeCol ? { width: '31.6%' } : null,
+        ]}
+        {...hoverProps}
+      >
+        {/* Visual wrapper (pause button sits as a sibling so buttons are never nested) */}
+        <View
+          style={[
+            styles.hiwMediaFrame,
+            {
+              borderColor: isActive
+                ? isDark
+                  ? '#FDCB02'
+                  : 'rgba(24,24,27,0.18)'
+                : isDark
+                ? colors.border
+                : 'rgba(24,24,27,0.08)',
+            },
+            !isDark && isActive && styles.hiwMediaShadowActive,
+            Platform.OS === 'web'
+              ? ({
+                  transition: 'transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease',
+                  transform: isActive ? [{ translateY: -2 }] : [{ translateY: 0 }],
+                } as any)
+              : null,
+          ]}
+        >
+          <Pressable
+            onPress={() => setActiveIndex(idx)}
+            style={styles.hiwMediaPress}
+            accessibilityRole="button"
+            accessibilityLabel={`Step ${idx + 1}: ${step.title}`}
+          >
+            <HowItWorksVisual visualKey={step.visualKey} />
+          </Pressable>
+
+          {isActive && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.hiwPauseBtn}
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying ? 'Pause auto preview' : 'Play auto preview'}
+              onPress={() => setIsPlaying((prev) => !prev)}
+            >
+              <Text style={styles.hiwPauseTxt}>{isPlaying ? '❚❚' : '▶'}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <Pressable onPress={() => setActiveIndex(idx)} style={styles.hiwTitlePress}>
+          <Text
+            style={[
+              styles.hiwCardTitle,
+              isThreeCol && styles.hiwCardTitleDesktop,
+              { color: primaryText },
+            ]}
+          >
+            {step.title}
+          </Text>
+        </Pressable>
+
+        {isActive && (
+          <View style={styles.hiwRevealBody}>
+            <Text style={[styles.hiwCardDesc, { color: secondaryText }]}>{step.description}</Text>
+            <TouchableOpacity
+              activeOpacity={0.88}
+              style={styles.hiwCtaBtn}
+              onPress={() => router.push(step.route as any)}
+            >
+              <Text style={styles.hiwCtaTxt}>{step.ctaLabel}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    );
+  });
+
+  return (
+    <View style={styles.hiwSection}>
+      <View style={[styles.hiwHeaderRow, isNarrow && styles.hiwHeaderRowNarrow]}>
+        <Text
+          style={[
+            styles.upworkSectionHeading,
+            viewportWidth >= 1024 && styles.upworkSectionHeadingDesktop,
+            { color: primaryText, marginBottom: 0 },
+          ]}
+        >
+          How it works
+        </Text>
+
+        {/* Segmented pill toggle */}
+        <View
+          style={[
+            styles.hiwToggleTrack,
+            {
+              backgroundColor: isDark ? '#27272A' : '#F3F4F6',
+              borderColor: isDark ? '#3F3F46' : '#E5E7EB',
+            },
+          ]}
+        >
+          {(
+            [
+              { key: 'buyers', label: 'For buyers' },
+              { key: 'providers', label: 'For providers' },
+            ] as { key: HowItWorksRole; label: string }[]
+          ).map((tab) => {
+            const selected = roleTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                activeOpacity={0.85}
+                style={[
+                  styles.hiwTogglePill,
+                  selected && {
+                    backgroundColor: isDark ? '#18181B' : '#FFFFFF',
+                    borderColor: isDark ? '#FDCB02' : '#D4D4D8',
+                    borderWidth: 1,
+                  },
+                  selected && !isDark && styles.hiwTogglePillShadow,
+                ]}
+                onPress={() => setRoleTab(tab.key)}
+              >
+                <Text
+                  style={[
+                    styles.hiwToggleTxt,
+                    {
+                      color: selected
+                        ? isDark
+                          ? '#FDCB02'
+                          : '#18181B'
+                        : isDark
+                        ? '#A1A1AA'
+                        : '#62646A',
+                    },
+                    selected && { fontWeight: '700' },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      {Platform.OS === 'web' && isThreeCol ? (
+        createElement(
+          'div' as any,
+          {
+            style: {
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: '22px',
+              width: '100%',
+              boxSizing: 'border-box',
+              alignItems: 'start',
+            },
+          },
+          cardNodes
+        )
+      ) : (
+        <View
+          style={{
+            flexDirection: isThreeCol ? 'row' : 'column',
+            justifyContent: isThreeCol ? 'space-between' : 'flex-start',
+            gap: 20,
+          }}
+        >
+          {cardNodes}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -605,7 +1117,7 @@ export default function HomeScreen() {
                 { color: isDark ? colors.text : '#18181B' },
               ]}
             >
-              Find pros for every type of work
+              Services for every need
             </Text>
 
             {Platform.OS === 'web' ? (
@@ -628,7 +1140,10 @@ export default function HomeScreen() {
             )}
           </View>
 
-          {/* 4. Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
+          {/* 4. How It Works (Upwork-style 3-column interactive section) */}
+          <HowItWorksSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} />
+
+          {/* 5. Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -663,7 +1178,7 @@ export default function HomeScreen() {
             })}
           </ScrollView>
 
-          {/* 5. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
+          {/* 6. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
           {filteredProProviders.length > 0 && (
             <View style={{ marginTop: 6, marginBottom: 18 }}>
               <View style={styles.sectionHeaderRow}>
@@ -683,7 +1198,7 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* 6. FIXED-PRICE SERVICE PACKAGES */}
+          {/* 7. FIXED-PRICE SERVICE PACKAGES */}
           <View style={[styles.sectionHeaderRow, { marginTop: 8, marginBottom: 12 }]}>
             <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Service Packages</Text>
             <TouchableOpacity onPress={() => router.push('/service-list')}>
@@ -779,7 +1294,7 @@ const styles = StyleSheet.create({
   // Upwork-style All Categories Grid
   allCategoriesSection: {
     marginTop: 12,
-    marginBottom: 28,
+    marginBottom: 42,
   },
   upworkSectionHeading: {
     fontSize: 22,
@@ -849,6 +1364,310 @@ const styles = StyleSheet.create({
   upworkCatTitleMobile: {
     fontSize: 13.5,
     lineHeight: 18,
+  },
+
+  // Upwork-style How It Works Section
+  hiwSection: {
+    marginBottom: 38,
+  },
+  hiwHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    marginBottom: 22,
+  },
+  hiwHeaderRowNarrow: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 18,
+  },
+  hiwToggleTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  hiwTogglePill: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  hiwTogglePillShadow: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  hiwToggleTxt: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+
+  hiwCardCol: {
+    minWidth: 0,
+  },
+  hiwMediaFrame: {
+    width: '100%',
+    aspectRatio: 16 / 10,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    position: 'relative',
+  },
+  hiwMediaShadowActive: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.09,
+    shadowRadius: 18,
+    elevation: 4,
+  },
+  hiwMediaPress: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  hiwPauseBtn: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 4,
+    zIndex: 5,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  hiwPauseTxt: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#18181B',
+    letterSpacing: -0.5,
+  },
+  hiwTitlePress: {
+    marginTop: 14,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  hiwCardTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+    lineHeight: 23,
+  },
+  hiwCardTitleDesktop: {
+    fontSize: 19,
+    lineHeight: 25,
+  },
+  hiwRevealBody: {
+    marginTop: 6,
+  },
+  hiwCardDesc: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    marginBottom: 14,
+  },
+  hiwCtaBtn: {
+    backgroundColor: '#FDCB02',
+    borderRadius: 999,
+    paddingVertical: 11,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  hiwCtaTxt: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+
+  // How It Works Custom Visual Cards
+  hiwArtBase: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+  },
+  hiwBrandCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hiwBrandWord: {
+    fontSize: 34,
+    fontWeight: '900',
+    color: '#18181B',
+    letterSpacing: -1.1,
+  },
+  hiwBrandCaption: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#27272A',
+    marginTop: 4,
+  },
+  hiwProBadgeTop: {
+    backgroundColor: '#FDCB02',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    marginBottom: 8,
+  },
+  hiwProBadgeTopTxt: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#18181B',
+    letterSpacing: 0.5,
+  },
+  hiwMockStack: {
+    width: '100%',
+    maxWidth: 270,
+    gap: 10,
+  },
+  hiwMockCardLight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  hiwMockAvatarGold: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FDCB02',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  hiwMockAvatarDark: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#18181B',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  hiwMockAvatarTxtDark: { fontSize: 11, fontWeight: '900', color: '#18181B' },
+  hiwMockAvatarTxtGold: { fontSize: 11, fontWeight: '900', color: '#FDCB02' },
+  hiwMockTitleDark: { fontSize: 12.5, fontWeight: '800', color: '#18181B' },
+  hiwMockSubDark: { fontSize: 10.5, fontWeight: '600', color: '#64748B', marginTop: 1 },
+  hiwMockPriceDark: { fontSize: 11.5, fontWeight: '900', color: '#15803D' },
+
+  hiwStatusCard: {
+    width: '100%',
+    maxWidth: 260,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+  hiwStatusTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  hiwCheckCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#DCFCE7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  hiwCheckMark: { fontSize: 16, fontWeight: '900', color: '#15803D' },
+  hiwStatusBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+    flexWrap: 'wrap',
+  },
+  hiwWaPill: {
+    backgroundColor: '#25D366',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  hiwWaPillTxt: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
+  hiwNeutralPill: {
+    backgroundColor: '#F4F4F5',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  hiwNeutralPillTxt: { fontSize: 10, fontWeight: '700', color: '#3F3F46' },
+
+  hiwLeadTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  hiwLeadPill: {
+    backgroundColor: '#FEF9C3',
+    borderWidth: 1,
+    borderColor: '#FDCB02',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  hiwLeadPillTxt: { fontSize: 8.5, fontWeight: '900', color: '#854D0E', letterSpacing: 0.3 },
+
+  hiwGrowCard: {
+    width: '100%',
+    maxWidth: 250,
+    backgroundColor: 'rgba(30,30,36,0.92)',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    padding: 14,
+  },
+  hiwGrowBadgeTxt: { fontSize: 10.5, fontWeight: '800', color: '#86EFAC' },
+  hiwBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 8,
+    height: 60,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  hiwBar: {
+    flex: 1,
+    borderRadius: 5,
+    backgroundColor: '#F4F4F5',
+  },
+  hiwGrowCaption: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#A1A1AA',
   },
 
   sectionHeaderRow: {
