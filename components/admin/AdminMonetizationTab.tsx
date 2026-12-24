@@ -1,4 +1,5 @@
-// components/admin/AdminMonetizationTab.tsx (Unified Per-Product Tabs: Pro Subscription + 4 Ad Types + Rates | No Duplicate Orders/Ads | Inline Review & Approve)
+// components/admin/AdminMonetizationTab.tsx (Clickable Seller Names -> Public Profile + Unified Per-Product Tabs: Pro Subscription + 4 Ad Types + Rates | Inline Review & Approve)
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -207,6 +208,40 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     setMainTab(next);
     setSubFilter('all');
     setAdFilter('all');
+  };
+
+  const handleOpenProviderProfile = (sellerId?: string | null) => {
+    if (!sellerId) {
+      showBanner?.('error', 'Provider profile ID not found.');
+      return;
+    }
+    router.push({ pathname: '/public-profile', params: { id: sellerId } });
+  };
+
+  const renderSellerName = (sellerId?: string | null, rawName?: string | null) => {
+    const displayName = rawName || 'Service Provider';
+    if (!sellerId) {
+      return (
+        <Text style={styles.cardSeller} numberOfLines={1}>
+          {displayName}
+        </Text>
+      );
+    }
+    return (
+      <TouchableOpacity
+        activeOpacity={0.65}
+        hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
+        style={styles.sellerLinkBtn}
+        accessibilityRole="link"
+        accessibilityLabel={`View ${displayName} profile`}
+        onPress={() => handleOpenProviderProfile(sellerId)}
+      >
+        <Text style={styles.cardSellerLink} numberOfLines={1}>
+          {displayName}
+        </Text>
+        <Text style={styles.sellerLinkArrow}>↗</Text>
+      </TouchableOpacity>
+    );
   };
 
   const liveHeroAdsCount = activeAds.filter(
@@ -542,9 +577,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       >
         <View style={styles.colInfo}>
           <View style={styles.inlineMetaRow}>
-            <Text style={styles.cardSeller} numberOfLines={1}>
-              {r.seller_name || 'Service Provider'}
-            </Text>
+            {renderSellerName(r.seller_id, r.seller_name)}
             <View style={[styles.typePill, isPending ? styles.typePillPending : styles.typePillNeutral]}>
               <Text
                 style={[
@@ -720,9 +753,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                     >
                       <View style={styles.colInfo}>
                         <View style={styles.inlineMetaRow}>
-                          <Text style={styles.cardSeller} numberOfLines={1}>
-                            {name}
-                          </Text>
+                          {renderSellerName(p.id, name)}
                           <View style={styles.typePillSub}>
                             <Text style={styles.typePillSubTxt}>{planLabel.toUpperCase()}</Text>
                           </View>
@@ -976,9 +1007,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                   <View style={[styles.adMainRow, isWide && styles.rowWide]}>
                     <View style={styles.colInfo}>
                       <View style={styles.inlineMetaRow}>
-                        <Text style={styles.cardSeller} numberOfLines={1}>
-                          {ad.seller_name || 'Service Provider'}
-                        </Text>
+                        {renderSellerName(ad.seller_id, ad.seller_name)}
                         <View
                           style={[
                             styles.statusBadge,
@@ -1620,6 +1649,23 @@ const styles = StyleSheet.create({
 
   inlineMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   cardSeller: { fontSize: 13.5, fontWeight: '900', color: '#18181B' },
+  sellerLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    maxWidth: '100%',
+    flexShrink: 1,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  cardSellerLink: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#18181B',
+    textDecorationLine: 'underline',
+    textDecorationColor: '#A1A1AA',
+    flexShrink: 1,
+  },
+  sellerLinkArrow: { fontSize: 11, fontWeight: '800', color: '#64748B' },
   cardSubTitle: { fontSize: 12, fontWeight: '500', color: '#475569' },
   regionInline: { fontSize: 11, fontWeight: '600', color: '#64748B' },
   timeLine: { fontSize: 11, color: '#475569', fontVariant: ['tabular-nums'] },
