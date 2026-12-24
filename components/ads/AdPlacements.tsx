@@ -1,4 +1,4 @@
-// components/ads/AdPlacements.tsx (Fiverr-Inspired Editorial Hero Banner Carousel without Arrows + Animated Progress Dots + Layered UI Showcase Cards + Featured & Urgent Ads)
+// components/ads/AdPlacements.tsx (Fixed 5-Slide Sellable Hero Banner Carousel + Fiverr Editorial UI + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useResponsiveUI, useTheme } from '../../theme';
 
+export const MAX_HERO_SLIDES = 5;
 const AUTO_PLAY_MS = 5500;
 
 const openWhatsApp = (phone: string, sellerName: string) => {
@@ -47,11 +48,14 @@ const navigateToAdDestination = (ad: any) => {
   }
 };
 
+type SlideVariant = 'advertise' | 'explore' | 'post_job' | 'go_pro' | 'reserve' | 'sponsor';
+
 const PLATFORM_DEFAULT_HERO_SLIDES = [
   {
     id: 'platform_slot_advertise',
     isPlatformSlide: true,
-    variant: 'advertise' as const,
+    isSellableSlot: true,
+    variant: 'advertise' as SlideVariant,
     badge: 'FEATURED SPOTLIGHT · AVAILABLE',
     titleLine1: 'Grow your business',
     titlePrefix: 'across ',
@@ -66,7 +70,8 @@ const PLATFORM_DEFAULT_HERO_SLIDES = [
   {
     id: 'platform_slot_explore',
     isPlatformSlide: true,
-    variant: 'explore' as const,
+    isSellableSlot: false,
+    variant: 'explore' as SlideVariant,
     badge: '5MINUTE LOCAL MARKETPLACE',
     titleLine1: 'Skilled local pros,',
     titlePrefix: 'ready in ',
@@ -77,6 +82,54 @@ const PLATFORM_DEFAULT_HERO_SLIDES = [
     secondaryText: 'Post a job →',
     secondaryRoute: '/post-brief',
     fallback_route: '/(tabs)/search',
+  },
+  {
+    id: 'platform_slot_post_job',
+    isPlatformSlide: true,
+    isSellableSlot: false,
+    variant: 'post_job' as SlideVariant,
+    badge: 'FREE FOR BUYERS · FAST QUOTES',
+    titleLine1: 'Need a service done?',
+    titlePrefix: 'Get quotes ',
+    titleAccent: 'fast.',
+    headline:
+      'Describe your job once and let nearby aircond, plumbing, cleaning, or renovation pros reach out to you.',
+    ctaText: 'Post a job',
+    secondaryText: 'Browse packages →',
+    secondaryRoute: '/service-list',
+    fallback_route: '/post-brief',
+  },
+  {
+    id: 'platform_slot_go_pro',
+    isPlatformSlide: true,
+    isSellableSlot: false,
+    variant: 'go_pro' as SlideVariant,
+    badge: '5MINUTE PRO MEMBERSHIP',
+    titleLine1: 'Turn profile views',
+    titlePrefix: 'into direct ',
+    titleAccent: 'WhatsApp leads.',
+    headline:
+      'Unlock your WhatsApp button, verified SSM/ACRA license badge, past work gallery, and social links.',
+    ctaText: 'Upgrade to Pro',
+    secondaryText: 'Edit profile →',
+    secondaryRoute: '/become-seller',
+    fallback_route: '/upgrade-pro',
+  },
+  {
+    id: 'platform_slot_reserve',
+    isPlatformSlide: true,
+    isSellableSlot: true,
+    variant: 'reserve' as SlideVariant,
+    badge: 'HOME HERO BANNER · AVAILABLE',
+    titleLine1: 'Put your banner',
+    titlePrefix: 'front & ',
+    titleAccent: 'center.',
+    headline:
+      'Only 5 prime Home banner slots available. Upload a 1440 × 540 banner and reach buyers for 7 days.',
+    ctaText: 'Book this slot',
+    secondaryText: 'Manage ads →',
+    secondaryRoute: '/my-ads',
+    fallback_route: '/my-ads?tab=boost',
   },
 ];
 
@@ -90,7 +143,7 @@ const webGridOverlayStyle =
       } as any)
     : null;
 
-const getSlideWebGradient = (variant: 'advertise' | 'explore' | 'sponsor') => {
+const getSlideWebGradient = (variant: SlideVariant) => {
   if (Platform.OS !== 'web') return null;
   if (variant === 'explore') {
     return {
@@ -98,7 +151,19 @@ const getSlideWebGradient = (variant: 'advertise' | 'explore' | 'sponsor') => {
         'radial-gradient(circle at 82% 24%, rgba(253,203,2,0.16), transparent 46%), radial-gradient(circle at 18% 92%, rgba(16,185,129,0.12), transparent 44%), linear-gradient(125deg, #101113 0%, #17191C 52%, #1C1C18 100%)',
     } as any;
   }
-  if (variant === 'sponsor') {
+  if (variant === 'post_job') {
+    return {
+      backgroundImage:
+        'radial-gradient(circle at 80% 22%, rgba(56,189,248,0.14), transparent 46%), radial-gradient(circle at 16% 88%, rgba(253,203,2,0.12), transparent 44%), linear-gradient(125deg, #0F1115 0%, #16181F 54%, #1C1B17 100%)',
+    } as any;
+  }
+  if (variant === 'go_pro') {
+    return {
+      backgroundImage:
+        'radial-gradient(circle at 82% 26%, rgba(253,203,2,0.22), transparent 48%), radial-gradient(circle at 20% 90%, rgba(245,158,11,0.10), transparent 44%), linear-gradient(125deg, #111112 0%, #1B1914 56%, #241F12 100%)',
+    } as any;
+  }
+  if (variant === 'reserve' || variant === 'sponsor') {
     return {
       backgroundImage:
         'radial-gradient(circle at 80% 30%, rgba(253,203,2,0.18), transparent 48%), linear-gradient(125deg, #111114 0%, #19191D 58%, #211E15 100%)',
@@ -117,48 +182,62 @@ const serifAccentFont = Platform.select({
   default: {},
 });
 
-// Right-side layered UI illustration for "Advertise" slide
-function AdvertiseShowcaseVisual() {
+// Right-side layered UI illustration for "Advertise" & "Reserve" slides
+function AdvertiseShowcaseVisual({
+  slotNumber,
+  isReserve = false,
+}: {
+  slotNumber: number;
+  isReserve?: boolean;
+}) {
   return (
     <View style={styles.visualStage}>
-      {/* Tilted back plate */}
-      <View style={[styles.backGlassPlate, { transform: [{ rotate: '-5deg' }] }]} />
+      <View style={[styles.backGlassPlate, { transform: [{ rotate: isReserve ? '4deg' : '-5deg' }] }]} />
 
-      {/* Main frosted spotlight card */}
       <View style={styles.mainShowcaseCard}>
         <View style={styles.showcaseTopBar}>
           <View style={styles.liveChip}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveChipTxt}>TOP SPOTLIGHT</Text>
+            <Text style={styles.liveChipTxt}>
+              SLOT {slotNumber} / {MAX_HERO_SLIDES} · OPEN
+            </Text>
           </View>
           <Text style={styles.showcaseMetaMuted}>7 Days</Text>
         </View>
 
         <View style={styles.miniBannerPreview}>
-          <Text style={styles.miniBannerTag}>HOME & JOB BOARD</Text>
-          <Text style={styles.miniBannerTitle}>Your Brand Here</Text>
+          <Text style={styles.miniBannerTag}>
+            {isReserve ? '1440 × 540 PX · 8:3' : 'HOME & JOB BOARD'}
+          </Text>
+          <Text style={styles.miniBannerTitle}>
+            {isReserve ? 'Upload Your Banner' : 'Your Brand Here'}
+          </Text>
           <View style={styles.miniBannerBarTrack}>
-            <View style={styles.miniBannerBarFill} />
+            <View style={[styles.miniBannerBarFill, { width: isReserve ? '84%' : '68%' }]} />
           </View>
         </View>
 
         <View style={styles.showcaseFooterRow}>
           <View>
-            <Text style={styles.showcasePriceLabel}>BOOST FROM</Text>
-            <Text style={styles.showcasePriceVal}>MYR 29</Text>
+            <Text style={styles.showcasePriceLabel}>
+              {isReserve ? 'TOP HOME BANNER' : 'BOOST FROM'}
+            </Text>
+            <Text style={styles.showcasePriceVal}>{isReserve ? 'MYR 99' : 'MYR 29'}</Text>
           </View>
           <View style={styles.showcasePillStatic}>
-            <Text style={styles.showcasePillStaticTxt}>Instant setup</Text>
+            <Text style={styles.showcasePillStaticTxt}>
+              {isReserve ? 'Admin reviewed' : 'Instant setup'}
+            </Text>
           </View>
         </View>
       </View>
 
-      {/* Floating top-left pill */}
       <View style={[styles.floatingChip, styles.floatingChipTopLeft]}>
-        <Text style={styles.floatingChipTxt}>⚡ Featured Row · MYR 39</Text>
+        <Text style={styles.floatingChipTxt}>
+          {isReserve ? `🎯 Only ${MAX_HERO_SLIDES} slots total` : '⚡ Featured Row · MYR 39'}
+        </Text>
       </View>
 
-      {/* Floating bottom-right pill */}
       <View style={[styles.floatingChip, styles.floatingChipBottomRight]}>
         <Text style={styles.floatingChipTxt}>💬 Direct WhatsApp leads</Text>
       </View>
@@ -170,10 +249,8 @@ function AdvertiseShowcaseVisual() {
 function ExploreShowcaseVisual() {
   return (
     <View style={styles.visualStage}>
-      {/* Tilted back plate */}
       <View style={[styles.backGlassPlate, { transform: [{ rotate: '4deg' }] }]} />
 
-      {/* Main frosted provider preview card */}
       <View style={styles.mainShowcaseCard}>
         <View style={styles.mockProHeader}>
           <View style={styles.mockAvatar}>
@@ -216,12 +293,10 @@ function ExploreShowcaseVisual() {
         </View>
       </View>
 
-      {/* Floating top-right pill */}
       <View style={[styles.floatingChip, styles.floatingChipTopRight]}>
         <Text style={styles.floatingChipTxt}>✓ SSM / ACRA verified</Text>
       </View>
 
-      {/* Floating bottom-left pill */}
       <View style={[styles.floatingChip, styles.floatingChipBottomLeft]}>
         <Text style={styles.floatingChipTxt}>🛡️ Fixed upfront pricing</Text>
       </View>
@@ -229,7 +304,86 @@ function ExploreShowcaseVisual() {
   );
 }
 
-// 1. Regional Home Hero Banner (Fiverr-inspired centered rounded carousel, no arrows)
+// Right-side layered UI illustration for "Post a job" slide
+function PostJobShowcaseVisual() {
+  return (
+    <View style={styles.visualStage}>
+      <View style={[styles.backGlassPlate, { transform: [{ rotate: '-4deg' }] }]} />
+
+      <View style={styles.mainShowcaseCard}>
+        <View style={styles.showcaseTopBar}>
+          <View style={styles.liveChip}>
+            <View style={styles.liveDot} />
+            <Text style={styles.liveChipTxt}>OPEN FOR QUOTES</Text>
+          </View>
+          <Text style={styles.showcaseMetaMuted}>Free</Text>
+        </View>
+
+        <Text style={styles.mockJobTitle} numberOfLines={1}>
+          3-Unit Aircond Chemical Wash
+        </Text>
+        <Text style={styles.mockJobMeta}>📍 Mount Austin, JB · Fixed budget</Text>
+
+        <View style={styles.mockQuotesRow}>
+          <View style={styles.mockQuoteDotStack}>
+            <View style={[styles.mockMiniDot, { backgroundColor: '#FDCB02' }]} />
+            <View style={[styles.mockMiniDot, { backgroundColor: '#22C55E', marginLeft: -6 }]} />
+            <View style={[styles.mockMiniDot, { backgroundColor: '#38BDF8', marginLeft: -6 }]} />
+          </View>
+          <Text style={styles.mockQuotesTxt}>3 nearby pros ready to quote</Text>
+        </View>
+      </View>
+
+      <View style={[styles.floatingChip, styles.floatingChipTopRight]}>
+        <Text style={styles.floatingChipTxt}>📝 Takes under 2 min</Text>
+      </View>
+
+      <View style={[styles.floatingChip, styles.floatingChipBottomLeft]}>
+        <Text style={styles.floatingChipTxt}>💬 Zero middleman fees</Text>
+      </View>
+    </View>
+  );
+}
+
+// Right-side layered UI illustration for "Go Pro" slide
+function GoProShowcaseVisual() {
+  return (
+    <View style={styles.visualStage}>
+      <View style={[styles.backGlassPlate, { transform: [{ rotate: '5deg' }] }]} />
+
+      <View style={[styles.mainShowcaseCard, { borderColor: 'rgba(253, 203, 2, 0.38)' }]}>
+        <View style={styles.showcaseTopBar}>
+          <View style={styles.proCrownChip}>
+            <Text style={styles.proCrownChipTxt}>👑 PRO PLAN</Text>
+          </View>
+          <Text style={styles.showcaseMetaMuted}>Save 20% yearly</Text>
+        </View>
+
+        <View style={styles.proPerkListMini}>
+          <Text style={styles.proPerkItemMini}>✓ Direct WhatsApp button</Text>
+          <Text style={styles.proPerkItemMini}>✓ Past work photo & video gallery</Text>
+          <Text style={styles.proPerkItemMini}>✓ Verified license badge</Text>
+        </View>
+
+        <View style={[styles.showcaseFooterRow, styles.mockFooterDivider]}>
+          <View>
+            <Text style={styles.showcasePriceLabel}>FROM</Text>
+            <Text style={styles.showcasePriceVal}>MYR 49 / mo</Text>
+          </View>
+          <View style={styles.showcasePillStatic}>
+            <Text style={styles.showcasePillStaticTxt}>MYR 468 / yr</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={[styles.floatingChip, styles.floatingChipTopLeft]}>
+        <Text style={styles.floatingChipTxt}>⭐ Stand out in search</Text>
+      </View>
+    </View>
+  );
+}
+
+// 1. Regional Home Hero Banner (Fiverr-inspired centered rounded 5-slide carousel, no arrows)
 export function RegionalHeroBannerCarousel({
   ads,
   selectedState,
@@ -257,25 +411,34 @@ export function RegionalHeroBannerCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
 
-  const heroAds = ads.filter((a) => {
-    if (a.ad_slot !== 'hero_banner' || !a.is_active) return false;
-    if (a.expires_at && new Date(a.expires_at).getTime() < Date.now()) return false;
-    if (!selectedState || selectedState === 'All') return true;
-    return (
-      !a.target_state ||
-      a.target_state === 'All Malaysia' ||
-      a.target_state === 'All Singapore' ||
-      a.target_state === selectedState
-    );
+  const heroAds = ads
+    .filter((a) => {
+      if (a.ad_slot !== 'hero_banner' || !a.is_active) return false;
+      if (a.expires_at && new Date(a.expires_at).getTime() < Date.now()) return false;
+      if (!selectedState || selectedState === 'All') return true;
+      return (
+        !a.target_state ||
+        a.target_state === 'All Malaysia' ||
+        a.target_state === 'All Singapore' ||
+        a.target_state === selectedState
+      );
+    })
+    .slice(0, MAX_HERO_SLIDES);
+
+  // Always fill up to exactly MAX_HERO_SLIDES (5) using platform slides for unsold slots
+  const remainingSlots = Math.max(0, MAX_HERO_SLIDES - heroAds.length);
+  const fillerSlides = PLATFORM_DEFAULT_HERO_SLIDES.slice(0, remainingSlots).map((slide, idx) => {
+    const slotNumber = heroAds.length + idx + 1;
+    return {
+      ...slide,
+      slotNumber,
+      badge: slide.isSellableSlot
+        ? `AD SLOT ${slotNumber} / ${MAX_HERO_SLIDES} · AVAILABLE`
+        : slide.badge,
+    };
   });
 
-  // Always combine active sponsor banners with platform spotlight slides so carousel rotates smoothly
-  const carouselSlides =
-    heroAds.length === 0
-      ? PLATFORM_DEFAULT_HERO_SLIDES
-      : heroAds.length === 1
-      ? [...heroAds, ...PLATFORM_DEFAULT_HERO_SLIDES]
-      : [...heroAds, PLATFORM_DEFAULT_HERO_SLIDES[0]];
+  const carouselSlides = [...heroAds, ...fillerSlides];
 
   useEffect(() => {
     if (activeIndex >= carouselSlides.length) {
@@ -336,6 +499,18 @@ export function RegionalHeroBannerCarousel({
         } as any)
       : {};
 
+  const renderRightVisual = (slide: any) => {
+    if (slide.variant === 'explore') return <ExploreShowcaseVisual />;
+    if (slide.variant === 'post_job') return <PostJobShowcaseVisual />;
+    if (slide.variant === 'go_pro') return <GoProShowcaseVisual />;
+    return (
+      <AdvertiseShowcaseVisual
+        slotNumber={slide.slotNumber || 1}
+        isReserve={slide.variant === 'reserve'}
+      />
+    );
+  };
+
   const shellStyle = [
     styles.heroCardShell,
     {
@@ -372,6 +547,7 @@ export function RegionalHeroBannerCarousel({
           {carouselSlides.map((slide: any) => {
             if (slide.isPlatformSlide) {
               const isExplore = slide.variant === 'explore';
+              const isPostJob = slide.variant === 'post_job';
               return (
                 <View
                   key={slide.id}
@@ -387,6 +563,7 @@ export function RegionalHeroBannerCarousel({
                     style={[
                       styles.glowOrbTopRight,
                       isExplore && { backgroundColor: 'rgba(253, 203, 2, 0.12)' },
+                      isPostJob && { backgroundColor: 'rgba(56, 189, 248, 0.12)' },
                     ]}
                   />
                   <View
@@ -397,7 +574,10 @@ export function RegionalHeroBannerCarousel({
                     ]}
                   />
                   {webGridOverlayStyle ? (
-                    <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, webGridOverlayStyle]} />
+                    <View
+                      pointerEvents="none"
+                      style={[StyleSheet.absoluteFillObject, webGridOverlayStyle]}
+                    />
                   ) : null}
 
                   <View
@@ -465,13 +645,7 @@ export function RegionalHeroBannerCarousel({
                       </View>
                     </View>
 
-                    {isWide ? (
-                      isExplore ? (
-                        <ExploreShowcaseVisual />
-                      ) : (
-                        <AdvertiseShowcaseVisual />
-                      )
-                    ) : null}
+                    {isWide ? renderRightVisual(slide) : null}
                   </View>
                 </View>
               );
@@ -545,7 +719,10 @@ export function RegionalHeroBannerCarousel({
               >
                 <View pointerEvents="none" style={styles.glowOrbTopRight} />
                 {webGridOverlayStyle ? (
-                  <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, webGridOverlayStyle]} />
+                  <View
+                    pointerEvents="none"
+                    style={[StyleSheet.absoluteFillObject, webGridOverlayStyle]}
+                  />
                 ) : null}
 
                 <View
@@ -619,7 +796,7 @@ export function RegionalHeroBannerCarousel({
           })}
         </ScrollView>
 
-        {/* Minimal clickable pagination capsules with animated progress (no arrows) */}
+        {/* Minimal clickable pagination capsules with animated progress (5 dots, no arrows) */}
         {carouselSlides.length > 1 && (
           <View style={[styles.dotsRow, { bottom: isWide ? 16 : 11 }]}>
             <View style={styles.dotsPillTrack}>
@@ -631,7 +808,7 @@ export function RegionalHeroBannerCarousel({
                     activeOpacity={0.8}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                     accessibilityRole="button"
-                    accessibilityLabel={`Go to slide ${idx + 1}`}
+                    accessibilityLabel={`Go to slide ${idx + 1} of ${carouselSlides.length}`}
                     onPress={() => goToSlide(idx)}
                     style={[styles.dotBase, isCurrent ? styles.dotActiveTrack : styles.dotInactive]}
                   >
@@ -1261,6 +1438,65 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+
+  mockJobTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  mockJobMeta: {
+    fontSize: 11,
+    color: '#A1A1AA',
+    marginBottom: 12,
+  },
+  mockQuotesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  mockQuoteDotStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  mockMiniDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#1E1E23',
+  },
+  mockQuotesTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#E4E4E7',
+  },
+
+  proCrownChip: {
+    backgroundColor: '#FDCB02',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  proCrownChipTxt: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#18181B',
+    letterSpacing: 0.4,
+  },
+  proPerkListMini: {
+    gap: 5,
+    marginBottom: 10,
+  },
+  proPerkItemMini: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#E4E4E7',
   },
 
   floatingChip: {
