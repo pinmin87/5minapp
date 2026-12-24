@@ -1,8 +1,7 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Filters, Pro Providers & Service Packages)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers | Removed Filter Pills & Service Packages)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   RefreshControl,
@@ -21,7 +20,7 @@ import {
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
 import { supabase } from '../../lib/supabase';
-import { FiverrServiceCard, TYPO, useResponsiveUI, useTheme } from '../../theme';
+import { TYPO, useResponsiveUI, useTheme } from '../../theme';
 
 type CategoryIconKey =
   | 'home'
@@ -152,17 +151,7 @@ const PLAN_FEATURES = {
   ],
 };
 
-const QUICK_FILTERS = [
-  { id: 'all', label: 'All Services' },
-  { id: 'pro', label: 'Pro Direct' },
-  { id: 'verified', label: 'Verified License' },
-  { id: 'Johor', label: 'Johor' },
-  { id: 'Kuala Lumpur', label: 'KL & Selangor' },
-  { id: 'Singapore', label: 'Singapore' },
-];
-
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
-const CACHE_KEY_SVCS = '5min_cache_home_services_v2';
 const CACHE_KEY_PRO_PROVIDERS = '5min_cache_pro_providers_v1';
 
 // Safely ensure CatDoesStore preserves subscribe/setRole so tab layout never crashes
@@ -1036,32 +1025,22 @@ function SubscriptionPlansSection({
 
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
-  const { isDesktop, isTablet, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
+  const { isDesktop, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
   const { width: rawWidth } = useWindowDimensions();
   const viewportWidth = rawWidth > 0 ? rawWidth : 390;
 
   const cachedAds = readInitialCache(CACHE_KEY_ADS);
-  const cachedSvcs = readInitialCache(CACHE_KEY_SVCS);
   const cachedPros = readInitialCache(CACHE_KEY_PRO_PROVIDERS);
 
-  const [services, setServices] = useState<any[]>(cachedSvcs || []);
   const [proProviders, setProProviders] = useState<any[]>(cachedPros || []);
   const [activeAds, setActiveAds] = useState<any[]>(cachedAds || []);
-  const [loading, setLoading] = useState(!cachedAds && !cachedSvcs && !cachedPros);
+  const [loading, setLoading] = useState(!cachedAds && !cachedPros);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeFilter, setActiveFilter] = useState('all');
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
 
   const fetchAllMarketData = async () => {
     try {
-      const [servicesRes, adsRes, proProfilesRes] = await Promise.all([
-        supabase
-          .from('services')
-          .select(
-            'id, title, category_name, price_lite, image_urls, rating, review_count, status, seller_id, created_at, profiles(full_name, display_name, avatar_url, service_state, country, account_status, is_featured_ad, is_subscribed, license_verified)'
-          )
-          .order('created_at', { ascending: false })
-          .limit(36),
+      const [adsRes, proProfilesRes] = await Promise.all([
         supabase
           .from('active_ads')
           .select(
@@ -1093,35 +1072,6 @@ export default function HomeScreen() {
         setProProviders(activePros);
         writeCache(CACHE_KEY_PRO_PROVIDERS, activePros);
       }
-
-      const categorySponsoredSellerIds = new Set(
-        validAds.filter((a: any) => a.ad_slot === 'category_top').map((a: any) => a.seller_id)
-      );
-
-      if (!servicesRes.error && servicesRes.data) {
-        const activeServices = servicesRes.data
-          .filter((item: any) => {
-            const st = (item.status || 'active').toLowerCase();
-            const sellerSuspended = item.profiles?.account_status === 'deactivated';
-            return st === 'active' && !sellerSuspended;
-          })
-          .map((item: any) => ({
-            ...item,
-            profiles: item.profiles
-              ? {
-                  ...item.profiles,
-                  license_verified:
-                    !!item.profiles.is_subscribed && !!item.profiles.license_verified,
-                }
-              : item.profiles,
-            isSponsoredService:
-              categorySponsoredSellerIds.has(item.seller_id) || !!item.profiles?.is_featured_ad,
-          }))
-          .sort((a: any, b: any) => (b.isSponsoredService ? 1 : 0) - (a.isSponsoredService ? 1 : 0));
-
-        setServices(activeServices);
-        writeCache(CACHE_KEY_SVCS, activeServices);
-      }
     } catch (err) {
       console.error('Home data load error:', err);
     } finally {
@@ -1139,54 +1089,9 @@ export default function HomeScreen() {
     fetchAllMarketData();
   }, []);
 
-  // Filter Pro Providers by active region/verification filter
-  const filteredProProviders = proProviders.filter((p) => {
-    if (!p.is_subscribed || p.account_status === 'deactivated') return false;
-    if (activeFilter === 'verified' && !p.license_verified) return false;
-    if (activeFilter === 'Johor') {
-      const st = (p.service_state || p.country || '').toLowerCase();
-      if (!st.includes('johor')) return false;
-    }
-    if (activeFilter === 'Kuala Lumpur') {
-      const st = (p.service_state || p.country || '').toLowerCase();
-      if (!st.includes('kuala lumpur') && !st.includes('selangor')) return false;
-    }
-    if (activeFilter === 'Singapore') {
-      const st = (p.service_state || p.country || '').toLowerCase();
-      if (!st.includes('singapore')) return false;
-    }
-    return true;
-  });
-
-  // Filter Service Packages
-  const filteredServices = services.filter((item) => {
-    if (activeFilter === 'pro' && !item.profiles?.is_subscribed) return false;
-    if (
-      activeFilter === 'verified' &&
-      (!item.profiles?.is_subscribed || !item.profiles?.license_verified)
-    ) {
-      return false;
-    }
-    if (activeFilter === 'Johor') {
-      const st = (item.profiles?.service_state || item.profiles?.country || '').toLowerCase();
-      if (!st.includes('johor')) return false;
-    }
-    if (activeFilter === 'Kuala Lumpur') {
-      const st = (item.profiles?.service_state || item.profiles?.country || '').toLowerCase();
-      if (!st.includes('kuala lumpur') && !st.includes('selangor')) return false;
-    }
-    if (activeFilter === 'Singapore') {
-      const st = (item.profiles?.service_state || item.profiles?.country || '').toLowerCase();
-      if (!st.includes('singapore')) return false;
-    }
-    return true;
-  });
-
-  const cardWidthPercent = isDesktop ? '23.6%' : isTablet ? '31.8%' : '48%';
-  const selectedRegionForAds =
-    activeFilter === 'Johor' || activeFilter === 'Kuala Lumpur' || activeFilter === 'Singapore'
-      ? activeFilter
-      : 'All';
+  const activeProProviders = proProviders.filter(
+    (p) => !!p.is_subscribed && p.account_status !== 'deactivated'
+  );
 
   // Upwork-style category grid: 5x3 on desktop, 3x5 on tablet, 2 cols on mobile
   const catCols = viewportWidth >= 1024 ? 5 : viewportWidth >= 680 ? 3 : 2;
@@ -1324,11 +1229,7 @@ export default function HomeScreen() {
         }
       >
         {/* 1. Hero Banner Carousel */}
-        <RegionalHeroBannerCarousel
-          ads={activeAds}
-          selectedState={selectedRegionForAds}
-          loading={loading}
-        />
+        <RegionalHeroBannerCarousel ads={activeAds} selectedState="All" loading={loading} />
 
         <View
           style={[
@@ -1337,7 +1238,7 @@ export default function HomeScreen() {
           ]}
         >
           {/* 2. Featured Local Providers (right below Hero Banner) */}
-          <LocalFeaturedProvidersCarousel ads={activeAds} selectedState={selectedRegionForAds} />
+          <LocalFeaturedProvidersCarousel ads={activeAds} selectedState="All" />
 
           {/* 3. All 15 Categories (Upwork-style clean rounded card grid) */}
           <View style={styles.allCategoriesSection}>
@@ -1348,7 +1249,7 @@ export default function HomeScreen() {
                 { color: isDark ? colors.text : '#18181B' },
               ]}
             >
-              Services for every need
+              Local services, all in one place
             </Text>
 
             {Platform.OS === 'web' ? (
@@ -1377,43 +1278,8 @@ export default function HomeScreen() {
           {/* 5. Subscription Plans (Upwork-style centered 2-column Free vs Pro section) */}
           <SubscriptionPlansSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} />
 
-          {/* 6. Filter Pills (Applies to both Pro Service Providers & Service Packages) */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterPillsRow}
-          >
-            {QUICK_FILTERS.map((f) => {
-              const isSelected = activeFilter === f.id;
-              return (
-                <TouchableOpacity
-                  key={f.id}
-                  activeOpacity={0.8}
-                  onPress={() => setActiveFilter(f.id)}
-                  style={[
-                    styles.filterPill,
-                    {
-                      backgroundColor: isSelected ? colors.brand : colors.surfaceMuted,
-                      borderColor: isSelected ? colors.brand : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterPillTxt,
-                      { color: isSelected ? colors.brandText : colors.textSecondary },
-                      isSelected && { fontWeight: '800' },
-                    ]}
-                  >
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* 7. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
-          {filteredProProviders.length > 0 && (
+          {/* 6. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
+          {activeProProviders.length > 0 && (
             <View style={{ marginTop: 6, marginBottom: 18 }}>
               <View style={styles.sectionHeaderRow}>
                 <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
@@ -1425,58 +1291,10 @@ export default function HomeScreen() {
               </View>
 
               <View>
-                {filteredProProviders.map((prov) => (
+                {activeProProviders.map((prov) => (
                   <SubscribedProviderCard key={prov.id} provider={prov} />
                 ))}
               </View>
-            </View>
-          )}
-
-          {/* 8. FIXED-PRICE SERVICE PACKAGES */}
-          <View style={[styles.sectionHeaderRow, { marginTop: 8, marginBottom: 12 }]}>
-            <Text style={[styles.sectionMainTitle, { color: colors.text }]}>Service Packages</Text>
-            <TouchableOpacity onPress={() => router.push('/service-list')}>
-              <Text style={[styles.seeAllTxt, { color: colors.text }]}>See All</Text>
-            </TouchableOpacity>
-          </View>
-
-          {loading && services.length === 0 ? (
-            <ActivityIndicator size="large" color={colors.brand} style={{ marginTop: 40 }} />
-          ) : filteredServices.length === 0 ? (
-            <View
-              style={[
-                styles.emptyContainer,
-                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-              ]}
-            >
-              <Text style={{ fontSize: 30, marginBottom: 8 }}>⚡️</Text>
-              <Text style={[styles.emptyText, { color: colors.text }]}>
-                No services match this filter yet.
-              </Text>
-              {activeFilter !== 'all' && (
-                <TouchableOpacity
-                  style={[styles.resetFilterBtn, { backgroundColor: colors.brand }]}
-                  onPress={() => setActiveFilter('all')}
-                >
-                  <Text style={[styles.resetFilterTxt, { color: colors.brandText }]}>
-                    Show All Services
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          ) : (
-            <View style={styles.waterfallGrid}>
-              {filteredServices.map((item, idx) => (
-                <FiverrServiceCard
-                  key={item.id}
-                  item={item}
-                  index={idx}
-                  widthStyle={{ width: cardWidthPercent }}
-                  onPress={() =>
-                    router.push({ pathname: '/service-detail', params: { id: item.id } })
-                  }
-                />
-              ))}
             </View>
           )}
         </View>
@@ -2107,55 +1925,8 @@ const styles = StyleSheet.create({
   sectionMainTitle: {
     ...TYPO.sectionTitle,
   },
-  seeAllTxt: {
-    fontSize: 14,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
   proCountHint: {
     fontSize: 12,
     fontWeight: '500',
-  },
-
-  filterPillsRow: {
-    gap: 8,
-    paddingTop: 6,
-    paddingBottom: 14,
-  },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  filterPillTxt: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  waterfallGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-
-  emptyContainer: {
-    width: '100%',
-    alignItems: 'center',
-    paddingVertical: 36,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  emptyText: { fontSize: 14, fontWeight: '600' },
-  resetFilterBtn: {
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 8,
-  },
-  resetFilterTxt: {
-    fontSize: 13,
-    fontWeight: '800',
   },
 });
