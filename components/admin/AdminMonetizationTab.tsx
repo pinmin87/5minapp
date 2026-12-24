@@ -1,4 +1,4 @@
-// components/admin/AdminMonetizationTab.tsx (Compact Responsive Admin Dashboard + Split Status/Slot Filters + Thumbnail Banner Review + Order Timelines)
+// components/admin/AdminMonetizationTab.tsx (Unified Per-Product Tabs: Pro Subscription + 4 Ad Types + Rates | No Duplicate Orders/Ads | Inline Review & Approve)
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,13 +17,26 @@ import { supabase } from '../../lib/supabase';
 
 const MAX_HERO_SLIDES = 5;
 const ADS_CACHE_KEY = '5min_cache_active_ads_v1';
+const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v5';
 
-const SLOT_LABELS: Record<string, string> = {
-  hero_banner: 'HERO BANNER',
-  featured_strip: 'FEATURED ROW',
-  urgent_lead: 'URGENT LEAD',
-  category_top: 'CATEGORY TOP',
-};
+type MainTabKey =
+  | 'subscription'
+  | 'hero_banner'
+  | 'featured_strip'
+  | 'urgent_lead'
+  | 'category_top'
+  | 'rates';
+
+type AdSlotKey = 'hero_banner' | 'featured_strip' | 'urgent_lead' | 'category_top';
+type SubFilterKey = 'all' | 'pending' | 'active' | 'history';
+type AdFilterKey = 'all' | 'review' | 'live' | 'paused' | 'expired' | 'rejected';
+
+const AD_SLOT_TABS: { key: AdSlotKey; label: string; shortDesc: string }[] = [
+  { key: 'hero_banner', label: 'Hero Banner', shortDesc: 'Home top 5-slot carousel (1440 × 540)' },
+  { key: 'featured_strip', label: 'Featured Row', shortDesc: 'Home featured local providers row' },
+  { key: 'urgent_lead', label: 'Urgent Lead', shortDesc: 'Job board top priority strip' },
+  { key: 'category_top', label: 'Category Top', shortDesc: 'Category & district sponsored pool' },
+];
 
 const QUICK_REJECT_REASONS = [
   'Blurry or low-resolution image. Please upload 1440 × 540 px.',
@@ -32,18 +45,16 @@ const QUICK_REJECT_REASONS = [
   'Headline or banner does not match your registered service category.',
 ];
 
-type AdStatusFilter = 'all' | 'pending' | 'live' | 'paused' | 'expired';
-type AdSlotFilter = 'all' | 'hero_banner' | 'featured_strip' | 'urgent_lead' | 'category_top';
-type OrderStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
-
-const clearAdsCache = () => {
+const clearLocalCaches = (includeProfile = false) => {
   const g = global as any;
   if (g.CatDoesStore) {
     delete g.CatDoesStore[ADS_CACHE_KEY];
+    if (includeProfile) delete g.CatDoesStore[PROFILE_CACHE_KEY];
   }
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(ADS_CACHE_KEY);
+      if (includeProfile) window.localStorage.removeItem(PROFILE_CACHE_KEY);
     } catch {}
   }
 };
@@ -112,16 +123,16 @@ const getExpiryInfo = (expiresAt?: string | null) => {
 
 export default function AdminMonetizationTab({ canEditPricing, showBanner, onRefreshParent }: any) {
   const { width } = useWindowDimensions();
-  const isWide = width >= 860;
-  const isMedium = width >= 640;
+  const isWide = width >= 840;
+  const isMedium = width >= 620;
 
-  const [subTab, setSubTab] = useState<'requests' | 'active_ads' | 'pricing'>('requests');
-  const [orderFilter, setOrderFilter] = useState<OrderStatusFilter>('all');
-  const [adStatusFilter, setAdStatusFilter] = useState<AdStatusFilter>('all');
-  const [adSlotFilter, setAdSlotFilter] = useState<AdSlotFilter>('all');
+  const [mainTab, setMainTab] = useState<MainTabKey>('subscription');
+  const [subFilter, setSubFilter] = useState<SubFilterKey>('all');
+  const [adFilter, setAdFilter] = useState<AdFilterKey>('all');
 
   const [requests, setRequests] = useState<any[]>([]);
   const [activeAds, setActiveAds] = useState<any[]>([]);
+  const [proProfiles, setProProfiles] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -139,24 +150,46 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
   const loadMonetization = async () => {
     setLoading(true);
     try {
-      const [reqRes, adsRes, setRes] = await Promise.all([
+      const [reqRes, adsRes, proRes, setRes] = await Promise.all([
         supabase.from('monetization_requests').select('*').order('created_at', { ascending: false }),
         supabase.from('active_ads').select('*').order('created_at', { ascending: false }),
+        supabase
+          .from('profiles')
+          .select(
+            'id, display_name, full_name, avatar_url, is_subscribed, subscription_plan, subscription_expires_at, service_state, created_at'
+          )
+          .eq('is_subscribed', true)
+          .order('created_at', { ascending: false }),
         supabase.from('monetization_settings').select('*').eq('id', 1).maybeSingle(),
       ]);
+
       const nextReqs = reqRes.data || [];
       const nextAds = adsRes.data || [];
       setRequests(nextReqs);
       setActiveAds(nextAds);
+      setProProfiles(proRes.data || []);
       setSettings(setRes.data || {});
 
-      // On first load, jump straight to Ads & Creatives if there are pending banners and no pending orders
+      // On first load, jump directly to the first tab with pending approvals
       if (!didAutoPickTabRef.current) {
         didAutoPickTabRef.current = true;
-        const hasPendingOrders = nextReqs.some((r: any) => r.status === 'pending');
-        const hasPendingCreatives = nextAds.some((a: any) => a.creative_status === 'pending_review');
-        if (!hasPendingOrders && hasPendingCreatives) {
-          setSubTab('active_ads');
+        const hasPendingSub = nextReqs.some(
+          (r: any) => r.request_type === 'subscription' && r.status === 'pending'
+        );
+        if (hasPendingSub) {
+          setMainTab('subscription');
+        } else {
+          const firstPendingSlot = AD_SLOT_TABS.find(({ key }) => {
+            const hasOrd = nextReqs.some(
+              (r: any) =>
+                r.request_type === 'ad_boost' && r.item_code === key && r.status === 'pending'
+            );
+            const hasCreative = nextAds.some(
+              (a: any) => a.ad_slot === key && a.creative_status === 'pending_review'
+            );
+            return hasOrd || hasCreative;
+          });
+          if (firstPendingSlot) setMainTab(firstPendingSlot.key);
         }
       }
     } catch (err: any) {
@@ -169,6 +202,12 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
   useEffect(() => {
     loadMonetization();
   }, []);
+
+  const handleSelectMainTab = (next: MainTabKey) => {
+    setMainTab(next);
+    setSubFilter('all');
+    setAdFilter('all');
+  };
 
   const liveHeroAdsCount = activeAds.filter(
     (a) => a.ad_slot === 'hero_banner' && !!a.is_active && !getExpiryInfo(a.expires_at).isExpired
@@ -218,11 +257,9 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
           })
           .eq('id', req.seller_id);
         if (profErr) throw profErr;
+        clearLocalCaches(true);
       } else if (req.request_type === 'ad_boost') {
-        await supabase
-          .from('profiles')
-          .update({ is_featured_ad: true })
-          .eq('id', req.seller_id);
+        await supabase.from('profiles').update({ is_featured_ad: true }).eq('id', req.seller_id);
 
         const { error: adErr } = await supabase.from('active_ads').insert({
           seller_id: req.seller_id,
@@ -247,10 +284,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
           is_active: true,
         });
         if (adErr) throw adErr;
-        clearAdsCache();
+        clearLocalCaches(false);
       }
 
-      showBanner('success', `Approved & Activated "${req.item_label}" for ${req.seller_name}!`);
+      showBanner('success', `Approved & activated "${req.item_label}" for ${req.seller_name}!`);
       await loadMonetization();
       onRefreshParent?.();
     } catch (err: any) {
@@ -268,7 +305,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         .update({ status: 'rejected' })
         .eq('id', req.id);
       if (error) throw error;
-      showBanner('success', 'Request rejected.');
+      showBanner('success', `Order rejected for ${req.seller_name}.`);
       await loadMonetization();
     } catch (err: any) {
       showBanner('error', `Error: ${err.message}`);
@@ -307,12 +344,12 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         .eq('id', ad.id);
 
       if (error) throw error;
-      clearAdsCache();
+      clearLocalCaches(false);
       showBanner(
         'success',
         ad.is_active
           ? `Creative approved & published live for ${ad.seller_name}!`
-          : `Creative approved for ${ad.seller_name}. (Ad is currently paused — tap "Turn On" to publish.)`
+          : `Creative approved for ${ad.seller_name}. Tap "Turn On" to publish.`
       );
       await loadMonetization();
     } catch (err: any) {
@@ -320,11 +357,6 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     } finally {
       setBusyId(null);
     }
-  };
-
-  const openRejectCreativeModal = (ad: any) => {
-    setRejectTargetAd(ad);
-    setRejectReason('');
   };
 
   const confirmRejectCreative = async () => {
@@ -349,8 +381,8 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         .eq('id', ad.id);
 
       if (error) throw error;
-      clearAdsCache();
-      showBanner('success', `Creative update declined for ${ad.seller_name}.`);
+      clearLocalCaches(false);
+      showBanner('success', `Creative declined for ${ad.seller_name}.`);
       await loadMonetization();
     } catch (err: any) {
       showBanner('error', `Error: ${err.message}`);
@@ -383,7 +415,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         .update({ is_active: nextActive })
         .eq('id', ad.id);
       if (error) throw error;
-      clearAdsCache();
+      clearLocalCaches(false);
       showBanner(
         'success',
         nextActive ? `Ad turned ON for ${ad.seller_name}.` : `Ad turned OFF for ${ad.seller_name}.`
@@ -430,803 +462,859 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     }
   };
 
-  // Order stats & filtered list
-  const approvedRevenue = requests
+  // Compute badge counts per tab (pending orders + pending creative reviews)
+  const subRequests = requests.filter((r) => r.request_type === 'subscription');
+  const pendingSubOrders = subRequests.filter((r) => r.status === 'pending');
+  const historySubOrders = subRequests.filter((r) => r.status !== 'pending');
+  const subApprovedRevenue = subRequests
     .filter((r) => r.status === 'approved')
     .reduce((sum, r) => sum + (Number(r.amount_myr) || 0), 0);
-  const pendingOrderCount = requests.filter((r) => r.status === 'pending').length;
-  const approvedOrderCount = requests.filter((r) => r.status === 'approved').length;
-  const rejectedOrderCount = requests.filter((r) => r.status === 'rejected').length;
 
-  const filteredRequests = requests
-    .filter((r) => (orderFilter === 'all' ? true : r.status === orderFilter))
-    .sort((a, b) => {
-      const pendDiff = (b.status === 'pending' ? 1 : 0) - (a.status === 'pending' ? 1 : 0);
-      if (pendDiff !== 0) return pendDiff;
-      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+  const getSlotStats = (slotKey: AdSlotKey) => {
+    const slotOrders = requests.filter(
+      (r) => r.request_type === 'ad_boost' && r.item_code === slotKey
+    );
+    const slotAds = activeAds.filter((a) => a.ad_slot === slotKey);
+    const pendingOrders = slotOrders.filter((r) => r.status === 'pending');
+    const rejectedOrders = slotOrders.filter((r) => r.status === 'rejected');
+    const pendingCreatives = slotAds.filter((a) => a.creative_status === 'pending_review');
+    const liveAds = slotAds.filter((a) => !!a.is_active && !getExpiryInfo(a.expires_at).isExpired);
+    const pausedAds = slotAds.filter((a) => !a.is_active && !getExpiryInfo(a.expires_at).isExpired);
+    const expiredAds = slotAds.filter((a) => getExpiryInfo(a.expires_at).isExpired);
+    const expiringSoon = liveAds.filter((a) => getExpiryInfo(a.expires_at).isExpiringSoon).length;
+    const revenue = slotOrders
+      .filter((r) => r.status === 'approved')
+      .reduce((sum, r) => sum + (Number(r.amount_myr) || 0), 0);
+
+    return {
+      slotOrders,
+      slotAds,
+      pendingOrders,
+      rejectedOrders,
+      pendingCreatives,
+      liveAds,
+      pausedAds,
+      expiredAds,
+      expiringSoon,
+      revenue,
+      needsReviewCount: pendingOrders.length + pendingCreatives.length,
+    };
+  };
+
+  const totalApprovedRevenue = requests
+    .filter((r) => r.status === 'approved')
+    .reduce((sum, r) => sum + (Number(r.amount_myr) || 0), 0);
+
+  const topTabs: { key: MainTabKey; label: string; alertCount: number; subtleCount?: number }[] = [
+    {
+      key: 'subscription',
+      label: 'Pro Subscription',
+      alertCount: pendingSubOrders.length,
+      subtleCount: proProfiles.length,
+    },
+    ...AD_SLOT_TABS.map((t) => {
+      const st = getSlotStats(t.key);
+      return {
+        key: t.key,
+        label: t.label,
+        alertCount: st.needsReviewCount,
+        subtleCount: st.liveAds.length,
+      };
+    }),
+    { key: 'rates', label: 'Rates', alertCount: 0 },
+  ];
+
+  // Reusable compact card for a pending / rejected / historical monetization_request
+  const renderOrderCard = (r: any, labelTag: string) => {
+    const isPending = r.status === 'pending';
+    const isApproved = r.status === 'approved';
+    const isBusy = busyId === r.id;
+    const durationDays = r.duration_days || (r.request_type === 'ad_boost' ? 7 : 30);
+
+    return (
+      <View
+        key={`req_${r.id}`}
+        style={[
+          styles.compactCard,
+          isPending && styles.pendingCardBorder,
+          isMedium && styles.rowWide,
+        ]}
+      >
+        <View style={styles.colInfo}>
+          <View style={styles.inlineMetaRow}>
+            <Text style={styles.cardSeller} numberOfLines={1}>
+              {r.seller_name || 'Service Provider'}
+            </Text>
+            <View style={[styles.typePill, isPending ? styles.typePillPending : styles.typePillNeutral]}>
+              <Text
+                style={[
+                  styles.typePillTxt,
+                  isPending ? styles.typePillPendingTxt : styles.typePillNeutralTxt,
+                ]}
+              >
+                {labelTag}
+              </Text>
+            </View>
+            <View style={styles.durationPill}>
+              <Text style={styles.durationPillTxt}>{durationDays}d</Text>
+            </View>
+          </View>
+          <Text style={styles.cardSubTitle} numberOfLines={1}>
+            {r.item_label || r.item_code}
+          </Text>
+        </View>
+
+        <View style={[styles.colTime, isMedium && styles.colTimeWide]}>
+          <Text style={styles.timeLine}>
+            <Text style={styles.timeKey}>Ordered: </Text>
+            {formatDateCompact(r.created_at)}
+          </Text>
+          {isApproved && r.approved_at ? (
+            <Text style={[styles.timeLine, { color: '#15803D' }]}>
+              <Text style={[styles.timeKey, { color: '#15803D' }]}>Approved: </Text>
+              {formatDateCompact(r.approved_at)}
+            </Text>
+          ) : isPending ? (
+            <Text style={[styles.timeLine, { color: '#B45309' }]}>
+              Runs {durationDays}d upon approval
+            </Text>
+          ) : (
+            <Text style={[styles.timeLine, { color: '#BE123C' }]}>Declined</Text>
+          )}
+        </View>
+
+        <View style={[styles.colActions, isMedium && styles.colActionsWide]}>
+          <Text style={styles.orderAmt}>MYR {Number(r.amount_myr || 0).toFixed(2)}</Text>
+          {isPending ? (
+            <View style={styles.btnGroup}>
+              <TouchableOpacity
+                style={styles.approveBtn}
+                onPress={() => handleApproveRequest(r)}
+                disabled={isBusy}
+              >
+                {isBusy ? (
+                  <ActivityIndicator size="small" color="#18181B" />
+                ) : (
+                  <Text style={styles.approveTxt}>✓ Approve</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rejectBtn}
+                onPress={() => handleRejectRequest(r)}
+                disabled={isBusy}
+              >
+                <Text style={styles.rejectTxt}>✕ Reject</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={[styles.statusBadge, isApproved ? styles.statusLive : styles.statusPaused]}>
+              <Text
+                style={[
+                  styles.statusBadgeTxt,
+                  isApproved ? styles.statusLiveTxt : styles.statusPausedTxt,
+                ]}
+              >
+                {isApproved ? '● APPROVED' : 'REJECTED'}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  // Render Pro Subscription tab
+  const renderSubscriptionTab = () => {
+    const sortedPros = [...proProfiles].sort((a, b) => {
+      const aExp = a.subscription_expires_at ? new Date(a.subscription_expires_at).getTime() : Infinity;
+      const bExp = b.subscription_expires_at ? new Date(b.subscription_expires_at).getTime() : Infinity;
+      return aExp - bExp;
     });
 
-  // Ad stats & filtered list (combinable Status + Slot filters)
-  const pendingCreativeCount = activeAds.filter((a) => a.creative_status === 'pending_review').length;
-  const liveCount = activeAds.filter(
-    (a) => !!a.is_active && !getExpiryInfo(a.expires_at).isExpired
-  ).length;
-  const pausedCount = activeAds.filter(
-    (a) => !a.is_active && !getExpiryInfo(a.expires_at).isExpired
-  ).length;
-  const expiredCount = activeAds.filter((a) => getExpiryInfo(a.expires_at).isExpired).length;
-  const expiringSoonCount = activeAds.filter(
-    (a) => !!a.is_active && getExpiryInfo(a.expires_at).isExpiringSoon
-  ).length;
+    const showPending = subFilter === 'all' || subFilter === 'pending';
+    const showActive = subFilter === 'all' || subFilter === 'active';
+    const showHistory = subFilter === 'history';
 
-  const heroTotalCount = activeAds.filter((a) => a.ad_slot === 'hero_banner').length;
-  const featuredTotalCount = activeAds.filter((a) => a.ad_slot === 'featured_strip').length;
-  const urgentTotalCount = activeAds.filter((a) => a.ad_slot === 'urgent_lead').length;
-  const categoryTotalCount = activeAds.filter((a) => a.ad_slot === 'category_top').length;
+    const chips: { id: SubFilterKey; label: string }[] = [
+      { id: 'all', label: `All (${pendingSubOrders.length + sortedPros.length})` },
+      { id: 'pending', label: `Pending (${pendingSubOrders.length})` },
+      { id: 'active', label: `Active Pro (${sortedPros.length})` },
+      { id: 'history', label: `History (${historySubOrders.length})` },
+    ];
 
-  const filteredAds = activeAds
-    .filter((ad) => {
-      const expired = getExpiryInfo(ad.expires_at).isExpired;
-      if (adSlotFilter !== 'all' && ad.ad_slot !== adSlotFilter) return false;
-      if (adStatusFilter === 'pending') return ad.creative_status === 'pending_review';
-      if (adStatusFilter === 'live') return !!ad.is_active && !expired;
-      if (adStatusFilter === 'paused') return !ad.is_active && !expired;
-      if (adStatusFilter === 'expired') return expired;
-      return true;
-    })
-    .sort((a, b) => {
-      const pendDiff =
-        (b.creative_status === 'pending_review' ? 1 : 0) -
-        (a.creative_status === 'pending_review' ? 1 : 0);
-      if (pendDiff !== 0) return pendDiff;
-      const aLive = !!a.is_active && !getExpiryInfo(a.expires_at).isExpired ? 1 : 0;
-      const bLive = !!b.is_active && !getExpiryInfo(b.expires_at).isExpired ? 1 : 0;
-      if (bLive !== aLive) return bLive - aLive;
-      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
-    });
+    return (
+      <View style={styles.innerMax}>
+        <View style={[styles.darkStrip, isMedium && styles.darkStripRow]}>
+          <View style={styles.stripMainBlock}>
+            <Text style={styles.stripLabel}>PRO SUBSCRIPTION</Text>
+            <Text style={styles.stripBigVal}>
+              {sortedPros.length} <Text style={styles.stripSubVal}>active members</Text>
+            </Text>
+          </View>
+          <View style={styles.stripMetricsRow}>
+            <View style={styles.stripMetricItem}>
+              <Text style={[styles.stripMetricNum, pendingSubOrders.length > 0 && { color: '#FDCB02' }]}>
+                {pendingSubOrders.length}
+              </Text>
+              <Text style={styles.stripMetricLbl}>Pending</Text>
+            </View>
+            <View style={styles.stripDivider} />
+            <View style={styles.stripMetricItem}>
+              <Text style={styles.stripMetricNum}>MYR {subApprovedRevenue.toFixed(0)}</Text>
+              <Text style={styles.stripMetricLbl}>Sub Rev</Text>
+            </View>
+            <View style={styles.stripDivider} />
+            <View style={styles.stripMetricItem}>
+              <Text style={styles.stripMetricNum}>MYR {totalApprovedRevenue.toFixed(0)}</Text>
+              <Text style={styles.stripMetricLbl}>All Rev</Text>
+            </View>
+          </View>
+        </View>
 
-  const orderFilterChips: { id: OrderStatusFilter; label: string }[] = [
-    { id: 'all', label: `All (${requests.length})` },
-    { id: 'pending', label: `Pending (${pendingOrderCount})` },
-    { id: 'approved', label: `Approved (${approvedOrderCount})` },
-    { id: 'rejected', label: `Rejected (${rejectedOrderCount})` },
-  ];
+        <View style={styles.toolbarRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {chips.map((c) => (
+              <TouchableOpacity
+                key={c.id}
+                activeOpacity={0.8}
+                style={[styles.filterChip, subFilter === c.id && styles.filterChipActive]}
+                onPress={() => setSubFilter(c.id)}
+              >
+                <Text style={[styles.filterChipTxt, subFilter === c.id && styles.filterChipTxtActive]}>
+                  {c.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <TouchableOpacity onPress={loadMonetization} style={styles.refreshBtn}>
+            <Text style={styles.refreshLink}>↻ Refresh</Text>
+          </TouchableOpacity>
+        </View>
 
-  const statusChips: { id: AdStatusFilter; label: string }[] = [
-    { id: 'all', label: `All (${activeAds.length})` },
-    { id: 'pending', label: `Pending (${pendingCreativeCount})` },
-    { id: 'live', label: `Live (${liveCount})` },
-    { id: 'paused', label: `Paused (${pausedCount})` },
-    { id: 'expired', label: `Expired (${expiredCount})` },
-  ];
+        {showPending && pendingSubOrders.length > 0 && (
+          <View style={styles.groupBlock}>
+            <Text style={styles.secHead}>Pending Approval ({pendingSubOrders.length})</Text>
+            <View style={styles.listStack}>
+              {pendingSubOrders.map((r) => renderOrderCard(r, 'NEW ORDER'))}
+            </View>
+          </View>
+        )}
 
-  const slotChips: { id: AdSlotFilter; label: string }[] = [
-    { id: 'all', label: 'All Slots' },
-    { id: 'hero_banner', label: `Hero Banner (${heroTotalCount})` },
-    { id: 'featured_strip', label: `Featured (${featuredTotalCount})` },
-    { id: 'urgent_lead', label: `Urgent (${urgentTotalCount})` },
-    ...(categoryTotalCount > 0
-      ? [{ id: 'category_top' as AdSlotFilter, label: `Category (${categoryTotalCount})` }]
-      : []),
-  ];
+        {showActive && (
+          <View style={styles.groupBlock}>
+            <Text style={styles.secHead}>Active Pro Members ({sortedPros.length})</Text>
+            {sortedPros.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyTxt}>No active Pro subscribers yet.</Text>
+              </View>
+            ) : (
+              <View style={styles.listStack}>
+                {sortedPros.map((p) => {
+                  const name = p.display_name || p.full_name || 'Service Provider';
+                  const planLabel = p.subscription_plan === 'yearly' ? 'Yearly Pro' : 'Monthly Pro';
+                  const expiry = getExpiryInfo(p.subscription_expires_at);
+                  return (
+                    <View
+                      key={`pro_${p.id}`}
+                      style={[styles.compactCard, isMedium && styles.rowWide]}
+                    >
+                      <View style={styles.colInfo}>
+                        <View style={styles.inlineMetaRow}>
+                          <Text style={styles.cardSeller} numberOfLines={1}>
+                            {name}
+                          </Text>
+                          <View style={styles.typePillSub}>
+                            <Text style={styles.typePillSubTxt}>{planLabel.toUpperCase()}</Text>
+                          </View>
+                          {p.service_state ? (
+                            <Text style={styles.regionInline} numberOfLines={1}>
+                              📍 {p.service_state}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
 
-  const isHeroFull = liveHeroAdsCount >= MAX_HERO_SLIDES;
+                      <View style={[styles.colTime, isMedium && styles.colTimeWide]}>
+                        <Text style={styles.timeLine}>
+                          <Text style={styles.timeKey}>Expires: </Text>
+                          {p.subscription_expires_at
+                            ? formatDateCompact(p.subscription_expires_at)
+                            : 'Not set'}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.colActions, isMedium && styles.colActionsRight]}>
+                        {p.subscription_expires_at ? (
+                          <View
+                            style={[
+                              styles.countdownPill,
+                              expiry.isExpired
+                                ? styles.countdownExpired
+                                : expiry.isExpiringSoon
+                                ? styles.countdownSoon
+                                : styles.countdownOk,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.countdownTxt,
+                                expiry.isExpired
+                                  ? styles.countdownExpiredTxt
+                                  : expiry.isExpiringSoon
+                                  ? styles.countdownSoonTxt
+                                  : styles.countdownOkTxt,
+                              ]}
+                            >
+                              {expiry.countdownText}
+                            </Text>
+                          </View>
+                        ) : null}
+                        <View style={[styles.statusBadge, styles.statusLive]}>
+                          <Text style={[styles.statusBadgeTxt, styles.statusLiveTxt]}>● PRO</Text>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
+
+        {subFilter === 'pending' && pendingSubOrders.length === 0 && (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTxt}>No pending subscription orders.</Text>
+          </View>
+        )}
+
+        {showHistory && (
+          <View style={styles.groupBlock}>
+            <Text style={styles.secHead}>Order History ({historySubOrders.length})</Text>
+            {historySubOrders.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyTxt}>No past subscription orders yet.</Text>
+              </View>
+            ) : (
+              <View style={styles.listStack}>
+                {historySubOrders.map((r) => renderOrderCard(r, 'PRO PLAN'))}
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  // Render a single Ad Slot tab (Hero Banner / Featured Row / Urgent Lead / Category Top)
+  const renderAdSlotTab = (slotKey: AdSlotKey) => {
+    const meta = AD_SLOT_TABS.find((t) => t.key === slotKey)!;
+    const stats = getSlotStats(slotKey);
+    const isHero = slotKey === 'hero_banner';
+    const isHeroFull = isHero && liveHeroAdsCount >= MAX_HERO_SLIDES;
+
+    const showPendingOrders = adFilter === 'all' || adFilter === 'review';
+    const showRejectedOrders = adFilter === 'rejected';
+
+    const visibleAds = stats.slotAds
+      .filter((ad) => {
+        const expired = getExpiryInfo(ad.expires_at).isExpired;
+        if (adFilter === 'review') return ad.creative_status === 'pending_review';
+        if (adFilter === 'live') return !!ad.is_active && !expired;
+        if (adFilter === 'paused') return !ad.is_active && !expired;
+        if (adFilter === 'expired') return expired;
+        if (adFilter === 'rejected') return ad.creative_status === 'rejected';
+        return true;
+      })
+      .sort((a, b) => {
+        const pendDiff =
+          (b.creative_status === 'pending_review' ? 1 : 0) -
+          (a.creative_status === 'pending_review' ? 1 : 0);
+        if (pendDiff !== 0) return pendDiff;
+        const aLive = !!a.is_active && !getExpiryInfo(a.expires_at).isExpired ? 1 : 0;
+        const bLive = !!b.is_active && !getExpiryInfo(b.expires_at).isExpired ? 1 : 0;
+        if (bLive !== aLive) return bLive - aLive;
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+
+    const rejectedCreativeCount = stats.slotAds.filter(
+      (a) => a.creative_status === 'rejected'
+    ).length;
+    const rejectedTotal = stats.rejectedOrders.length + rejectedCreativeCount;
+
+    const chips: { id: AdFilterKey; label: string }[] = [
+      { id: 'all', label: `All (${stats.pendingOrders.length + stats.slotAds.length})` },
+      { id: 'review', label: `Needs Review (${stats.needsReviewCount})` },
+      { id: 'live', label: `Live (${stats.liveAds.length})` },
+      { id: 'paused', label: `Paused (${stats.pausedAds.length})` },
+      { id: 'expired', label: `Expired (${stats.expiredAds.length})` },
+      ...(rejectedTotal > 0 ? [{ id: 'rejected' as AdFilterKey, label: `Rejected (${rejectedTotal})` }] : []),
+    ];
+
+    const hasAnyVisible =
+      (showPendingOrders && stats.pendingOrders.length > 0) ||
+      visibleAds.length > 0 ||
+      (showRejectedOrders && stats.rejectedOrders.length > 0);
+
+    return (
+      <View style={styles.innerMax}>
+        {/* Slim Dark Summary Strip tailored to this slot */}
+        <View style={[styles.darkStrip, isWide && styles.darkStripRow]}>
+          <View style={styles.stripMainBlock}>
+            <View style={styles.inlineMetaRow}>
+              <Text style={styles.stripLabel}>{meta.label.toUpperCase()}</Text>
+              {isHero && (
+                <View style={[styles.capacityPill, isHeroFull && styles.capacityPillFull]}>
+                  <Text style={[styles.capacityPillTxt, isHeroFull && styles.capacityPillTxtFull]}>
+                    {isHeroFull ? 'FULL' : `${MAX_HERO_SLIDES - liveHeroAdsCount} OPEN`}
+                  </Text>
+                </View>
+              )}
+            </View>
+            {isHero ? (
+              <View style={styles.heroCapCountRow}>
+                <Text style={styles.stripBigVal}>
+                  {liveHeroAdsCount}{' '}
+                  <Text style={styles.stripSubVal}>/ {MAX_HERO_SLIDES} live</Text>
+                </Text>
+                <View style={styles.slotBarsRow}>
+                  {Array.from({ length: MAX_HERO_SLIDES }).map((_, idx) => (
+                    <View
+                      key={`bar_${idx}`}
+                      style={[styles.slotBarSeg, idx < liveHeroAdsCount && styles.slotBarSegFilled]}
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : (
+              <Text style={styles.stripBigVal}>
+                {stats.liveAds.length} <Text style={styles.stripSubVal}>live · {meta.shortDesc}</Text>
+              </Text>
+            )}
+          </View>
+
+          <View style={styles.stripMetricsRow}>
+            <View style={styles.stripMetricItem}>
+              <Text style={[styles.stripMetricNum, stats.needsReviewCount > 0 && { color: '#FDCB02' }]}>
+                {stats.needsReviewCount}
+              </Text>
+              <Text style={styles.stripMetricLbl}>Review</Text>
+            </View>
+            <View style={styles.stripDivider} />
+            <View style={styles.stripMetricItem}>
+              <Text style={[styles.stripMetricNum, stats.expiringSoon > 0 && { color: '#FDCB02' }]}>
+                {stats.expiringSoon}
+              </Text>
+              <Text style={styles.stripMetricLbl}>≤ 2d left</Text>
+            </View>
+            <View style={styles.stripDivider} />
+            <View style={styles.stripMetricItem}>
+              <Text style={styles.stripMetricNum}>{stats.pausedAds.length}</Text>
+              <Text style={styles.stripMetricLbl}>Paused</Text>
+            </View>
+            {stats.revenue > 0 && (
+              <>
+                <View style={styles.stripDivider} />
+                <View style={styles.stripMetricItem}>
+                  <Text style={styles.stripMetricNum}>MYR {stats.revenue.toFixed(0)}</Text>
+                  <Text style={styles.stripMetricLbl}>Rev</Text>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+
+        {/* Status Filter Pills + Refresh */}
+        <View style={styles.toolbarRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {chips.map((c) => (
+              <TouchableOpacity
+                key={c.id}
+                activeOpacity={0.8}
+                style={[styles.filterChip, adFilter === c.id && styles.filterChipActive]}
+                onPress={() => setAdFilter(c.id)}
+              >
+                <Text style={[styles.filterChipTxt, adFilter === c.id && styles.filterChipTxtActive]}>
+                  {c.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <TouchableOpacity onPress={loadMonetization} style={styles.refreshBtn}>
+            <Text style={styles.refreshLink}>↻ Refresh</Text>
+          </TouchableOpacity>
+        </View>
+
+        {!hasAnyVisible ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTxt}>
+              No {meta.label.toLowerCase()} records match this filter.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.listStack}>
+            {/* 1. Pending New Orders (waiting to be activated into active_ads) */}
+            {showPendingOrders &&
+              stats.pendingOrders.map((r) => renderOrderCard(r, 'NEW ORDER'))}
+
+            {/* 2. Active / Pending-Creative / Paused / Expired Ads */}
+            {visibleAds.map((ad) => {
+              const isCreativePending = ad.creative_status === 'pending_review';
+              const isCreativeRejected = ad.creative_status === 'rejected';
+              const expiry = getExpiryInfo(ad.expires_at);
+              const isLive = !!ad.is_active && !expiry.isExpired;
+              const isBusy = busyId === ad.id;
+
+              return (
+                <View
+                  key={`ad_${ad.id}`}
+                  style={[
+                    styles.compactCard,
+                    isCreativePending && styles.pendingCardBorder,
+                    expiry.isExpired && styles.expiredCard,
+                  ]}
+                >
+                  <View style={[styles.adMainRow, isWide && styles.rowWide]}>
+                    <View style={styles.colInfo}>
+                      <View style={styles.inlineMetaRow}>
+                        <Text style={styles.cardSeller} numberOfLines={1}>
+                          {ad.seller_name || 'Service Provider'}
+                        </Text>
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            isLive
+                              ? styles.statusLive
+                              : expiry.isExpired
+                              ? styles.statusExpired
+                              : styles.statusPaused,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusBadgeTxt,
+                              isLive
+                                ? styles.statusLiveTxt
+                                : expiry.isExpired
+                                ? styles.statusExpiredTxt
+                                : styles.statusPausedTxt,
+                            ]}
+                          >
+                            {isLive ? '● LIVE' : expiry.isExpired ? 'EXPIRED' : 'PAUSED'}
+                          </Text>
+                        </View>
+                        <Text style={styles.regionInline} numberOfLines={1}>
+                          📍 {ad.target_state || 'All Malaysia'}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.cardSubTitle} numberOfLines={1}>
+                        {ad.headline || 'Default Provider Headline'}
+                      </Text>
+
+                      <View style={styles.inlineMetaRow}>
+                        <Text style={styles.timeLine}>
+                          <Text style={styles.timeKey}>Period: </Text>
+                          {formatDateShort(ad.created_at)} → {formatDateCompact(ad.expires_at)}
+                        </Text>
+                        <View
+                          style={[
+                            styles.countdownPill,
+                            expiry.isExpired
+                              ? styles.countdownExpired
+                              : expiry.isExpiringSoon
+                              ? styles.countdownSoon
+                              : styles.countdownOk,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.countdownTxt,
+                              expiry.isExpired
+                                ? styles.countdownExpiredTxt
+                                : expiry.isExpiringSoon
+                                ? styles.countdownSoonTxt
+                                : styles.countdownOkTxt,
+                            ]}
+                          >
+                            {expiry.countdownText}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View style={[styles.colActions, isWide && styles.colActionsRight]}>
+                      {ad.has_custom_banner && ad.banner_image_url ? (
+                        <TouchableOpacity
+                          activeOpacity={0.9}
+                          style={styles.liveThumbWrap}
+                          onPress={() =>
+                            setPreviewImage({
+                              uri: ad.banner_image_url,
+                              title: `${ad.seller_name} · Live Banner`,
+                            })
+                          }
+                        >
+                          <Image
+                            source={{ uri: ad.banner_image_url }}
+                            style={styles.thumbImg}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.thumbZoomTag}>
+                            <Text style={styles.thumbZoomTxt}>Live · Zoom</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {expiry.isExpired && !ad.is_active ? (
+                        <View style={styles.disabledBtn}>
+                          <Text style={styles.disabledBtnTxt}>Ended</Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          style={[styles.toggleBtn, ad.is_active ? styles.pauseBtn : styles.resumeBtn]}
+                          onPress={() => handleToggleAdStatus(ad)}
+                          disabled={isBusy}
+                        >
+                          {isBusy ? (
+                            <ActivityIndicator size="small" color="#18181B" />
+                          ) : (
+                            <Text
+                              style={[
+                                styles.toggleBtnTxt,
+                                ad.is_active ? { color: '#BE123C' } : { color: '#15803D' },
+                              ]}
+                            >
+                              {expiry.isExpired
+                                ? 'Mark Off'
+                                : ad.is_active
+                                ? 'Turn Off'
+                                : 'Turn On'}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+
+                  {isCreativeRejected && !isCreativePending && ad.creative_reject_reason ? (
+                    <View style={styles.lastRejectBox}>
+                      <Text style={styles.lastRejectTxt} numberOfLines={2}>
+                        Last creative declined: {ad.creative_reject_reason}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Inline Pending Creative Review Strip */}
+                  {isCreativePending && (
+                    <View style={[styles.creativeReviewBox, isWide && styles.creativeReviewWide]}>
+                      {ad.pending_banner_url ? (
+                        <TouchableOpacity
+                          activeOpacity={0.9}
+                          style={[
+                            styles.pendingThumbWrap,
+                            !isWide && { width: '100%', maxWidth: 320 },
+                          ]}
+                          onPress={() =>
+                            setPreviewImage({
+                              uri: ad.pending_banner_url,
+                              title: `${ad.seller_name} · Pending Banner`,
+                            })
+                          }
+                        >
+                          <Image
+                            source={{ uri: ad.pending_banner_url }}
+                            style={styles.thumbImg}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.thumbZoomTag}>
+                            <Text style={styles.thumbZoomTxt}>Inspect (8:3)</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      <View style={styles.reviewTextCol}>
+                        <Text style={styles.creativeReviewBadge}>⏳ PENDING CREATIVE</Text>
+                        {!ad.pending_banner_url && isHero ? (
+                          <Text style={styles.noNewImgNote}>
+                            Text / region update only (no new banner).
+                          </Text>
+                        ) : null}
+                        <Text style={styles.reviewMeta} numberOfLines={2}>
+                          <Text style={styles.timeKey}>Headline: </Text>
+                          {ad.pending_headline || ad.headline}
+                        </Text>
+                        <Text style={styles.reviewMeta} numberOfLines={1}>
+                          <Text style={styles.timeKey}>Region: </Text>
+                          {ad.pending_target_state || ad.target_state}
+                        </Text>
+                      </View>
+
+                      <View style={styles.btnGroup}>
+                        <TouchableOpacity
+                          style={styles.approveBtn}
+                          onPress={() => handleApproveCreative(ad)}
+                          disabled={isBusy}
+                        >
+                          {isBusy ? (
+                            <ActivityIndicator size="small" color="#18181B" />
+                          ) : (
+                            <Text style={styles.approveTxt}>✓ Approve</Text>
+                          )}
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.rejectBtn}
+                          onPress={() => {
+                            setRejectTargetAd(ad);
+                            setRejectReason('');
+                          }}
+                          disabled={isBusy}
+                        >
+                          <Text style={styles.rejectTxt}>✕ Reject</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+
+            {/* 3. Rejected New Orders (only when Rejected filter is active) */}
+            {showRejectedOrders &&
+              stats.rejectedOrders.map((r) => renderOrderCard(r, 'ORDER'))}
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.container}>
-      {/* Sub-navigation bar constrained & centered */}
-      <View style={styles.switchBarWrap}>
-        <View style={[styles.switchRow, styles.innerMax]}>
-          <TouchableOpacity
-            style={[styles.swBtn, subTab === 'requests' && styles.swBtnActive]}
-            onPress={() => setSubTab('requests')}
-          >
-            <View style={styles.swLabelRow}>
-              <Text style={[styles.swTxt, subTab === 'requests' && styles.swTxtActive]}>Orders</Text>
-              {pendingOrderCount > 0 ? (
-                <View style={styles.alertBadge}>
-                  <Text style={styles.alertBadgeTxt}>{pendingOrderCount}</Text>
-                </View>
-              ) : (
-                <Text style={[styles.swTxt, subTab === 'requests' && styles.swTxtActive]}>
-                  ({requests.length})
-                </Text>
-              )}
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.swBtn, subTab === 'active_ads' && styles.swBtnActive]}
-            onPress={() => setSubTab('active_ads')}
-          >
-            <View style={styles.swLabelRow}>
-              <Text style={[styles.swTxt, subTab === 'active_ads' && styles.swTxtActive]}>
-                Ads & Creatives
-              </Text>
-              {pendingCreativeCount > 0 ? (
-                <View style={styles.alertBadge}>
-                  <Text style={styles.alertBadgeTxt}>{pendingCreativeCount}</Text>
-                </View>
-              ) : (
-                <Text style={[styles.swTxt, subTab === 'active_ads' && styles.swTxtActive]}>
-                  ({activeAds.length})
-                </Text>
-              )}
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.swBtn, subTab === 'pricing' && styles.swBtnActive]}
-            onPress={() => setSubTab('pricing')}
-          >
-            <Text style={[styles.swTxt, subTab === 'pricing' && styles.swTxtActive]}>Rates</Text>
-          </TouchableOpacity>
-        </View>
+      {/* Top Category Tabs: Pro Subscription | Hero Banner | Featured Row | Urgent Lead | Category Top | Rates */}
+      <View style={styles.tabBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.tabBarScroll, isWide && styles.tabBarCentered]}
+        >
+          {topTabs.map((t) => {
+            const active = mainTab === t.key;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                activeOpacity={0.8}
+                style={[styles.tabBtn, active && styles.tabBtnActive]}
+                onPress={() => handleSelectMainTab(t.key)}
+              >
+                <Text style={[styles.tabTxt, active && styles.tabTxtActive]}>{t.label}</Text>
+                {t.alertCount > 0 ? (
+                  <View style={styles.alertBadge}>
+                    <Text style={styles.alertBadgeTxt}>{t.alertCount}</Text>
+                  </View>
+                ) : typeof t.subtleCount === 'number' ? (
+                  <Text style={[styles.tabCountSub, active && styles.tabCountSubActive]}>
+                    {t.subtleCount}
+                  </Text>
+                ) : null}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {loading ? (
         <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
-      ) : subTab === 'requests' ? (
-        <ScrollView contentContainerStyle={styles.scrollPad}>
-          <View style={styles.innerMax}>
-            {/* Slim Revenue Summary Strip */}
-            <View style={[styles.darkStrip, isMedium && styles.darkStripRow]}>
-              <View style={styles.stripMainBlock}>
-                <Text style={styles.stripLabel}>APPROVED REVENUE</Text>
-                <Text style={styles.stripBigVal}>MYR {approvedRevenue.toFixed(2)}</Text>
-              </View>
-              <View style={styles.stripMetricsRow}>
-                <View style={styles.stripMetricItem}>
-                  <Text style={[styles.stripMetricNum, pendingOrderCount > 0 && { color: '#FDCB02' }]}>
-                    {pendingOrderCount}
-                  </Text>
-                  <Text style={styles.stripMetricLbl}>Pending</Text>
-                </View>
-                <View style={styles.stripDivider} />
-                <View style={styles.stripMetricItem}>
-                  <Text style={styles.stripMetricNum}>{approvedOrderCount}</Text>
-                  <Text style={styles.stripMetricLbl}>Approved</Text>
-                </View>
-                <View style={styles.stripDivider} />
-                <View style={styles.stripMetricItem}>
-                  <Text style={styles.stripMetricNum}>{requests.length}</Text>
-                  <Text style={styles.stripMetricLbl}>Total</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Order Status Filters */}
-            <View style={styles.listToolbarRow}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipRow}
-              >
-                {orderFilterChips.map((chip) => {
-                  const selected = orderFilter === chip.id;
-                  return (
-                    <TouchableOpacity
-                      key={chip.id}
-                      activeOpacity={0.8}
-                      style={[styles.filterChip, selected && styles.filterChipActive]}
-                      onPress={() => setOrderFilter(chip.id)}
-                    >
-                      <Text style={[styles.filterChipTxt, selected && styles.filterChipTxtActive]}>
-                        {chip.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-              <TouchableOpacity onPress={loadMonetization} style={styles.refreshBtn}>
-                <Text style={styles.refreshLink}>↻ Refresh</Text>
-              </TouchableOpacity>
-            </View>
-
-            {filteredRequests.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyTxt}>
-                  {orderFilter === 'all'
-                    ? 'No subscription or ad requests submitted yet.'
-                    : 'No orders match this filter.'}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.listStack}>
-                {filteredRequests.map((r) => {
-                  const isPending = r.status === 'pending';
-                  const isApproved = r.status === 'approved';
-                  const isAdBoost = r.request_type === 'ad_boost';
-                  const isBusy = busyId === r.id;
-                  const durationDays = r.duration_days || (isAdBoost ? 7 : 30);
-
-                  return (
-                    <View
-                      key={r.id}
-                      style={[
-                        styles.compactCard,
-                        isPending && styles.pendingCardBorder,
-                        isMedium && styles.orderRowWide,
-                      ]}
-                    >
-                      {/* Left: Seller + Type + Item */}
-                      <View style={styles.orderInfoCol}>
-                        <View style={styles.inlineMetaRow}>
-                          <Text style={styles.cardSeller} numberOfLines={1}>
-                            {r.seller_name || 'Service Provider'}
-                          </Text>
-                          <View
-                            style={[
-                              styles.typePill,
-                              isAdBoost ? styles.typePillAd : styles.typePillSub,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.typePillTxt,
-                                isAdBoost ? styles.typePillAdTxt : styles.typePillSubTxt,
-                              ]}
-                            >
-                              {isAdBoost ? 'AD BOOST' : 'PRO PLAN'}
-                            </Text>
-                          </View>
-                          <View style={styles.durationPill}>
-                            <Text style={styles.durationPillTxt}>{durationDays}d</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.orderItemTitle} numberOfLines={1}>
-                          {r.item_label || r.item_code || 'Monetization Request'}
-                        </Text>
-                      </View>
-
-                      {/* Middle: Timestamps */}
-                      <View style={[styles.orderTimeCol, isMedium && styles.orderTimeColWide]}>
-                        <Text style={styles.timeLine}>
-                          <Text style={styles.timeKey}>Submitted: </Text>
-                          {formatDateCompact(r.created_at)}
-                        </Text>
-                        {isApproved && r.approved_at ? (
-                          <Text style={[styles.timeLine, { color: '#15803D' }]}>
-                            <Text style={[styles.timeKey, { color: '#15803D' }]}>Approved: </Text>
-                            {formatDateCompact(r.approved_at)}
-                          </Text>
-                        ) : isPending ? (
-                          <Text style={[styles.timeLine, { color: '#B45309' }]}>
-                            Starts immediately ({durationDays}d)
-                          </Text>
-                        ) : (
-                          <Text style={[styles.timeLine, { color: '#BE123C' }]}>Declined</Text>
-                        )}
-                      </View>
-
-                      {/* Right: Amount + Action / Status */}
-                      <View style={[styles.orderActionCol, isMedium && styles.orderActionColWide]}>
-                        <Text style={styles.orderAmt}>MYR {Number(r.amount_myr || 0).toFixed(2)}</Text>
-                        {isPending ? (
-                          <View style={styles.actionBtnGroup}>
-                            <TouchableOpacity
-                              style={styles.approveBtnCompact}
-                              onPress={() => handleApproveRequest(r)}
-                              disabled={isBusy}
-                            >
-                              {isBusy ? (
-                                <ActivityIndicator size="small" color="#18181B" />
-                              ) : (
-                                <Text style={styles.approveTxtCompact}>✓ Approve</Text>
-                              )}
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.rejectBtnCompact}
-                              onPress={() => handleRejectRequest(r)}
-                              disabled={isBusy}
-                            >
-                              <Text style={styles.rejectTxtCompact}>✕ Reject</Text>
-                            </TouchableOpacity>
-                          </View>
-                        ) : (
-                          <View
-                            style={[
-                              styles.statusBadge,
-                              isApproved ? styles.statusLive : styles.statusPaused,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.statusBadgeTxt,
-                                isApproved ? styles.statusLiveTxt : styles.statusPausedTxt,
-                              ]}
-                            >
-                              {isApproved ? '● APPROVED' : 'REJECTED'}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </ScrollView>
-      ) : subTab === 'active_ads' ? (
-        <ScrollView contentContainerStyle={styles.scrollPad}>
-          <View style={styles.innerMax}>
-            {/* Slim 5-Slot Home Hero Banner Capacity Strip */}
-            <View style={[styles.darkStrip, isWide && styles.darkStripRow]}>
-              <View style={styles.heroCapLeft}>
-                <View style={styles.heroCapTitleRow}>
-                  <Text style={styles.stripLabel}>HOME HERO SLOTS</Text>
-                  <View style={[styles.capacityPill, isHeroFull && styles.capacityPillFull]}>
-                    <Text style={[styles.capacityPillTxt, isHeroFull && styles.capacityPillTxtFull]}>
-                      {isHeroFull ? 'FULL' : `${MAX_HERO_SLIDES - liveHeroAdsCount} OPEN`}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.heroCapCountRow}>
-                  <Text style={styles.stripBigVal}>
-                    {liveHeroAdsCount}{' '}
-                    <Text style={styles.stripSubVal}>/ {MAX_HERO_SLIDES} live</Text>
-                  </Text>
-                  <View style={styles.slotBarsRow}>
-                    {Array.from({ length: MAX_HERO_SLIDES }).map((_, idx) => (
-                      <View
-                        key={`slot_bar_${idx}`}
-                        style={[styles.slotBarSeg, idx < liveHeroAdsCount && styles.slotBarSegFilled]}
-                      />
-                    ))}
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.stripMetricsRow}>
-                <View style={styles.stripMetricItem}>
-                  <Text
-                    style={[
-                      styles.stripMetricNum,
-                      pendingCreativeCount > 0 && { color: '#FDCB02' },
-                    ]}
-                  >
-                    {pendingCreativeCount}
-                  </Text>
-                  <Text style={styles.stripMetricLbl}>Pending</Text>
-                </View>
-                <View style={styles.stripDivider} />
-                <View style={styles.stripMetricItem}>
-                  <Text
-                    style={[
-                      styles.stripMetricNum,
-                      expiringSoonCount > 0 && { color: '#FDCB02' },
-                    ]}
-                  >
-                    {expiringSoonCount}
-                  </Text>
-                  <Text style={styles.stripMetricLbl}>≤ 2d left</Text>
-                </View>
-                <View style={styles.stripDivider} />
-                <View style={styles.stripMetricItem}>
-                  <Text style={styles.stripMetricNum}>{liveCount}</Text>
-                  <Text style={styles.stripMetricLbl}>All Live</Text>
-                </View>
-                <View style={styles.stripDivider} />
-                <View style={styles.stripMetricItem}>
-                  <Text style={styles.stripMetricNum}>{pausedCount}</Text>
-                  <Text style={styles.stripMetricLbl}>Paused</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Split Status & Slot Filters */}
-            <View style={styles.filterGroupBox}>
-              <View style={[styles.filterLine, isWide && styles.filterLineSplit]}>
-                <View style={styles.filterLineLeft}>
-                  <Text style={styles.filterGroupLabel}>STATUS</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipRow}
-                  >
-                    {statusChips.map((chip) => {
-                      const selected = adStatusFilter === chip.id;
-                      return (
-                        <TouchableOpacity
-                          key={chip.id}
-                          activeOpacity={0.8}
-                          style={[styles.filterChip, selected && styles.filterChipActive]}
-                          onPress={() => setAdStatusFilter(chip.id)}
-                        >
-                          <Text
-                            style={[styles.filterChipTxt, selected && styles.filterChipTxtActive]}
-                          >
-                            {chip.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-
-                <View style={styles.filterLineLeft}>
-                  <Text style={styles.filterGroupLabel}>SLOT</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipRow}
-                  >
-                    {slotChips.map((chip) => {
-                      const selected = adSlotFilter === chip.id;
-                      return (
-                        <TouchableOpacity
-                          key={chip.id}
-                          activeOpacity={0.8}
-                          style={[styles.filterChip, selected && styles.filterChipSlotActive]}
-                          onPress={() => setAdSlotFilter(chip.id)}
-                        >
-                          <Text
-                            style={[
-                              styles.filterChipTxt,
-                              selected && styles.filterChipSlotTxtActive,
-                            ]}
-                          >
-                            {chip.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.listHeaderRow}>
-              <Text style={styles.secHead}>
-                Ad Placements ({filteredAds.length})
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                {(adStatusFilter !== 'all' || adSlotFilter !== 'all') && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setAdStatusFilter('all');
-                      setAdSlotFilter('all');
-                    }}
-                  >
-                    <Text style={styles.resetLink}>Clear filters</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity onPress={loadMonetization}>
-                  <Text style={styles.refreshLink}>↻ Refresh</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {filteredAds.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyTxt}>
-                  {activeAds.length === 0
-                    ? 'No ad placements yet.'
-                    : 'No ads match the selected status and slot.'}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.listStack}>
-                {filteredAds.map((ad) => {
-                  const isCreativePending = ad.creative_status === 'pending_review';
-                  const isCreativeRejected = ad.creative_status === 'rejected';
-                  const expiry = getExpiryInfo(ad.expires_at);
-                  const isLive = !!ad.is_active && !expiry.isExpired;
-                  const isBusy = busyId === ad.id;
-                  const slotLabel =
-                    SLOT_LABELS[ad.ad_slot] ||
-                    String(ad.ad_slot || 'AD').replace(/_/g, ' ').toUpperCase();
-
-                  return (
-                    <View
-                      key={ad.id}
-                      style={[
-                        styles.compactCard,
-                        isCreativePending && styles.pendingCardBorder,
-                        expiry.isExpired && styles.expiredCard,
-                      ]}
-                    >
-                      {/* Main Compact Row */}
-                      <View style={[styles.adMainRow, isWide && styles.adMainRowWide]}>
-                        {/* Left: Seller, Tags, Headline & Dates */}
-                        <View style={styles.adMainInfoCol}>
-                          <View style={styles.inlineMetaRow}>
-                            <Text style={styles.cardSeller} numberOfLines={1}>
-                              {ad.seller_name || 'Service Provider'}
-                            </Text>
-                            <View style={styles.slotPill}>
-                              <Text style={styles.slotPillTxt}>{slotLabel}</Text>
-                            </View>
-                            <View
-                              style={[
-                                styles.statusBadge,
-                                isLive
-                                  ? styles.statusLive
-                                  : expiry.isExpired
-                                  ? styles.statusExpired
-                                  : styles.statusPaused,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.statusBadgeTxt,
-                                  isLive
-                                    ? styles.statusLiveTxt
-                                    : expiry.isExpired
-                                    ? styles.statusExpiredTxt
-                                    : styles.statusPausedTxt,
-                                ]}
-                              >
-                                {isLive ? '● LIVE' : expiry.isExpired ? 'EXPIRED' : 'PAUSED'}
-                              </Text>
-                            </View>
-                            <Text style={styles.regionInline} numberOfLines={1}>
-                              📍 {ad.target_state || 'All Malaysia'}
-                            </Text>
-                          </View>
-
-                          <Text style={styles.adHeadlineLine} numberOfLines={1}>
-                            {ad.headline || 'Default Provider Headline'}
-                          </Text>
-
-                          <View style={styles.inlineMetaRow}>
-                            <Text style={styles.timeLine}>
-                              <Text style={styles.timeKey}>Period: </Text>
-                              {formatDateShort(ad.created_at)} → {formatDateCompact(ad.expires_at)}
-                            </Text>
-                            <View
-                              style={[
-                                styles.countdownPill,
-                                expiry.isExpired
-                                  ? styles.countdownExpired
-                                  : expiry.isExpiringSoon
-                                  ? styles.countdownSoon
-                                  : styles.countdownOk,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.countdownTxt,
-                                  expiry.isExpired
-                                    ? styles.countdownExpiredTxt
-                                    : expiry.isExpiringSoon
-                                    ? styles.countdownSoonTxt
-                                    : styles.countdownOkTxt,
-                                ]}
-                              >
-                                {expiry.countdownText}
-                              </Text>
-                            </View>
-                          </View>
-                        </View>
-
-                        {/* Middle/Right: Compact Live Banner Thumbnail (if exists) + Turn On/Off */}
-                        <View style={[styles.adRightControls, isWide && styles.adRightControlsWide]}>
-                          {ad.has_custom_banner && ad.banner_image_url ? (
-                            <TouchableOpacity
-                              activeOpacity={0.9}
-                              style={styles.liveThumbWrap}
-                              onPress={() =>
-                                setPreviewImage({
-                                  uri: ad.banner_image_url,
-                                  title: `${ad.seller_name} · Live Banner`,
-                                })
-                              }
-                            >
-                              <Image
-                                source={{ uri: ad.banner_image_url }}
-                                style={styles.thumbImg}
-                                resizeMode="cover"
-                              />
-                              <View style={styles.thumbZoomTag}>
-                                <Text style={styles.thumbZoomTxt}>Live · Zoom</Text>
-                              </View>
-                            </TouchableOpacity>
-                          ) : null}
-
-                          {expiry.isExpired && !ad.is_active ? (
-                            <View style={styles.disabledBtnCompact}>
-                              <Text style={styles.disabledAdTxt}>Ended</Text>
-                            </View>
-                          ) : (
-                            <TouchableOpacity
-                              style={[
-                                styles.toggleBtnCompact,
-                                ad.is_active ? styles.pauseAdBtn : styles.resumeAdBtn,
-                              ]}
-                              onPress={() => handleToggleAdStatus(ad)}
-                              disabled={isBusy}
-                            >
-                              {isBusy ? (
-                                <ActivityIndicator size="small" color="#18181B" />
-                              ) : (
-                                <Text
-                                  style={[
-                                    styles.toggleAdTxt,
-                                    ad.is_active ? { color: '#BE123C' } : { color: '#15803D' },
-                                  ]}
-                                >
-                                  {expiry.isExpired
-                                    ? 'Mark Off'
-                                    : ad.is_active
-                                    ? 'Turn Off'
-                                    : 'Turn On'}
-                                </Text>
-                              )}
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      </View>
-
-                      {/* Last Rejected Reason (if no new submission yet) */}
-                      {isCreativeRejected && !isCreativePending && ad.creative_reject_reason ? (
-                        <View style={styles.lastRejectBox}>
-                          <Text style={styles.lastRejectTxt} numberOfLines={2}>
-                            Last declined: {ad.creative_reject_reason}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {/* Compact Pending Creative Review Strip */}
-                      {isCreativePending && (
-                        <View style={[styles.creativeReviewBox, isWide && styles.creativeReviewWide]}>
-                          {ad.pending_banner_url ? (
-                            <TouchableOpacity
-                              activeOpacity={0.9}
-                              style={[styles.pendingThumbWrap, !isWide && { width: '100%', maxWidth: 320 }]}
-                              onPress={() =>
-                                setPreviewImage({
-                                  uri: ad.pending_banner_url,
-                                  title: `${ad.seller_name} · Pending Banner`,
-                                })
-                              }
-                            >
-                              <Image
-                                source={{ uri: ad.pending_banner_url }}
-                                style={styles.thumbImg}
-                                resizeMode="cover"
-                              />
-                              <View style={styles.thumbZoomTag}>
-                                <Text style={styles.thumbZoomTxt}>Inspect (8:3)</Text>
-                              </View>
-                            </TouchableOpacity>
-                          ) : null}
-
-                          <View style={styles.reviewTextCol}>
-                            <Text style={styles.creativeReviewBadge}>
-                              ⏳ PENDING CREATIVE APPROVAL
-                            </Text>
-                            {!ad.pending_banner_url && ad.ad_slot === 'hero_banner' ? (
-                              <Text style={styles.noNewImgNote}>
-                                Text / region update only (no new banner).
-                              </Text>
-                            ) : null}
-                            <Text style={styles.reviewMeta} numberOfLines={2}>
-                              <Text style={styles.timeKey}>Headline: </Text>
-                              {ad.pending_headline || ad.headline}
-                            </Text>
-                            <Text style={styles.reviewMeta} numberOfLines={1}>
-                              <Text style={styles.timeKey}>Region: </Text>
-                              {ad.pending_target_state || ad.target_state}
-                            </Text>
-                          </View>
-
-                          <View style={[styles.actionBtnGroup, isWide && styles.reviewBtnsWide]}>
-                            <TouchableOpacity
-                              style={styles.approveBtnCompact}
-                              onPress={() => handleApproveCreative(ad)}
-                              disabled={isBusy}
-                            >
-                              {isBusy ? (
-                                <ActivityIndicator size="small" color="#18181B" />
-                              ) : (
-                                <Text style={styles.approveTxtCompact}>✓ Approve</Text>
-                              )}
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.rejectBtnCompact}
-                              onPress={() => openRejectCreativeModal(ad)}
-                              disabled={isBusy}
-                            >
-                              <Text style={styles.rejectTxtCompact}>✕ Reject</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollPad}>
-          <View style={styles.ratesMax}>
-            <Text style={styles.secHead}>1. Subscription Plans & Early-Bird Quota</Text>
-            <View style={styles.box}>
-              {[
-                { key: 'pro_monthly_myr', label: 'Pro Monthly Price (MYR)' },
-                { key: 'pro_yearly_myr', label: 'Pro Yearly Price (MYR)' },
-                { key: 'early_bird_limit', label: 'Early-Bird Free 30-Day Trial Quota' },
-              ].map((f) => (
-                <View key={f.key} style={styles.fieldRow}>
-                  <Text style={styles.fLabel}>{f.label}</Text>
-                  <TextInput
-                    style={styles.fInput}
-                    editable={canEditPricing}
-                    keyboardType="numeric"
-                    value={String(settings?.[f.key] ?? '')}
-                    onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
-                  />
-                </View>
-              ))}
-            </View>
+          {mainTab === 'subscription' ? (
+            renderSubscriptionTab()
+          ) : mainTab === 'rates' ? (
+            <View style={styles.ratesMax}>
+              <Text style={styles.secHead}>1. Subscription Plans & Early-Bird Quota</Text>
+              <View style={styles.box}>
+                {[
+                  { key: 'pro_monthly_myr', label: 'Pro Monthly Price (MYR)' },
+                  { key: 'pro_yearly_myr', label: 'Pro Yearly Price (MYR)' },
+                  { key: 'early_bird_limit', label: 'Early-Bird Free 30-Day Trial Quota' },
+                ].map((f) => (
+                  <View key={f.key} style={styles.fieldRow}>
+                    <Text style={styles.fLabel}>{f.label}</Text>
+                    <TextInput
+                      style={styles.fInput}
+                      editable={canEditPricing}
+                      keyboardType="numeric"
+                      value={String(settings?.[f.key] ?? '')}
+                      onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
+                    />
+                  </View>
+                ))}
+              </View>
 
-            <Text style={styles.secHead}>2. Order Commission & Buyer 5% Protection Fee</Text>
-            <View style={styles.box}>
-              {[
-                { key: 'comm_free_pct', label: 'Free Seller Commission (%)' },
-                { key: 'comm_monthly_pct', label: 'Pro Monthly Commission (%)' },
-                { key: 'comm_yearly_pct', label: 'Pro Yearly Commission (%)' },
-                { key: 'buyer_fee_pct', label: 'Buyer Protection Fee (%)' },
-                { key: 'buyer_fee_min_myr', label: 'Buyer Fee Minimum (MYR)' },
-                { key: 'buyer_fee_max_myr', label: 'Buyer Fee Maximum Cap (MYR)' },
-              ].map((f) => (
-                <View key={f.key} style={styles.fieldRow}>
-                  <Text style={styles.fLabel}>{f.label}</Text>
-                  <TextInput
-                    style={styles.fInput}
-                    editable={canEditPricing}
-                    keyboardType="numeric"
-                    value={String(settings?.[f.key] ?? '')}
-                    onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
-                  />
-                </View>
-              ))}
-            </View>
+              <Text style={styles.secHead}>2. Order Commission & Buyer 5% Protection Fee</Text>
+              <View style={styles.box}>
+                {[
+                  { key: 'comm_free_pct', label: 'Free Seller Commission (%)' },
+                  { key: 'comm_monthly_pct', label: 'Pro Monthly Commission (%)' },
+                  { key: 'comm_yearly_pct', label: 'Pro Yearly Commission (%)' },
+                  { key: 'buyer_fee_pct', label: 'Buyer Protection Fee (%)' },
+                  { key: 'buyer_fee_min_myr', label: 'Buyer Fee Minimum (MYR)' },
+                  { key: 'buyer_fee_max_myr', label: 'Buyer Fee Maximum Cap (MYR)' },
+                ].map((f) => (
+                  <View key={f.key} style={styles.fieldRow}>
+                    <Text style={styles.fLabel}>{f.label}</Text>
+                    <TextInput
+                      style={styles.fInput}
+                      editable={canEditPricing}
+                      keyboardType="numeric"
+                      value={String(settings?.[f.key] ?? '')}
+                      onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
+                    />
+                  </View>
+                ))}
+              </View>
 
-            <Text style={styles.secHead}>3. Featured Ad Placements (MYR)</Text>
-            <View style={styles.box}>
-              {[
-                { key: 'ad_hero_weekly_myr', label: '1. Regional Home Hero Banner - Weekly (MYR)' },
-                { key: 'ad_hero_monthly_myr', label: '1. Regional Home Hero Banner - Monthly (MYR)' },
-                { key: 'ad_category_weekly_myr', label: '2. Category & District Pool - Weekly (MYR)' },
-                { key: 'ad_category_monthly_myr', label: '2. Category & District Pool - Monthly (MYR)' },
-                { key: 'ad_featured_weekly_myr', label: '3. Local Featured Carousel - Weekly (MYR)' },
-                { key: 'ad_featured_monthly_myr', label: '3. Local Featured Carousel - Monthly (MYR)' },
-                { key: 'ad_urgent_lead_myr', label: '4. Urgent Job Lead Direct Push (MYR)' },
-              ].map((f) => (
-                <View key={f.key} style={styles.fieldRow}>
-                  <Text style={styles.fLabel}>{f.label}</Text>
-                  <TextInput
-                    style={styles.fInput}
-                    editable={canEditPricing}
-                    keyboardType="numeric"
-                    value={String(settings?.[f.key] ?? '')}
-                    onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
-                  />
-                </View>
-              ))}
-            </View>
+              <Text style={styles.secHead}>3. Featured Ad Placements (MYR)</Text>
+              <View style={styles.box}>
+                {[
+                  { key: 'ad_hero_weekly_myr', label: '1. Regional Home Hero Banner - Weekly (MYR)' },
+                  { key: 'ad_hero_monthly_myr', label: '1. Regional Home Hero Banner - Monthly (MYR)' },
+                  { key: 'ad_category_weekly_myr', label: '2. Category & District Pool - Weekly (MYR)' },
+                  { key: 'ad_category_monthly_myr', label: '2. Category & District Pool - Monthly (MYR)' },
+                  { key: 'ad_featured_weekly_myr', label: '3. Local Featured Carousel - Weekly (MYR)' },
+                  { key: 'ad_featured_monthly_myr', label: '3. Local Featured Carousel - Monthly (MYR)' },
+                  { key: 'ad_urgent_lead_myr', label: '4. Urgent Job Lead Direct Push (MYR)' },
+                ].map((f) => (
+                  <View key={f.key} style={styles.fieldRow}>
+                    <Text style={styles.fLabel}>{f.label}</Text>
+                    <TextInput
+                      style={styles.fInput}
+                      editable={canEditPricing}
+                      keyboardType="numeric"
+                      value={String(settings?.[f.key] ?? '')}
+                      onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
+                    />
+                  </View>
+                ))}
+              </View>
 
-            {canEditPricing ? (
-              <TouchableOpacity
-                style={styles.saveBtn}
-                onPress={handleSaveSettings}
-                disabled={savingSettings}
-              >
-                {savingSettings ? (
-                  <ActivityIndicator color="#18181B" />
-                ) : (
-                  <Text style={styles.saveBtnTxt}>Save Global Pricing Rules</Text>
-                )}
-              </TouchableOpacity>
-            ) : (
-              <Text style={styles.readOnlyNote}>Only Platform Owner can edit global rates.</Text>
-            )}
-          </View>
+              {canEditPricing ? (
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  onPress={handleSaveSettings}
+                  disabled={savingSettings}
+                >
+                  {savingSettings ? (
+                    <ActivityIndicator color="#18181B" />
+                  ) : (
+                    <Text style={styles.saveBtnTxt}>Save Global Pricing Rules</Text>
+                  )}
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.readOnlyNote}>Only Platform Owner can edit global rates.</Text>
+              )}
+            </View>
+          ) : (
+            renderAdSlotTab(mainTab)
+          )}
         </ScrollView>
       )}
 
@@ -1313,27 +1401,47 @@ const styles = StyleSheet.create({
   ratesMax: { width: '100%', maxWidth: 820, alignSelf: 'center' },
   scrollPad: { padding: 14, paddingBottom: 110 },
 
-  switchBarWrap: {
-    backgroundColor: '#FFF',
+  // Product Category Tab Bar
+  tabBarWrap: {
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderColor: '#E2E8F0',
+  },
+  tabBarScroll: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-  },
-  switchRow: { flexDirection: 'row', gap: 8 },
-  swBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    backgroundColor: '#F1F5F9',
+    gap: 8,
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  swBtnActive: { backgroundColor: '#FDCB02' },
-  swLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  swTxt: { fontSize: 12, fontWeight: '700', color: '#64748B' },
-  swTxtActive: { color: '#18181B', fontWeight: '900' },
+  tabBarCentered: {
+    width: '100%',
+    maxWidth: 1148,
+    alignSelf: 'center',
+  },
+  tabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  tabBtnActive: {
+    backgroundColor: '#18181B',
+    borderColor: '#18181B',
+  },
+  tabTxt: { fontSize: 12, fontWeight: '700', color: '#475569' },
+  tabTxtActive: { color: '#FDCB02', fontWeight: '800' },
+  tabCountSub: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94A3B8',
+    fontVariant: ['tabular-nums'],
+  },
+  tabCountSubActive: { color: '#A1A1AA' },
   alertBadge: {
     backgroundColor: '#E11D48',
     minWidth: 17,
@@ -1345,7 +1453,7 @@ const styles = StyleSheet.create({
   },
   alertBadgeTxt: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
 
-  // Compact Dark Summary Strip (shared by Orders & Ads)
+  // Slim Dark Summary Strip
   darkStrip: {
     backgroundColor: '#18181B',
     borderRadius: 12,
@@ -1358,9 +1466,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 20,
+    gap: 18,
   },
-  stripMainBlock: { flexShrink: 0 },
+  stripMainBlock: { flex: 1, minWidth: 200, gap: 3 },
   stripLabel: {
     fontSize: 9.5,
     fontWeight: '800',
@@ -1368,15 +1476,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   stripBigVal: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '900',
     color: '#FFFFFF',
-    marginTop: 1,
     fontVariant: ['tabular-nums'],
   },
   stripSubVal: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#A1A1AA',
   },
   stripMetricsRow: {
@@ -1386,7 +1493,7 @@ const styles = StyleSheet.create({
   },
   stripMetricItem: { alignItems: 'center', minWidth: 44 },
   stripMetricNum: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '900',
     color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
@@ -1397,28 +1504,11 @@ const styles = StyleSheet.create({
     color: '#A1A1AA',
     marginTop: 1,
   },
-  stripDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: '#27272A',
-  },
+  stripDivider: { width: 1, height: 22, backgroundColor: '#27272A' },
 
-  // Hero Capacity Sub-block
-  heroCapLeft: { flex: 1, minWidth: 220, gap: 5 },
-  heroCapTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroCapCountRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  slotBarsRow: {
-    flexDirection: 'row',
-    gap: 4,
-    flex: 1,
-    maxWidth: 180,
-  },
-  slotBarSeg: {
-    flex: 1,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#27272A',
-  },
+  slotBarsRow: { flexDirection: 'row', gap: 4, flex: 1, maxWidth: 160 },
+  slotBarSeg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#27272A' },
   slotBarSegFilled: { backgroundColor: '#FDCB02' },
   capacityPill: {
     backgroundColor: 'rgba(34, 197, 94, 0.16)',
@@ -1432,45 +1522,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(225, 29, 72, 0.18)',
     borderColor: 'rgba(244, 63, 94, 0.55)',
   },
-  capacityPillTxt: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#86EFAC',
-    letterSpacing: 0.3,
-  },
+  capacityPillTxt: { fontSize: 9, fontWeight: '900', color: '#86EFAC', letterSpacing: 0.3 },
   capacityPillTxtFull: { color: '#FDA4AF' },
 
-  // Filters
-  filterGroupBox: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 10,
-  },
-  filterLine: { gap: 8 },
-  filterLineSplit: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  filterLineLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 1,
-  },
-  filterGroupLabel: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#94A3B8',
-    letterSpacing: 0.5,
-    minWidth: 42,
-  },
-  listToolbarRow: {
+  // Toolbar & Filters
+  toolbarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1482,28 +1538,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   filterChipActive: {
-    backgroundColor: '#18181B',
+    backgroundColor: '#FDCB02',
     borderColor: '#18181B',
   },
-  filterChipSlotActive: {
-    backgroundColor: '#FEF9C3',
-    borderColor: '#FDCB02',
-  },
   filterChipTxt: { fontSize: 11, fontWeight: '700', color: '#475569' },
-  filterChipTxtActive: { color: '#FDCB02', fontWeight: '800' },
-  filterChipSlotTxtActive: { color: '#18181B', fontWeight: '800' },
+  filterChipTxtActive: { color: '#18181B', fontWeight: '800' },
+  refreshBtn: { paddingHorizontal: 4, paddingVertical: 4 },
+  refreshLink: { fontSize: 11.5, fontWeight: '700', color: '#475569' },
 
-  listHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
+  groupBlock: { marginBottom: 14 },
   secHead: {
     fontSize: 11,
     fontWeight: '900',
@@ -1511,121 +1559,113 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.4,
     marginBottom: 6,
-    marginTop: 6,
+    marginTop: 4,
   },
-  refreshBtn: { paddingHorizontal: 4, paddingVertical: 4 },
-  refreshLink: { fontSize: 11.5, fontWeight: '700', color: '#475569' },
-  resetLink: { fontSize: 11.5, fontWeight: '700', color: '#B45309', textDecorationLine: 'underline' },
-
   listStack: { gap: 8 },
   emptyBox: {
     backgroundColor: '#FFFFFF',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    paddingVertical: 32,
+    paddingVertical: 30,
     paddingHorizontal: 16,
   },
   emptyTxt: { textAlign: 'center', color: '#94A3B8', fontWeight: '700', fontSize: 12.5 },
 
-  // Compact Shared Card
+  // Compact Unified Row Card
   compactCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 10,
     gap: 8,
   },
-  pendingCardBorder: {
-    borderColor: '#FDCB02',
-    borderWidth: 1.5,
-  },
+  pendingCardBorder: { borderColor: '#FDCB02', borderWidth: 1.5 },
   expiredCard: { opacity: 0.72 },
-  inlineMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  cardSeller: { fontSize: 13.5, fontWeight: '900', color: '#18181B' },
-  regionInline: { fontSize: 11, fontWeight: '600', color: '#64748B' },
-  timeLine: { fontSize: 11, color: '#475569', fontVariant: ['tabular-nums'] },
-  timeKey: { fontWeight: '800', color: '#1E293B' },
-
-  // Order Row Layout
-  orderRowWide: {
+  adMainRow: { gap: 8 },
+  rowWide: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 14,
   },
-  orderInfoCol: { flex: 1.5, minWidth: 0, gap: 3 },
-  orderItemTitle: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  orderTimeCol: { gap: 2 },
-  orderTimeColWide: { flex: 1, minWidth: 185 },
-  orderActionCol: {
+  colInfo: { flex: 1.4, minWidth: 0, gap: 3 },
+  colTime: { gap: 2 },
+  colTimeWide: { flex: 0.95, minWidth: 175 },
+  colActions: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
+    flexWrap: 'wrap',
     paddingTop: 6,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
-  orderActionColWide: {
+  colActionsWide: {
     paddingTop: 0,
     borderTopWidth: 0,
     justifyContent: 'flex-end',
     flexShrink: 0,
-    minWidth: 260,
+    minWidth: 255,
   },
+  colActionsRight: {
+    paddingTop: 0,
+    borderTopWidth: 0,
+    justifyContent: 'flex-end',
+    flexShrink: 0,
+  },
+
+  inlineMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  cardSeller: { fontSize: 13.5, fontWeight: '900', color: '#18181B' },
+  cardSubTitle: { fontSize: 12, fontWeight: '500', color: '#475569' },
+  regionInline: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  timeLine: { fontSize: 11, color: '#475569', fontVariant: ['tabular-nums'] },
+  timeKey: { fontWeight: '800', color: '#1E293B' },
   orderAmt: {
     fontSize: 14,
     fontWeight: '900',
     color: '#15803D',
     fontVariant: ['tabular-nums'],
-    minWidth: 88,
+    minWidth: 86,
     textAlign: 'right',
   },
+
+  // Badges
   typePill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  typePillAd: { backgroundColor: '#18181B' },
-  typePillSub: { backgroundColor: '#E0E7FF' },
+  typePillPending: { backgroundColor: '#FEF3C7' },
+  typePillNeutral: { backgroundColor: '#F1F5F9' },
   typePillTxt: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.3 },
-  typePillAdTxt: { color: '#FDCB02' },
-  typePillSubTxt: { color: '#3730A3' },
-  durationPill: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
+  typePillPendingTxt: { color: '#B45309' },
+  typePillNeutralTxt: { color: '#475569' },
+  typePillSub: { backgroundColor: '#18181B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  typePillSubTxt: { fontSize: 8.5, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.3 },
+  durationPill: { backgroundColor: '#F1F5F9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   durationPillTxt: { fontSize: 9, fontWeight: '800', color: '#475569' },
 
-  // Ad Main Row Layout
-  adMainRow: { gap: 8 },
-  adMainRowWide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 14,
-  },
-  adMainInfoCol: { flex: 1, minWidth: 0, gap: 4 },
-  adHeadlineLine: { fontSize: 12, color: '#334155', fontWeight: '500' },
-  adRightControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    flexWrap: 'wrap',
-  },
-  adRightControlsWide: {
-    justifyContent: 'flex-end',
-    flexShrink: 0,
-  },
+  statusBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
+  statusLive: { backgroundColor: '#DCFCE7' },
+  statusPaused: { backgroundColor: '#FFE4E6' },
+  statusExpired: { backgroundColor: '#E2E8F0' },
+  statusBadgeTxt: { fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
+  statusLiveTxt: { color: '#15803D' },
+  statusPausedTxt: { color: '#BE123C' },
+  statusExpiredTxt: { color: '#475569' },
+
+  countdownPill: { paddingHorizontal: 7, paddingVertical: 1.5, borderRadius: 999 },
+  countdownOk: { backgroundColor: '#DCFCE7' },
+  countdownSoon: { backgroundColor: '#FEF3C7' },
+  countdownExpired: { backgroundColor: '#E2E8F0' },
+  countdownTxt: { fontSize: 9.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  countdownOkTxt: { color: '#15803D' },
+  countdownSoonTxt: { color: '#B45309' },
+  countdownExpiredTxt: { color: '#475569' },
+
+  // Compact Banner Thumbnails (8:3)
   liveThumbWrap: {
-    width: 168,
+    width: 160,
     aspectRatio: 8 / 3,
     borderRadius: 6,
     overflow: 'hidden',
@@ -1633,7 +1673,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   pendingThumbWrap: {
-    width: 248,
+    width: 240,
     aspectRatio: 8 / 3,
     borderRadius: 7,
     overflow: 'hidden',
@@ -1653,28 +1693,7 @@ const styles = StyleSheet.create({
   },
   thumbZoomTxt: { color: '#FFFFFF', fontSize: 9, fontWeight: '700' },
 
-  // Pills & Badges
-  slotPill: { backgroundColor: '#18181B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  slotPillTxt: { fontSize: 8.5, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.3 },
-  statusBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
-  statusLive: { backgroundColor: '#DCFCE7' },
-  statusPaused: { backgroundColor: '#FFE4E6' },
-  statusExpired: { backgroundColor: '#E2E8F0' },
-  statusBadgeTxt: { fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
-  statusLiveTxt: { color: '#15803D' },
-  statusPausedTxt: { color: '#BE123C' },
-  statusExpiredTxt: { color: '#475569' },
-
-  countdownPill: { paddingHorizontal: 7, paddingVertical: 1.5, borderRadius: 999 },
-  countdownOk: { backgroundColor: '#DCFCE7' },
-  countdownSoon: { backgroundColor: '#FEF3C7' },
-  countdownExpired: { backgroundColor: '#E2E8F0' },
-  countdownTxt: { fontSize: 9.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  countdownOkTxt: { color: '#15803D' },
-  countdownSoonTxt: { color: '#B45309' },
-  countdownExpiredTxt: { color: '#475569' },
-
-  // Pending Creative Review Strip
+  // Pending Creative Review Box
   creativeReviewBox: {
     backgroundColor: '#FEFCE8',
     borderWidth: 1,
@@ -1693,7 +1712,6 @@ const styles = StyleSheet.create({
   creativeReviewBadge: { fontSize: 9.5, fontWeight: '900', color: '#854D0E', letterSpacing: 0.3 },
   reviewMeta: { fontSize: 11.5, color: '#334155', lineHeight: 16 },
   noNewImgNote: { fontSize: 11, color: '#854D0E', fontStyle: 'italic' },
-  reviewBtnsWide: { flexShrink: 0 },
 
   lastRejectBox: {
     backgroundColor: '#FFF1F2',
@@ -1705,19 +1723,19 @@ const styles = StyleSheet.create({
   },
   lastRejectTxt: { fontSize: 11, color: '#BE123C', fontWeight: '600' },
 
-  // Compact Buttons
-  actionBtnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  approveBtnCompact: {
+  // Buttons
+  btnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  approveBtn: {
     backgroundColor: '#FDCB02',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 82,
+    minWidth: 80,
   },
-  approveTxtCompact: { fontSize: 11.5, fontWeight: '900', color: '#18181B' },
-  rejectBtnCompact: {
+  approveTxt: { fontSize: 11.5, fontWeight: '900', color: '#18181B' },
+  rejectBtn: {
     backgroundColor: '#FFF1F2',
     borderWidth: 1,
     borderColor: '#FECDD3',
@@ -1726,20 +1744,21 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 70,
+    minWidth: 68,
   },
-  rejectTxtCompact: { fontSize: 11.5, fontWeight: '800', color: '#E11D48' },
-  toggleBtnCompact: {
+  rejectTxt: { fontSize: 11.5, fontWeight: '800', color: '#E11D48' },
+  toggleBtn: {
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 74,
+    minWidth: 72,
   },
-  pauseAdBtn: { backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3' },
-  resumeAdBtn: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC' },
-  disabledBtnCompact: {
+  pauseBtn: { backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3' },
+  resumeBtn: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC' },
+  toggleBtnTxt: { fontSize: 11, fontWeight: '800' },
+  disabledBtn: {
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -1748,8 +1767,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     alignItems: 'center',
   },
-  toggleAdTxt: { fontSize: 11, fontWeight: '800' },
-  disabledAdTxt: { fontSize: 11, fontWeight: '700', color: '#64748B' },
+  disabledBtnTxt: { fontSize: 11, fontWeight: '700', color: '#64748B' },
 
   // Rates Tab
   box: {
@@ -1821,10 +1839,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
-  quickReasonChipActive: {
-    backgroundColor: '#FEFCE8',
-    borderColor: '#FDCB02',
-  },
+  quickReasonChipActive: { backgroundColor: '#FEFCE8', borderColor: '#FDCB02' },
   quickReasonTxt: { fontSize: 11.5, color: '#334155', fontWeight: '600', lineHeight: 16 },
   reasonInput: {
     borderWidth: 1,
