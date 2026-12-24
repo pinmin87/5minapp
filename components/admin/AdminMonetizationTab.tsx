@@ -1,9 +1,10 @@
-// components/admin/AdminMonetizationTab.tsx (Clickable Seller Names -> Public Profile + Unified Per-Product Tabs: Pro Subscription + 4 Ad Types + Rates | Inline Review & Approve)
+// components/admin/AdminMonetizationTab.tsx (Simple English Labels + Fixed Web Image Lightbox & Error Diagnostics + Split-Ready mode="ads"|"prices"|"all" + Clickable Seller Names)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -26,24 +27,24 @@ type MainTabKey =
   | 'featured_strip'
   | 'urgent_lead'
   | 'category_top'
-  | 'rates';
+  | 'prices';
 
 type AdSlotKey = 'hero_banner' | 'featured_strip' | 'urgent_lead' | 'category_top';
 type SubFilterKey = 'all' | 'pending' | 'active' | 'history';
 type AdFilterKey = 'all' | 'review' | 'live' | 'paused' | 'expired' | 'rejected';
 
 const AD_SLOT_TABS: { key: AdSlotKey; label: string; shortDesc: string }[] = [
-  { key: 'hero_banner', label: 'Hero Banner', shortDesc: 'Home top 5-slot carousel (1440 × 540)' },
-  { key: 'featured_strip', label: 'Featured Row', shortDesc: 'Home featured local providers row' },
-  { key: 'urgent_lead', label: 'Urgent Lead', shortDesc: 'Job board top priority strip' },
-  { key: 'category_top', label: 'Category Top', shortDesc: 'Category & district sponsored pool' },
+  { key: 'hero_banner', label: 'Top Banner', shortDesc: 'Home top 5 slots (1440 × 540)' },
+  { key: 'featured_strip', label: 'Featured', shortDesc: 'Home featured providers row' },
+  { key: 'urgent_lead', label: 'Urgent', shortDesc: 'Job board top strip' },
+  { key: 'category_top', label: 'Category', shortDesc: 'Category & area top list' },
 ];
 
 const QUICK_REJECT_REASONS = [
-  'Blurry or low-resolution image. Please upload 1440 × 540 px.',
-  'Text or logo is cropped on the edges. Keep it inside the center safe zone.',
-  'Contains unverified claims, misleading pricing, or restricted content.',
-  'Headline or banner does not match your registered service category.',
+  'Image is blurry or too small. Please upload 1440 × 540 px.',
+  'Text or logo is cut off at the edges. Keep it in the center.',
+  'Contains unclear pricing or restricted content.',
+  'Image or text does not match your service type.',
 ];
 
 const clearLocalCaches = (includeProfile = false) => {
@@ -57,6 +58,16 @@ const clearLocalCaches = (includeProfile = false) => {
       window.localStorage.removeItem(ADS_CACHE_KEY);
       if (includeProfile) window.localStorage.removeItem(PROFILE_CACHE_KEY);
     } catch {}
+  }
+};
+
+const openUrlInNewTab = (rawUrl?: string | null) => {
+  const clean = (rawUrl || '').trim();
+  if (!clean) return;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.open(clean, '_blank', 'noopener,noreferrer');
+  } else {
+    Linking.openURL(clean).catch(() => {});
   }
 };
 
@@ -113,21 +124,29 @@ const getExpiryInfo = (expiresAt?: string | null) => {
   const daysLeft = Math.ceil(diffMs / (1000 * 3600 * 24));
   const isExpiringSoon = daysLeft <= 2;
   const countdownText =
-    hoursLeft < 24
-      ? `Ends in ${hoursLeft}h`
-      : daysLeft === 1
-      ? '1d left'
-      : `${daysLeft}d left`;
+    hoursLeft < 24 ? `Ends in ${hoursLeft}h` : daysLeft === 1 ? '1d left' : `${daysLeft}d left`;
 
   return { isExpired: false, isExpiringSoon, daysLeft, countdownText };
 };
 
-export default function AdminMonetizationTab({ canEditPricing, showBanner, onRefreshParent }: any) {
+export default function AdminMonetizationTab({
+  canEditPricing,
+  showBanner,
+  onRefreshParent,
+  mode = 'all',
+}: {
+  canEditPricing?: boolean;
+  showBanner?: (type: 'success' | 'error', text: string) => void;
+  onRefreshParent?: () => void;
+  mode?: 'all' | 'ads' | 'prices';
+}) {
   const { width } = useWindowDimensions();
   const isWide = width >= 840;
   const isMedium = width >= 620;
 
-  const [mainTab, setMainTab] = useState<MainTabKey>('subscription');
+  const [mainTab, setMainTab] = useState<MainTabKey>(
+    mode === 'prices' ? 'prices' : 'subscription'
+  );
   const [subFilter, setSubFilter] = useState<SubFilterKey>('all');
   const [adFilter, setAdFilter] = useState<AdFilterKey>('all');
 
@@ -139,7 +158,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Reject Creative Modal state
+  // Track broken image URLs so grey boxes show a clear reason
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+
+  // Reject Image Modal state
   const [rejectTargetAd, setRejectTargetAd] = useState<any | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -148,8 +170,17 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
   const didAutoPickTabRef = useRef(false);
 
+  useEffect(() => {
+    if (mode === 'prices') {
+      setMainTab('prices');
+    } else if (mode === 'ads' && mainTab === 'prices') {
+      setMainTab('subscription');
+    }
+  }, [mode, mainTab]);
+
   const loadMonetization = async () => {
     setLoading(true);
+    setFailedUrls({});
     try {
       const [reqRes, adsRes, proRes, setRes] = await Promise.all([
         supabase.from('monetization_requests').select('*').order('created_at', { ascending: false }),
@@ -171,8 +202,8 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       setProProfiles(proRes.data || []);
       setSettings(setRes.data || {});
 
-      // On first load, jump directly to the first tab with pending approvals
-      if (!didAutoPickTabRef.current) {
+      // On first load (unless prices-only mode), jump to the first tab with pending approvals
+      if (!didAutoPickTabRef.current && mode !== 'prices') {
         didAutoPickTabRef.current = true;
         const hasPendingSub = nextReqs.some(
           (r: any) => r.request_type === 'subscription' && r.status === 'pending'
@@ -194,7 +225,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         }
       }
     } catch (err: any) {
-      showBanner?.('error', `Failed to load monetization data: ${err.message}`);
+      showBanner?.('error', `Failed to load data: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -212,14 +243,27 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
   const handleOpenProviderProfile = (sellerId?: string | null) => {
     if (!sellerId) {
-      showBanner?.('error', 'Provider profile ID not found.');
+      showBanner?.('error', 'Provider profile not found.');
       return;
     }
     router.push({ pathname: '/public-profile', params: { id: sellerId } });
   };
 
+  const handleOpenPreview = (uri: string, title: string) => {
+    const clean = (uri || '').trim();
+    if (!clean) {
+      showBanner?.('error', 'No image link found.');
+      return;
+    }
+    setPreviewImage({ uri: clean, title });
+  };
+
+  const markUrlFailed = (uri: string) => {
+    setFailedUrls((prev) => (prev[uri] ? prev : { ...prev, [uri]: true }));
+  };
+
   const renderSellerName = (sellerId?: string | null, rawName?: string | null) => {
-    const displayName = rawName || 'Service Provider';
+    const displayName = rawName || 'Provider';
     if (!sellerId) {
       return (
         <Text style={styles.cardSeller} numberOfLines={1}>
@@ -254,9 +298,9 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       req.item_code === 'hero_banner' &&
       liveHeroAdsCount >= MAX_HERO_SLIDES
     ) {
-      showBanner(
+      showBanner?.(
         'error',
-        `All ${MAX_HERO_SLIDES} Home Hero Banner slots are currently live. Turn off one banner before approving a new slot.`
+        `All ${MAX_HERO_SLIDES} Top Banner slots are full. Turn off one banner first.`
       );
       return;
     }
@@ -322,11 +366,11 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         clearLocalCaches(false);
       }
 
-      showBanner('success', `Approved & activated "${req.item_label}" for ${req.seller_name}!`);
+      showBanner?.('success', `Approved "${req.item_label}" for ${req.seller_name}.`);
       await loadMonetization();
       onRefreshParent?.();
     } catch (err: any) {
-      showBanner('error', `Approve failed: ${err.message}`);
+      showBanner?.('error', `Approve failed: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -340,10 +384,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         .update({ status: 'rejected' })
         .eq('id', req.id);
       if (error) throw error;
-      showBanner('success', `Order rejected for ${req.seller_name}.`);
+      showBanner?.('success', `Order rejected for ${req.seller_name}.`);
       await loadMonetization();
     } catch (err: any) {
-      showBanner('error', `Error: ${err.message}`);
+      showBanner?.('error', `Error: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -352,11 +396,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
   const handleApproveCreative = async (ad: any) => {
     setBusyId(ad.id);
     try {
-      const hasPendingBanner =
-        ad.pending_banner_url !== null &&
-        ad.pending_banner_url !== undefined &&
-        ad.pending_banner_url !== '';
-      const nextBanner = hasPendingBanner ? ad.pending_banner_url : ad.banner_image_url;
+      const pendingUrl =
+        typeof ad.pending_banner_url === 'string' ? ad.pending_banner_url.trim() : '';
+      const hasPendingBanner = pendingUrl.length > 0;
+      const nextBanner = hasPendingBanner ? pendingUrl : ad.banner_image_url;
       const nextHasCustomBanner =
         ad.ad_slot === 'hero_banner' &&
         !!(hasPendingBanner || (ad.has_custom_banner && ad.banner_image_url));
@@ -380,15 +423,15 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
       if (error) throw error;
       clearLocalCaches(false);
-      showBanner(
+      showBanner?.(
         'success',
         ad.is_active
-          ? `Creative approved & published live for ${ad.seller_name}!`
-          : `Creative approved for ${ad.seller_name}. Tap "Turn On" to publish.`
+          ? `Approved & live for ${ad.seller_name}.`
+          : `Approved for ${ad.seller_name}. Tap "Turn On" to show it.`
       );
       await loadMonetization();
     } catch (err: any) {
-      showBanner('error', `Approve creative failed: ${err.message}`);
+      showBanner?.('error', `Approve failed: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -397,8 +440,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
   const confirmRejectCreative = async () => {
     if (!rejectTargetAd) return;
     const ad = rejectTargetAd;
-    const finalReason =
-      rejectReason.trim() || 'Banner or headline did not meet platform guidelines.';
+    const finalReason = rejectReason.trim() || 'Image or text did not meet guidelines.';
 
     setRejectTargetAd(null);
     setBusyId(ad.id);
@@ -417,10 +459,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
       if (error) throw error;
       clearLocalCaches(false);
-      showBanner('success', `Creative declined for ${ad.seller_name}.`);
+      showBanner?.('success', `Image rejected for ${ad.seller_name}.`);
       await loadMonetization();
     } catch (err: any) {
-      showBanner('error', `Error: ${err.message}`);
+      showBanner?.('error', `Error: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -431,14 +473,14 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     const nextActive = !ad.is_active;
 
     if (nextActive && expiry.isExpired) {
-      showBanner('error', 'This ad has already expired and cannot be turned back on.');
+      showBanner?.('error', 'This ad has expired and cannot be turned back on.');
       return;
     }
 
     if (nextActive && ad.ad_slot === 'hero_banner' && liveHeroAdsCount >= MAX_HERO_SLIDES) {
-      showBanner(
+      showBanner?.(
         'error',
-        `All ${MAX_HERO_SLIDES} Home Hero Banner slots are currently active. Turn off another banner first.`
+        `All ${MAX_HERO_SLIDES} Top Banner slots are full. Turn off another banner first.`
       );
       return;
     }
@@ -451,13 +493,13 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         .eq('id', ad.id);
       if (error) throw error;
       clearLocalCaches(false);
-      showBanner(
+      showBanner?.(
         'success',
-        nextActive ? `Ad turned ON for ${ad.seller_name}.` : `Ad turned OFF for ${ad.seller_name}.`
+        nextActive ? `Turned ON ad for ${ad.seller_name}.` : `Turned OFF ad for ${ad.seller_name}.`
       );
       await loadMonetization();
     } catch (err: any) {
-      showBanner('error', `Error: ${err.message}`);
+      showBanner?.('error', `Error: ${err.message}`);
     } finally {
       setBusyId(null);
     }
@@ -489,15 +531,15 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       };
       const { error } = await supabase.from('monetization_settings').upsert(payload);
       if (error) throw error;
-      showBanner('success', 'Global subscription, commission & ad rates updated across platform!');
+      showBanner?.('success', 'Prices updated!');
     } catch (err: any) {
-      showBanner('error', `Save failed: ${err.message}`);
+      showBanner?.('error', `Save failed: ${err.message}`);
     } finally {
       setSavingSettings(false);
     }
   };
 
-  // Compute badge counts per tab (pending orders + pending creative reviews)
+  // Compute badge counts per tab
   const subRequests = requests.filter((r) => r.request_type === 'subscription');
   const pendingSubOrders = subRequests.filter((r) => r.status === 'pending');
   const historySubOrders = subRequests.filter((r) => r.status !== 'pending');
@@ -543,7 +585,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
   const topTabs: { key: MainTabKey; label: string; alertCount: number; subtleCount?: number }[] = [
     {
       key: 'subscription',
-      label: 'Pro Subscription',
+      label: 'Pro Plan',
       alertCount: pendingSubOrders.length,
       subtleCount: proProfiles.length,
     },
@@ -556,10 +598,64 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         subtleCount: st.liveAds.length,
       };
     }),
-    { key: 'rates', label: 'Rates', alertCount: 0 },
+    ...(mode === 'all' ? [{ key: 'prices' as MainTabKey, label: 'Prices', alertCount: 0 }] : []),
   ];
 
-  // Reusable compact card for a pending / rejected / historical monetization_request
+  // Reusable thumbnail with reliable click handling + broken-image indicator
+  const renderBannerThumb = (
+    uri: string,
+    title: string,
+    tagLabel: string,
+    variant: 'live' | 'pending'
+  ) => {
+    const isFailed = !!failedUrls[uri];
+    const isTempBlob = uri.startsWith('blob:');
+    const boxStyle =
+      variant === 'live'
+        ? styles.liveThumbWrap
+        : [styles.pendingThumbWrap, !isWide && styles.pendingThumbMobile];
+
+    const webClickProps =
+      Platform.OS === 'web'
+        ? ({
+            onClick: (e: any) => {
+              e?.stopPropagation?.();
+            },
+          } as any)
+        : {};
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        style={boxStyle}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${title}`}
+        onPress={() => handleOpenPreview(uri, title)}
+        {...webClickProps}
+      >
+        {isFailed ? (
+          <View pointerEvents="none" style={styles.thumbErrorBox}>
+            <Text style={styles.thumbErrorTitle}>
+              {isTempBlob ? '⚠️ Temp link' : '⚠️ Load failed'}
+            </Text>
+            <Text style={styles.thumbErrorSub}>Tap to check</Text>
+          </View>
+        ) : (
+          <Image
+            source={{ uri }}
+            style={[styles.thumbImg, Platform.OS === 'web' && ({ pointerEvents: 'none' } as any)]}
+            resizeMode="cover"
+            onError={() => markUrlFailed(uri)}
+          />
+        )}
+        <View pointerEvents="none" style={styles.thumbZoomTag}>
+          <Text style={styles.thumbZoomTxt}>{tagLabel}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  // Reusable compact card for an order request
   const renderOrderCard = (r: any, labelTag: string) => {
     const isPending = r.status === 'pending';
     const isApproved = r.status === 'approved';
@@ -578,7 +674,9 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
         <View style={styles.colInfo}>
           <View style={styles.inlineMetaRow}>
             {renderSellerName(r.seller_id, r.seller_name)}
-            <View style={[styles.typePill, isPending ? styles.typePillPending : styles.typePillNeutral]}>
+            <View
+              style={[styles.typePill, isPending ? styles.typePillPending : styles.typePillNeutral]}
+            >
               <Text
                 style={[
                   styles.typePillTxt,
@@ -609,10 +707,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
             </Text>
           ) : isPending ? (
             <Text style={[styles.timeLine, { color: '#B45309' }]}>
-              Runs {durationDays}d upon approval
+              Starts for {durationDays}d once approved
             </Text>
           ) : (
-            <Text style={[styles.timeLine, { color: '#BE123C' }]}>Declined</Text>
+            <Text style={[styles.timeLine, { color: '#BE123C' }]}>Rejected</Text>
           )}
         </View>
 
@@ -656,11 +754,15 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     );
   };
 
-  // Render Pro Subscription tab
+  // Render Pro Plan tab
   const renderSubscriptionTab = () => {
     const sortedPros = [...proProfiles].sort((a, b) => {
-      const aExp = a.subscription_expires_at ? new Date(a.subscription_expires_at).getTime() : Infinity;
-      const bExp = b.subscription_expires_at ? new Date(b.subscription_expires_at).getTime() : Infinity;
+      const aExp = a.subscription_expires_at
+        ? new Date(a.subscription_expires_at).getTime()
+        : Infinity;
+      const bExp = b.subscription_expires_at
+        ? new Date(b.subscription_expires_at).getTime()
+        : Infinity;
       return aExp - bExp;
     });
 
@@ -670,8 +772,8 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
     const chips: { id: SubFilterKey; label: string }[] = [
       { id: 'all', label: `All (${pendingSubOrders.length + sortedPros.length})` },
-      { id: 'pending', label: `Pending (${pendingSubOrders.length})` },
-      { id: 'active', label: `Active Pro (${sortedPros.length})` },
+      { id: 'pending', label: `To Check (${pendingSubOrders.length})` },
+      { id: 'active', label: `Active (${sortedPros.length})` },
       { id: 'history', label: `History (${historySubOrders.length})` },
     ];
 
@@ -679,33 +781,39 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       <View style={styles.innerMax}>
         <View style={[styles.darkStrip, isMedium && styles.darkStripRow]}>
           <View style={styles.stripMainBlock}>
-            <Text style={styles.stripLabel}>PRO SUBSCRIPTION</Text>
+            <Text style={styles.stripLabel}>PRO PLAN</Text>
             <Text style={styles.stripBigVal}>
               {sortedPros.length} <Text style={styles.stripSubVal}>active members</Text>
             </Text>
           </View>
           <View style={styles.stripMetricsRow}>
             <View style={styles.stripMetricItem}>
-              <Text style={[styles.stripMetricNum, pendingSubOrders.length > 0 && { color: '#FDCB02' }]}>
+              <Text
+                style={[styles.stripMetricNum, pendingSubOrders.length > 0 && { color: '#FDCB02' }]}
+              >
                 {pendingSubOrders.length}
               </Text>
-              <Text style={styles.stripMetricLbl}>Pending</Text>
+              <Text style={styles.stripMetricLbl}>To Check</Text>
             </View>
             <View style={styles.stripDivider} />
             <View style={styles.stripMetricItem}>
               <Text style={styles.stripMetricNum}>MYR {subApprovedRevenue.toFixed(0)}</Text>
-              <Text style={styles.stripMetricLbl}>Sub Rev</Text>
+              <Text style={styles.stripMetricLbl}>Pro Total</Text>
             </View>
             <View style={styles.stripDivider} />
             <View style={styles.stripMetricItem}>
               <Text style={styles.stripMetricNum}>MYR {totalApprovedRevenue.toFixed(0)}</Text>
-              <Text style={styles.stripMetricLbl}>All Rev</Text>
+              <Text style={styles.stripMetricLbl}>All Total</Text>
             </View>
           </View>
         </View>
 
         <View style={styles.toolbarRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
             {chips.map((c) => (
               <TouchableOpacity
                 key={c.id}
@@ -713,7 +821,9 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                 style={[styles.filterChip, subFilter === c.id && styles.filterChipActive]}
                 onPress={() => setSubFilter(c.id)}
               >
-                <Text style={[styles.filterChipTxt, subFilter === c.id && styles.filterChipTxtActive]}>
+                <Text
+                  style={[styles.filterChipTxt, subFilter === c.id && styles.filterChipTxtActive]}
+                >
                   {c.label}
                 </Text>
               </TouchableOpacity>
@@ -726,7 +836,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
         {showPending && pendingSubOrders.length > 0 && (
           <View style={styles.groupBlock}>
-            <Text style={styles.secHead}>Pending Approval ({pendingSubOrders.length})</Text>
+            <Text style={styles.secHead}>To Check ({pendingSubOrders.length})</Text>
             <View style={styles.listStack}>
               {pendingSubOrders.map((r) => renderOrderCard(r, 'NEW ORDER'))}
             </View>
@@ -738,13 +848,13 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
             <Text style={styles.secHead}>Active Pro Members ({sortedPros.length})</Text>
             {sortedPros.length === 0 ? (
               <View style={styles.emptyBox}>
-                <Text style={styles.emptyTxt}>No active Pro subscribers yet.</Text>
+                <Text style={styles.emptyTxt}>No active Pro members yet.</Text>
               </View>
             ) : (
               <View style={styles.listStack}>
                 {sortedPros.map((p) => {
-                  const name = p.display_name || p.full_name || 'Service Provider';
-                  const planLabel = p.subscription_plan === 'yearly' ? 'Yearly Pro' : 'Monthly Pro';
+                  const name = p.display_name || p.full_name || 'Provider';
+                  const planLabel = p.subscription_plan === 'yearly' ? 'Yearly' : 'Monthly';
                   const expiry = getExpiryInfo(p.subscription_expires_at);
                   return (
                     <View
@@ -767,7 +877,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
                       <View style={[styles.colTime, isMedium && styles.colTimeWide]}>
                         <Text style={styles.timeLine}>
-                          <Text style={styles.timeKey}>Expires: </Text>
+                          <Text style={styles.timeKey}>Ends: </Text>
                           {p.subscription_expires_at
                             ? formatDateCompact(p.subscription_expires_at)
                             : 'Not set'}
@@ -814,16 +924,16 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
         {subFilter === 'pending' && pendingSubOrders.length === 0 && (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTxt}>No pending subscription orders.</Text>
+            <Text style={styles.emptyTxt}>No Pro orders to check.</Text>
           </View>
         )}
 
         {showHistory && (
           <View style={styles.groupBlock}>
-            <Text style={styles.secHead}>Order History ({historySubOrders.length})</Text>
+            <Text style={styles.secHead}>Past Orders ({historySubOrders.length})</Text>
             {historySubOrders.length === 0 ? (
               <View style={styles.emptyBox}>
-                <Text style={styles.emptyTxt}>No past subscription orders yet.</Text>
+                <Text style={styles.emptyTxt}>No past Pro orders yet.</Text>
               </View>
             ) : (
               <View style={styles.listStack}>
@@ -836,7 +946,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
     );
   };
 
-  // Render a single Ad Slot tab (Hero Banner / Featured Row / Urgent Lead / Category Top)
+  // Render a single Ad Slot tab
   const renderAdSlotTab = (slotKey: AdSlotKey) => {
     const meta = AD_SLOT_TABS.find((t) => t.key === slotKey)!;
     const stats = getSlotStats(slotKey);
@@ -874,11 +984,13 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
     const chips: { id: AdFilterKey; label: string }[] = [
       { id: 'all', label: `All (${stats.pendingOrders.length + stats.slotAds.length})` },
-      { id: 'review', label: `Needs Review (${stats.needsReviewCount})` },
+      { id: 'review', label: `To Check (${stats.needsReviewCount})` },
       { id: 'live', label: `Live (${stats.liveAds.length})` },
       { id: 'paused', label: `Paused (${stats.pausedAds.length})` },
       { id: 'expired', label: `Expired (${stats.expiredAds.length})` },
-      ...(rejectedTotal > 0 ? [{ id: 'rejected' as AdFilterKey, label: `Rejected (${rejectedTotal})` }] : []),
+      ...(rejectedTotal > 0
+        ? [{ id: 'rejected' as AdFilterKey, label: `Rejected (${rejectedTotal})` }]
+        : []),
     ];
 
     const hasAnyVisible =
@@ -888,7 +1000,6 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
     return (
       <View style={styles.innerMax}>
-        {/* Slim Dark Summary Strip tailored to this slot */}
         <View style={[styles.darkStrip, isWide && styles.darkStripRow]}>
           <View style={styles.stripMainBlock}>
             <View style={styles.inlineMetaRow}>
@@ -918,17 +1029,20 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
               </View>
             ) : (
               <Text style={styles.stripBigVal}>
-                {stats.liveAds.length} <Text style={styles.stripSubVal}>live · {meta.shortDesc}</Text>
+                {stats.liveAds.length}{' '}
+                <Text style={styles.stripSubVal}>live · {meta.shortDesc}</Text>
               </Text>
             )}
           </View>
 
           <View style={styles.stripMetricsRow}>
             <View style={styles.stripMetricItem}>
-              <Text style={[styles.stripMetricNum, stats.needsReviewCount > 0 && { color: '#FDCB02' }]}>
+              <Text
+                style={[styles.stripMetricNum, stats.needsReviewCount > 0 && { color: '#FDCB02' }]}
+              >
                 {stats.needsReviewCount}
               </Text>
-              <Text style={styles.stripMetricLbl}>Review</Text>
+              <Text style={styles.stripMetricLbl}>To Check</Text>
             </View>
             <View style={styles.stripDivider} />
             <View style={styles.stripMetricItem}>
@@ -947,16 +1061,19 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                 <View style={styles.stripDivider} />
                 <View style={styles.stripMetricItem}>
                   <Text style={styles.stripMetricNum}>MYR {stats.revenue.toFixed(0)}</Text>
-                  <Text style={styles.stripMetricLbl}>Rev</Text>
+                  <Text style={styles.stripMetricLbl}>Total</Text>
                 </View>
               </>
             )}
           </View>
         </View>
 
-        {/* Status Filter Pills + Refresh */}
         <View style={styles.toolbarRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
             {chips.map((c) => (
               <TouchableOpacity
                 key={c.id}
@@ -964,7 +1081,9 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                 style={[styles.filterChip, adFilter === c.id && styles.filterChipActive]}
                 onPress={() => setAdFilter(c.id)}
               >
-                <Text style={[styles.filterChipTxt, adFilter === c.id && styles.filterChipTxtActive]}>
+                <Text
+                  style={[styles.filterChipTxt, adFilter === c.id && styles.filterChipTxtActive]}
+                >
                   {c.label}
                 </Text>
               </TouchableOpacity>
@@ -977,23 +1096,23 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
 
         {!hasAnyVisible ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTxt}>
-              No {meta.label.toLowerCase()} records match this filter.
-            </Text>
+            <Text style={styles.emptyTxt}>No ads here yet.</Text>
           </View>
         ) : (
           <View style={styles.listStack}>
-            {/* 1. Pending New Orders (waiting to be activated into active_ads) */}
             {showPendingOrders &&
               stats.pendingOrders.map((r) => renderOrderCard(r, 'NEW ORDER'))}
 
-            {/* 2. Active / Pending-Creative / Paused / Expired Ads */}
             {visibleAds.map((ad) => {
               const isCreativePending = ad.creative_status === 'pending_review';
               const isCreativeRejected = ad.creative_status === 'rejected';
               const expiry = getExpiryInfo(ad.expires_at);
               const isLive = !!ad.is_active && !expiry.isExpired;
               const isBusy = busyId === ad.id;
+              const liveUrl =
+                typeof ad.banner_image_url === 'string' ? ad.banner_image_url.trim() : '';
+              const pendingUrl =
+                typeof ad.pending_banner_url === 'string' ? ad.pending_banner_url.trim() : '';
 
               return (
                 <View
@@ -1037,12 +1156,12 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                       </View>
 
                       <Text style={styles.cardSubTitle} numberOfLines={1}>
-                        {ad.headline || 'Default Provider Headline'}
+                        {ad.headline || 'Default title'}
                       </Text>
 
                       <View style={styles.inlineMetaRow}>
                         <Text style={styles.timeLine}>
-                          <Text style={styles.timeKey}>Period: </Text>
+                          <Text style={styles.timeKey}>Date: </Text>
                           {formatDateShort(ad.created_at)} → {formatDateCompact(ad.expires_at)}
                         </Text>
                         <View
@@ -1072,27 +1191,14 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                     </View>
 
                     <View style={[styles.colActions, isWide && styles.colActionsRight]}>
-                      {ad.has_custom_banner && ad.banner_image_url ? (
-                        <TouchableOpacity
-                          activeOpacity={0.9}
-                          style={styles.liveThumbWrap}
-                          onPress={() =>
-                            setPreviewImage({
-                              uri: ad.banner_image_url,
-                              title: `${ad.seller_name} · Live Banner`,
-                            })
-                          }
-                        >
-                          <Image
-                            source={{ uri: ad.banner_image_url }}
-                            style={styles.thumbImg}
-                            resizeMode="cover"
-                          />
-                          <View style={styles.thumbZoomTag}>
-                            <Text style={styles.thumbZoomTxt}>Live · Zoom</Text>
-                          </View>
-                        </TouchableOpacity>
-                      ) : null}
+                      {ad.has_custom_banner && liveUrl
+                        ? renderBannerThumb(
+                            liveUrl,
+                            `${ad.seller_name || 'Provider'} · Live Image`,
+                            'Tap to view',
+                            'live'
+                          )
+                        : null}
 
                       {expiry.isExpired && !ad.is_active ? (
                         <View style={styles.disabledBtn}>
@@ -1100,7 +1206,10 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                         </View>
                       ) : (
                         <TouchableOpacity
-                          style={[styles.toggleBtn, ad.is_active ? styles.pauseBtn : styles.resumeBtn]}
+                          style={[
+                            styles.toggleBtn,
+                            ad.is_active ? styles.pauseBtn : styles.resumeBtn,
+                          ]}
                           onPress={() => handleToggleAdStatus(ad)}
                           disabled={isBusy}
                         >
@@ -1128,57 +1237,56 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                   {isCreativeRejected && !isCreativePending && ad.creative_reject_reason ? (
                     <View style={styles.lastRejectBox}>
                       <Text style={styles.lastRejectTxt} numberOfLines={2}>
-                        Last creative declined: {ad.creative_reject_reason}
+                        Last rejected: {ad.creative_reject_reason}
                       </Text>
                     </View>
                   ) : null}
 
-                  {/* Inline Pending Creative Review Strip */}
+                  {/* Inline Pending Image / Update Review Strip */}
                   {isCreativePending && (
                     <View style={[styles.creativeReviewBox, isWide && styles.creativeReviewWide]}>
-                      {ad.pending_banner_url ? (
-                        <TouchableOpacity
-                          activeOpacity={0.9}
-                          style={[
-                            styles.pendingThumbWrap,
-                            !isWide && { width: '100%', maxWidth: 320 },
-                          ]}
-                          onPress={() =>
-                            setPreviewImage({
-                              uri: ad.pending_banner_url,
-                              title: `${ad.seller_name} · Pending Banner`,
-                            })
-                          }
-                        >
-                          <Image
-                            source={{ uri: ad.pending_banner_url }}
-                            style={styles.thumbImg}
-                            resizeMode="cover"
-                          />
-                          <View style={styles.thumbZoomTag}>
-                            <Text style={styles.thumbZoomTxt}>Inspect (8:3)</Text>
-                          </View>
-                        </TouchableOpacity>
-                      ) : null}
+                      {pendingUrl
+                        ? renderBannerThumb(
+                            pendingUrl,
+                            `${ad.seller_name || 'Provider'} · New Image`,
+                            'Tap to view',
+                            'pending'
+                          )
+                        : null}
 
                       <View style={styles.reviewTextCol}>
-                        <Text style={styles.creativeReviewBadge}>⏳ PENDING CREATIVE</Text>
-                        {!ad.pending_banner_url && isHero ? (
+                        <Text style={styles.creativeReviewBadge}>
+                          ⏳ {pendingUrl ? 'NEW IMAGE TO CHECK' : 'NEW UPDATE TO CHECK'}
+                        </Text>
+                        {!pendingUrl && isHero ? (
                           <Text style={styles.noNewImgNote}>
-                            Text / region update only (no new banner).
+                            Text / area update only (no new image).
                           </Text>
                         ) : null}
                         <Text style={styles.reviewMeta} numberOfLines={2}>
-                          <Text style={styles.timeKey}>Headline: </Text>
+                          <Text style={styles.timeKey}>Title: </Text>
                           {ad.pending_headline || ad.headline}
                         </Text>
                         <Text style={styles.reviewMeta} numberOfLines={1}>
-                          <Text style={styles.timeKey}>Region: </Text>
+                          <Text style={styles.timeKey}>Area: </Text>
                           {ad.pending_target_state || ad.target_state}
                         </Text>
                       </View>
 
                       <View style={styles.btnGroup}>
+                        {pendingUrl ? (
+                          <TouchableOpacity
+                            style={styles.viewImgBtn}
+                            onPress={() =>
+                              handleOpenPreview(
+                                pendingUrl,
+                                `${ad.seller_name || 'Provider'} · New Image`
+                              )
+                            }
+                          >
+                            <Text style={styles.viewImgTxt}>🔍 View</Text>
+                          </TouchableOpacity>
+                        ) : null}
                         <TouchableOpacity
                           style={styles.approveBtn}
                           onPress={() => handleApproveCreative(ad)}
@@ -1207,154 +1315,164 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
               );
             })}
 
-            {/* 3. Rejected New Orders (only when Rejected filter is active) */}
-            {showRejectedOrders &&
-              stats.rejectedOrders.map((r) => renderOrderCard(r, 'ORDER'))}
+            {showRejectedOrders && stats.rejectedOrders.map((r) => renderOrderCard(r, 'ORDER'))}
           </View>
         )}
       </View>
     );
   };
 
+  const renderPricesTab = () => (
+    <View style={styles.ratesMax}>
+      <Text style={styles.secHead}>1. Pro Plan Prices</Text>
+      <View style={styles.box}>
+        {[
+          { key: 'pro_monthly_myr', label: 'Pro Monthly (MYR)' },
+          { key: 'pro_yearly_myr', label: 'Pro Yearly (MYR)' },
+          { key: 'early_bird_limit', label: 'Free 30-Day Trial Limit' },
+        ].map((f) => (
+          <View key={f.key} style={styles.fieldRow}>
+            <Text style={styles.fLabel}>{f.label}</Text>
+            <TextInput
+              style={styles.fInput}
+              editable={canEditPricing}
+              keyboardType="numeric"
+              value={String(settings?.[f.key] ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
+            />
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.secHead}>2. Service Fees</Text>
+      <View style={styles.box}>
+        {[
+          { key: 'comm_free_pct', label: 'Free Provider Fee (%)' },
+          { key: 'comm_monthly_pct', label: 'Pro Monthly Fee (%)' },
+          { key: 'comm_yearly_pct', label: 'Pro Yearly Fee (%)' },
+          { key: 'buyer_fee_pct', label: 'Buyer Fee (%)' },
+          { key: 'buyer_fee_min_myr', label: 'Buyer Fee Min (MYR)' },
+          { key: 'buyer_fee_max_myr', label: 'Buyer Fee Max (MYR)' },
+        ].map((f) => (
+          <View key={f.key} style={styles.fieldRow}>
+            <Text style={styles.fLabel}>{f.label}</Text>
+            <TextInput
+              style={styles.fInput}
+              editable={canEditPricing}
+              keyboardType="numeric"
+              value={String(settings?.[f.key] ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
+            />
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.secHead}>3. Ad Prices (MYR)</Text>
+      <View style={styles.box}>
+        {[
+          { key: 'ad_hero_weekly_myr', label: 'Top Banner - Weekly (MYR)' },
+          { key: 'ad_hero_monthly_myr', label: 'Top Banner - Monthly (MYR)' },
+          { key: 'ad_category_weekly_myr', label: 'Category - Weekly (MYR)' },
+          { key: 'ad_category_monthly_myr', label: 'Category - Monthly (MYR)' },
+          { key: 'ad_featured_weekly_myr', label: 'Featured - Weekly (MYR)' },
+          { key: 'ad_featured_monthly_myr', label: 'Featured - Monthly (MYR)' },
+          { key: 'ad_urgent_lead_myr', label: 'Urgent - Per Push (MYR)' },
+        ].map((f) => (
+          <View key={f.key} style={styles.fieldRow}>
+            <Text style={styles.fLabel}>{f.label}</Text>
+            <TextInput
+              style={styles.fInput}
+              editable={canEditPricing}
+              keyboardType="numeric"
+              value={String(settings?.[f.key] ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
+            />
+          </View>
+        ))}
+      </View>
+
+      {canEditPricing ? (
+        <TouchableOpacity
+          style={styles.saveBtn}
+          onPress={handleSaveSettings}
+          disabled={savingSettings}
+        >
+          {savingSettings ? (
+            <ActivityIndicator color="#18181B" />
+          ) : (
+            <Text style={styles.saveBtnTxt}>Save Prices</Text>
+          )}
+        </TouchableOpacity>
+      ) : (
+        <Text style={styles.readOnlyNote}>Only the Owner can edit prices.</Text>
+      )}
+    </View>
+  );
+
+  const previewIsFailed = previewImage ? !!failedUrls[previewImage.uri] : false;
+  const previewIsBlob = previewImage ? previewImage.uri.startsWith('blob:') : false;
+  const previewIsData = previewImage ? previewImage.uri.startsWith('data:') : false;
+
   return (
     <View style={styles.container}>
-      {/* Top Category Tabs: Pro Subscription | Hero Banner | Featured Row | Urgent Lead | Category Top | Rates */}
-      <View style={styles.tabBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.tabBarScroll, isWide && styles.tabBarCentered]}
-        >
-          {topTabs.map((t) => {
-            const active = mainTab === t.key;
-            return (
-              <TouchableOpacity
-                key={t.key}
-                activeOpacity={0.8}
-                style={[styles.tabBtn, active && styles.tabBtnActive]}
-                onPress={() => handleSelectMainTab(t.key)}
-              >
-                <Text style={[styles.tabTxt, active && styles.tabTxtActive]}>{t.label}</Text>
-                {t.alertCount > 0 ? (
-                  <View style={styles.alertBadge}>
-                    <Text style={styles.alertBadgeTxt}>{t.alertCount}</Text>
-                  </View>
-                ) : typeof t.subtleCount === 'number' ? (
-                  <Text style={[styles.tabCountSub, active && styles.tabCountSubActive]}>
-                    {t.subtleCount}
-                  </Text>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {mode !== 'prices' && (
+        <View style={styles.tabBarWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={[styles.tabBarScroll, isWide && styles.tabBarCentered]}
+          >
+            {topTabs.map((t) => {
+              const active = mainTab === t.key;
+              return (
+                <TouchableOpacity
+                  key={t.key}
+                  activeOpacity={0.8}
+                  style={[styles.tabBtn, active && styles.tabBtnActive]}
+                  onPress={() => handleSelectMainTab(t.key)}
+                >
+                  <Text style={[styles.tabTxt, active && styles.tabTxtActive]}>{t.label}</Text>
+                  {t.alertCount > 0 ? (
+                    <View style={styles.alertBadge}>
+                      <Text style={styles.alertBadgeTxt}>{t.alertCount}</Text>
+                    </View>
+                  ) : typeof t.subtleCount === 'number' ? (
+                    <Text style={[styles.tabCountSub, active && styles.tabCountSubActive]}>
+                      {t.subtleCount}
+                    </Text>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {loading ? (
         <ActivityIndicator size="large" color="#FDCB02" style={{ marginTop: 40 }} />
       ) : (
         <ScrollView contentContainerStyle={styles.scrollPad}>
-          {mainTab === 'subscription' ? (
-            renderSubscriptionTab()
-          ) : mainTab === 'rates' ? (
-            <View style={styles.ratesMax}>
-              <Text style={styles.secHead}>1. Subscription Plans & Early-Bird Quota</Text>
-              <View style={styles.box}>
-                {[
-                  { key: 'pro_monthly_myr', label: 'Pro Monthly Price (MYR)' },
-                  { key: 'pro_yearly_myr', label: 'Pro Yearly Price (MYR)' },
-                  { key: 'early_bird_limit', label: 'Early-Bird Free 30-Day Trial Quota' },
-                ].map((f) => (
-                  <View key={f.key} style={styles.fieldRow}>
-                    <Text style={styles.fLabel}>{f.label}</Text>
-                    <TextInput
-                      style={styles.fInput}
-                      editable={canEditPricing}
-                      keyboardType="numeric"
-                      value={String(settings?.[f.key] ?? '')}
-                      onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
-                    />
-                  </View>
-                ))}
-              </View>
-
-              <Text style={styles.secHead}>2. Order Commission & Buyer 5% Protection Fee</Text>
-              <View style={styles.box}>
-                {[
-                  { key: 'comm_free_pct', label: 'Free Seller Commission (%)' },
-                  { key: 'comm_monthly_pct', label: 'Pro Monthly Commission (%)' },
-                  { key: 'comm_yearly_pct', label: 'Pro Yearly Commission (%)' },
-                  { key: 'buyer_fee_pct', label: 'Buyer Protection Fee (%)' },
-                  { key: 'buyer_fee_min_myr', label: 'Buyer Fee Minimum (MYR)' },
-                  { key: 'buyer_fee_max_myr', label: 'Buyer Fee Maximum Cap (MYR)' },
-                ].map((f) => (
-                  <View key={f.key} style={styles.fieldRow}>
-                    <Text style={styles.fLabel}>{f.label}</Text>
-                    <TextInput
-                      style={styles.fInput}
-                      editable={canEditPricing}
-                      keyboardType="numeric"
-                      value={String(settings?.[f.key] ?? '')}
-                      onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
-                    />
-                  </View>
-                ))}
-              </View>
-
-              <Text style={styles.secHead}>3. Featured Ad Placements (MYR)</Text>
-              <View style={styles.box}>
-                {[
-                  { key: 'ad_hero_weekly_myr', label: '1. Regional Home Hero Banner - Weekly (MYR)' },
-                  { key: 'ad_hero_monthly_myr', label: '1. Regional Home Hero Banner - Monthly (MYR)' },
-                  { key: 'ad_category_weekly_myr', label: '2. Category & District Pool - Weekly (MYR)' },
-                  { key: 'ad_category_monthly_myr', label: '2. Category & District Pool - Monthly (MYR)' },
-                  { key: 'ad_featured_weekly_myr', label: '3. Local Featured Carousel - Weekly (MYR)' },
-                  { key: 'ad_featured_monthly_myr', label: '3. Local Featured Carousel - Monthly (MYR)' },
-                  { key: 'ad_urgent_lead_myr', label: '4. Urgent Job Lead Direct Push (MYR)' },
-                ].map((f) => (
-                  <View key={f.key} style={styles.fieldRow}>
-                    <Text style={styles.fLabel}>{f.label}</Text>
-                    <TextInput
-                      style={styles.fInput}
-                      editable={canEditPricing}
-                      keyboardType="numeric"
-                      value={String(settings?.[f.key] ?? '')}
-                      onChangeText={(v) => setSettings({ ...settings, [f.key]: v })}
-                    />
-                  </View>
-                ))}
-              </View>
-
-              {canEditPricing ? (
-                <TouchableOpacity
-                  style={styles.saveBtn}
-                  onPress={handleSaveSettings}
-                  disabled={savingSettings}
-                >
-                  {savingSettings ? (
-                    <ActivityIndicator color="#18181B" />
-                  ) : (
-                    <Text style={styles.saveBtnTxt}>Save Global Pricing Rules</Text>
-                  )}
-                </TouchableOpacity>
-              ) : (
-                <Text style={styles.readOnlyNote}>Only Platform Owner can edit global rates.</Text>
-              )}
-            </View>
-          ) : (
-            renderAdSlotTab(mainTab)
-          )}
+          {mode === 'prices' || mainTab === 'prices'
+            ? renderPricesTab()
+            : mainTab === 'subscription'
+            ? renderSubscriptionTab()
+            : renderAdSlotTab(mainTab)}
         </ScrollView>
       )}
 
-      {/* Reject Creative Reason Modal */}
-      <Modal visible={!!rejectTargetAd} transparent animationType="fade">
+      {/* Reject Image Reason Modal */}
+      <Modal
+        visible={!!rejectTargetAd}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRejectTargetAd(null)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Reject Creative</Text>
+            <Text style={styles.modalTitle}>Reject Image</Text>
             <Text style={styles.modalSub}>
-              Tell {rejectTargetAd?.seller_name || 'the provider'} what to fix. Their existing live
-              ad will remain active.
+              Tell {rejectTargetAd?.seller_name || 'the provider'} what to fix. Their current live
+              ad will stay on.
             </Text>
 
             <View style={styles.quickReasonsWrap}>
@@ -1376,7 +1494,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
             <TextInput
               style={styles.reasonInput}
               multiline
-              placeholder="Or type a custom reason..."
+              placeholder="Or type your own reason..."
               placeholderTextColor="#94A3B8"
               value={rejectReason}
               onChangeText={setRejectReason}
@@ -1390,7 +1508,7 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
                 <Text style={styles.modalCancelTxt}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.modalConfirmRejectBtn} onPress={confirmRejectCreative}>
-                <Text style={styles.modalConfirmRejectTxt}>Confirm Reject</Text>
+                <Text style={styles.modalConfirmRejectTxt}>Reject</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1398,25 +1516,65 @@ export default function AdminMonetizationTab({ canEditPricing, showBanner, onRef
       </Modal>
 
       {/* Fullscreen Banner Lightbox Modal */}
-      <Modal visible={!!previewImage} transparent animationType="fade">
+      <Modal
+        visible={!!previewImage}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewImage(null)}
+      >
         <View style={styles.lightboxOverlay}>
           <View style={styles.lightboxTopBar}>
             <Text style={styles.lightboxTitle} numberOfLines={1}>
               {previewImage?.title}
             </Text>
-            <TouchableOpacity
-              style={styles.lightboxCloseBtn}
-              onPress={() => setPreviewImage(null)}
-            >
-              <Text style={styles.lightboxCloseTxt}>✕ Close</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {previewImage?.uri && !previewIsData ? (
+                <TouchableOpacity
+                  style={styles.lightboxOpenBtn}
+                  onPress={() => openUrlInNewTab(previewImage.uri)}
+                >
+                  <Text style={styles.lightboxOpenTxt}>Open ↗</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={styles.lightboxCloseBtn}
+                onPress={() => setPreviewImage(null)}
+              >
+                <Text style={styles.lightboxCloseTxt}>✕ Close</Text>
+              </TouchableOpacity>
+            </View>
           </View>
+
           {previewImage?.uri ? (
-            <Image
-              source={{ uri: previewImage.uri }}
-              style={styles.lightboxImg}
-              resizeMode="contain"
-            />
+            previewIsFailed ? (
+              <View style={styles.lightboxErrorCard}>
+                <Text style={styles.lightboxErrorTitle}>⚠️ Image could not be loaded</Text>
+                <Text style={styles.lightboxErrorDesc}>
+                  {previewIsBlob
+                    ? 'This is a temporary browser link (blob:) and is no longer available. Please reject it and ask the provider to upload again.'
+                    : 'The image file may be broken, removed, or blocked by storage permissions.'}
+                </Text>
+                <Text style={styles.lightboxUrlText} numberOfLines={4} selectable>
+                  {previewImage.uri.slice(0, 260)}
+                  {previewImage.uri.length > 260 ? '...' : ''}
+                </Text>
+                {!previewIsData ? (
+                  <TouchableOpacity
+                    style={styles.lightboxRetryBtn}
+                    onPress={() => openUrlInNewTab(previewImage.uri)}
+                  >
+                    <Text style={styles.lightboxRetryTxt}>Open Link in New Tab ↗</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : (
+              <Image
+                source={{ uri: previewImage.uri }}
+                style={styles.lightboxImg}
+                resizeMode="contain"
+                onError={() => markUrlFailed(previewImage.uri)}
+              />
+            )
           ) : null}
         </View>
       </Modal>
@@ -1686,7 +1844,12 @@ const styles = StyleSheet.create({
   typePillTxt: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.3 },
   typePillPendingTxt: { color: '#B45309' },
   typePillNeutralTxt: { color: '#475569' },
-  typePillSub: { backgroundColor: '#18181B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  typePillSub: {
+    backgroundColor: '#18181B',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
   typePillSubTxt: { fontSize: 8.5, fontWeight: '900', color: '#FDCB02', letterSpacing: 0.3 },
   durationPill: { backgroundColor: '#F1F5F9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   durationPillTxt: { fontSize: 9, fontWeight: '800', color: '#475569' },
@@ -1709,25 +1872,41 @@ const styles = StyleSheet.create({
   countdownSoonTxt: { color: '#B45309' },
   countdownExpiredTxt: { color: '#475569' },
 
-  // Compact Banner Thumbnails (8:3)
+  // Compact Banner Thumbnails (8:3) with explicit height for reliable web hits
   liveThumbWrap: {
     width: 160,
-    aspectRatio: 8 / 3,
+    height: 60,
     borderRadius: 6,
     overflow: 'hidden',
     backgroundColor: '#E2E8F0',
     position: 'relative',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   pendingThumbWrap: {
     width: 240,
-    aspectRatio: 8 / 3,
+    height: 90,
     borderRadius: 7,
     overflow: 'hidden',
     backgroundColor: '#E2E8F0',
     position: 'relative',
     flexShrink: 0,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  pendingThumbMobile: {
+    width: '100%',
+    maxWidth: 320,
+    height: 110,
   },
   thumbImg: { width: '100%', height: '100%' },
+  thumbErrorBox: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFF1F2',
+    paddingHorizontal: 8,
+  },
+  thumbErrorTitle: { fontSize: 11, fontWeight: '800', color: '#BE123C' },
+  thumbErrorSub: { fontSize: 9.5, fontWeight: '600', color: '#9F1239', marginTop: 1 },
   thumbZoomTag: {
     position: 'absolute',
     bottom: 4,
@@ -1739,7 +1918,7 @@ const styles = StyleSheet.create({
   },
   thumbZoomTxt: { color: '#FFFFFF', fontSize: 9, fontWeight: '700' },
 
-  // Pending Creative Review Box
+  // Pending Image Review Box
   creativeReviewBox: {
     backgroundColor: '#FEFCE8',
     borderWidth: 1,
@@ -1770,7 +1949,18 @@ const styles = StyleSheet.create({
   lastRejectTxt: { fontSize: 11, color: '#BE123C', fontWeight: '600' },
 
   // Buttons
-  btnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  btnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' },
+  viewImgBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewImgTxt: { fontSize: 11.5, fontWeight: '800', color: '#18181B' },
   approveBtn: {
     backgroundColor: '#FDCB02',
     paddingHorizontal: 12,
@@ -1815,7 +2005,7 @@ const styles = StyleSheet.create({
   },
   disabledBtnTxt: { fontSize: 11, fontWeight: '700', color: '#64748B' },
 
-  // Rates Tab
+  // Prices Tab
   box: {
     backgroundColor: '#FFF',
     paddingHorizontal: 14,
@@ -1866,6 +2056,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+    ...Platform.select({
+      web: { position: 'fixed' as any, top: 0, left: 0, right: 0, bottom: 0, zIndex: 99999 },
+      default: {},
+    }),
   },
   modalCard: {
     width: '100%',
@@ -1922,11 +2116,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
+    padding: 20,
+    ...Platform.select({
+      web: { position: 'fixed' as any, top: 0, left: 0, right: 0, bottom: 0, zIndex: 99999 },
+      default: {},
+    }),
   },
   lightboxTopBar: {
     position: 'absolute',
-    top: 40,
+    top: 28,
     left: 20,
     right: 20,
     flexDirection: 'row',
@@ -1936,6 +2134,15 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   lightboxTitle: { flex: 1, color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
+  lightboxOpenBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.32)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  lightboxOpenTxt: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   lightboxCloseBtn: {
     backgroundColor: '#FDCB02',
     paddingHorizontal: 14,
@@ -1943,5 +2150,35 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   lightboxCloseTxt: { fontSize: 12, fontWeight: '800', color: '#18181B' },
-  lightboxImg: { width: '100%', height: '74%' },
+  lightboxImg: { width: '100%', height: '74%', maxWidth: 1100 },
+
+  lightboxErrorCard: {
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: '#18181B',
+    borderWidth: 1,
+    borderColor: '#3F3F46',
+    borderRadius: 14,
+    padding: 20,
+    alignItems: 'center',
+    gap: 10,
+  },
+  lightboxErrorTitle: { fontSize: 16, fontWeight: '900', color: '#FDA4AF' },
+  lightboxErrorDesc: { fontSize: 12.5, color: '#D4D4D8', textAlign: 'center', lineHeight: 18 },
+  lightboxUrlText: {
+    width: '100%',
+    fontSize: 11,
+    color: '#A1A1AA',
+    backgroundColor: '#27272A',
+    padding: 10,
+    borderRadius: 8,
+  },
+  lightboxRetryBtn: {
+    backgroundColor: '#FDCB02',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    marginTop: 4,
+  },
+  lightboxRetryTxt: { fontSize: 12, fontWeight: '800', color: '#18181B' },
 });
