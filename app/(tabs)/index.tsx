@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Web Header with EN/BM/ZH Switcher + Log in/Sign up -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+// app/(tabs)/index.tsx (Web Header with Log in/Sign up, Language Switcher Gated by LANGUAGE_SWITCHER_ENABLED -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -23,6 +23,7 @@ import {
   HOME_TRANSLATIONS,
   HomeTranslation,
   LANGUAGE_OPTIONS,
+  LANGUAGE_SWITCHER_ENABLED,
   useAppLanguage,
 } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
@@ -1341,7 +1342,7 @@ export default function HomeScreen() {
             </Text>
           </View>
 
-          {/* Web-Only Top-Right Controls: Language Switcher + Log in / Sign up */}
+          {/* Web-Only Top-Right Controls: Log in / Sign up (Language switcher hidden while LANGUAGE_SWITCHER_ENABLED is false) */}
           {showWebTopControls && (
             <View
               style={[
@@ -1349,87 +1350,88 @@ export default function HomeScreen() {
                 isCompactWebHeader && styles.webHeaderActionsCompact,
               ]}
             >
-              {/* Language Switcher Dropdown */}
-              <View style={styles.langDropdownWrap}>
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  style={[
-                    styles.langTriggerBtn,
-                    langMenuOpen && {
-                      backgroundColor: isDark ? '#27272A' : '#F4F4F5',
-                    },
-                  ]}
-                  onPress={() => setLangMenuOpen((prev) => !prev)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Change language"
-                >
-                  <Text style={[styles.langTriggerTxt, { color: headerTextColor }]}>
-                    {currentLangOption.code}
-                  </Text>
-                  <ChevronDownIcon color={headerTextColor} size={14} rotated={langMenuOpen} />
-                </TouchableOpacity>
+              {LANGUAGE_SWITCHER_ENABLED && (
+                <View style={styles.langDropdownWrap}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    style={[
+                      styles.langTriggerBtn,
+                      langMenuOpen && {
+                        backgroundColor: isDark ? '#27272A' : '#F4F4F5',
+                      },
+                    ]}
+                    onPress={() => setLangMenuOpen((prev) => !prev)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change language"
+                  >
+                    <Text style={[styles.langTriggerTxt, { color: headerTextColor }]}>
+                      {currentLangOption.code}
+                    </Text>
+                    <ChevronDownIcon color={headerTextColor} size={14} rotated={langMenuOpen} />
+                  </TouchableOpacity>
 
-                {langMenuOpen && (
-                  <>
-                    <Pressable
-                      onPress={() => setLangMenuOpen(false)}
-                      style={
-                        {
-                          position: 'fixed',
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          zIndex: 90,
-                        } as any
-                      }
-                    />
-                    <View
-                      style={[
-                        styles.langMenu,
-                        {
-                          backgroundColor: isDark ? colors.surface : '#FFFFFF',
-                          borderColor: isDark ? colors.border : '#E5E7EB',
-                        },
-                        !isDark && styles.langMenuShadow,
-                      ]}
-                    >
-                      {LANGUAGE_OPTIONS.map((opt) => {
-                        const selected = opt.key === lang;
-                        return (
-                          <TouchableOpacity
-                            key={opt.key}
-                            activeOpacity={0.75}
-                            style={[
-                              styles.langMenuItem,
-                              selected && {
-                                backgroundColor: isDark ? '#27272A' : '#FFFDF2',
-                              },
-                            ]}
-                            onPress={() => {
-                              setLang(opt.key);
-                              setLangMenuOpen(false);
-                            }}
-                          >
-                            <Text
+                  {langMenuOpen && (
+                    <>
+                      <Pressable
+                        onPress={() => setLangMenuOpen(false)}
+                        style={
+                          {
+                            position: 'fixed',
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            zIndex: 90,
+                          } as any
+                        }
+                      />
+                      <View
+                        style={[
+                          styles.langMenu,
+                          {
+                            backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                            borderColor: isDark ? colors.border : '#E5E7EB',
+                          },
+                          !isDark && styles.langMenuShadow,
+                        ]}
+                      >
+                        {LANGUAGE_OPTIONS.map((opt) => {
+                          const selected = opt.key === lang;
+                          return (
+                            <TouchableOpacity
+                              key={opt.key}
+                              activeOpacity={0.75}
                               style={[
-                                styles.langMenuItemTxt,
-                                { color: isDark ? colors.text : '#18181B' },
-                                selected && { fontWeight: '700' },
+                                styles.langMenuItem,
+                                selected && {
+                                  backgroundColor: isDark ? '#27272A' : '#FFFDF2',
+                                },
                               ]}
+                              onPress={() => {
+                                setLang(opt.key);
+                                setLangMenuOpen(false);
+                              }}
                             >
-                              {opt.label}
-                            </Text>
-                            {selected && (
-                              <ThinCheckIcon color={isDark ? '#FDCB02' : '#18181B'} size={14} />
-                            )}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </>
-                )}
-              </View>
+                              <Text
+                                style={[
+                                  styles.langMenuItemTxt,
+                                  { color: isDark ? colors.text : '#18181B' },
+                                  selected && { fontWeight: '700' },
+                                ]}
+                              >
+                                {opt.label}
+                              </Text>
+                              {selected && (
+                                <ThinCheckIcon color={isDark ? '#FDCB02' : '#18181B'} size={14} />
+                              )}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
+                </View>
+              )}
 
               {isLoggedIn ? (
                 <TouchableOpacity

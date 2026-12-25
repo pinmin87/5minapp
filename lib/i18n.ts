@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+// Flip to `true` later when ready to resume full-site EN/BM translation
+export const LANGUAGE_SWITCHER_ENABLED = false;
+
 export type AppLanguage = 'en' | 'ms';
 
 export const LANGUAGE_OPTIONS: { key: AppLanguage; code: string; label: string }[] = [
@@ -15,6 +18,7 @@ const VALID_LANGS: AppLanguage[] = ['en', 'ms'];
 const langListeners = new Set<(lang: AppLanguage) => void>();
 
 const getInitialLanguage = (): AppLanguage => {
+  if (!LANGUAGE_SWITCHER_ENABLED) return 'en';
   const g = global as any;
   if (g?.CatDoesStore?.lang && VALID_LANGS.includes(g.CatDoesStore.lang)) {
     return g.CatDoesStore.lang as AppLanguage;
@@ -32,10 +36,10 @@ const getInitialLanguage = (): AppLanguage => {
 
 let currentLang: AppLanguage = getInitialLanguage();
 
-export const getAppLanguage = (): AppLanguage => currentLang;
+export const getAppLanguage = (): AppLanguage => (LANGUAGE_SWITCHER_ENABLED ? currentLang : 'en');
 
 export const setAppLanguage = (next: AppLanguage) => {
-  if (!VALID_LANGS.includes(next)) return;
+  if (!LANGUAGE_SWITCHER_ENABLED || !VALID_LANGS.includes(next)) return;
   currentLang = next;
   const g = global as any;
   if (g?.CatDoesStore && typeof g.CatDoesStore === 'object') {
@@ -57,9 +61,18 @@ export const setAppLanguage = (next: AppLanguage) => {
 };
 
 export const useAppLanguage = () => {
-  const [lang, setLang] = useState<AppLanguage>(currentLang);
+  const [lang, setLang] = useState<AppLanguage>(
+    LANGUAGE_SWITCHER_ENABLED ? currentLang : 'en'
+  );
 
   useEffect(() => {
+    if (!LANGUAGE_SWITCHER_ENABLED) {
+      if (lang !== 'en') setLang('en');
+      if (Platform.OS === 'web' && typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.lang = 'en';
+      }
+      return;
+    }
     const sync = (next: AppLanguage) => setLang(next);
     langListeners.add(sync);
     const latest = getInitialLanguage();
@@ -70,9 +83,9 @@ export const useAppLanguage = () => {
     return () => {
       langListeners.delete(sync);
     };
-  }, []);
+  }, [lang]);
 
-  return { lang, setLang: setAppLanguage };
+  return { lang: LANGUAGE_SWITCHER_ENABLED ? lang : 'en', setLang: setAppLanguage };
 };
 
 export type HomeTranslation = {
