@@ -1,7 +1,13 @@
-// theme/tokens.ts (Fiverr iOS-Inspired Color Palette, Typography Scale & Spacing Tokens)
-import { useWindowDimensions } from 'react-native';
+// theme/tokens.ts (Fiverr Web Typography Scale + Upwork Web Layout Tokens & Color Palette)
+import { Platform, useWindowDimensions } from 'react-native';
 
 export type ThemeMode = 'light' | 'dark';
+
+// Fiverr Web typography stack (Plus Jakarta Sans matches proprietary Macan; Helvetica Neue is Fiverr's fallback)
+export const FONT_FIVERR = Platform.select({
+  web: '"Plus Jakarta Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  default: undefined,
+});
 
 export interface ThemeColors {
   mode: ThemeMode;
@@ -108,22 +114,37 @@ export const RADIUS = {
 };
 
 export const TYPO = {
-  pageTitle: { fontSize: 22, fontWeight: '800' as const, letterSpacing: -0.4 },
-  sectionTitle: { fontSize: 20, fontWeight: '800' as const, letterSpacing: -0.3 },
-  listTitle: { fontSize: 16, fontWeight: '700' as const, lineHeight: 21 },
-  listSub: { fontSize: 13, fontWeight: '400' as const, lineHeight: 18 },
-  gigTitle: { fontSize: 15, fontWeight: '500' as const, lineHeight: 21 },
-  price: { fontSize: 16, fontWeight: '800' as const, letterSpacing: -0.2 },
-  meta: { fontSize: 12, fontWeight: '500' as const },
+  // Fiverr Web standard scale (mobile base + desktop override at >= 1024px)
+  h1: { fontFamily: FONT_FIVERR, fontSize: 32, fontWeight: '700' as const, lineHeight: 38, letterSpacing: -0.8 },
+  h1Desktop: { fontFamily: FONT_FIVERR, fontSize: 48, fontWeight: '700' as const, lineHeight: 56, letterSpacing: -1.0 },
+  h2: { fontFamily: FONT_FIVERR, fontSize: 24, fontWeight: '700' as const, lineHeight: 30, letterSpacing: -0.3 },
+  h2Desktop: { fontFamily: FONT_FIVERR, fontSize: 32, fontWeight: '700' as const, lineHeight: 38, letterSpacing: -0.5 },
+  h3: { fontFamily: FONT_FIVERR, fontSize: 18, fontWeight: '700' as const, lineHeight: 24, letterSpacing: -0.2 },
+  h3Desktop: { fontFamily: FONT_FIVERR, fontSize: 20, fontWeight: '700' as const, lineHeight: 26, letterSpacing: -0.2 },
+  body: { fontFamily: FONT_FIVERR, fontSize: 15, fontWeight: '400' as const, lineHeight: 22 },
+  bodyDesktop: { fontFamily: FONT_FIVERR, fontSize: 16, fontWeight: '400' as const, lineHeight: 24 },
+  ui: { fontFamily: FONT_FIVERR, fontSize: 14, fontWeight: '400' as const, lineHeight: 20 },
+  uiDesktop: { fontFamily: FONT_FIVERR, fontSize: 14, fontWeight: '400' as const, lineHeight: 21 },
+  button: { fontFamily: FONT_FIVERR, fontSize: 14, fontWeight: '700' as const, lineHeight: 20 },
+  caption: { fontFamily: FONT_FIVERR, fontSize: 12, fontWeight: '500' as const, lineHeight: 16 },
+
+  // Legacy aliases preserved for existing screens (upgraded to Fiverr Web font & weights)
+  pageTitle: { fontFamily: FONT_FIVERR, fontSize: 24, fontWeight: '700' as const, lineHeight: 30, letterSpacing: -0.3 },
+  sectionTitle: { fontFamily: FONT_FIVERR, fontSize: 24, fontWeight: '700' as const, lineHeight: 30, letterSpacing: -0.3 },
+  listTitle: { fontFamily: FONT_FIVERR, fontSize: 16, fontWeight: '700' as const, lineHeight: 22 },
+  listSub: { fontFamily: FONT_FIVERR, fontSize: 14, fontWeight: '400' as const, lineHeight: 20 },
+  gigTitle: { fontFamily: FONT_FIVERR, fontSize: 15, fontWeight: '600' as const, lineHeight: 22 },
+  price: { fontFamily: FONT_FIVERR, fontSize: 16, fontWeight: '700' as const, lineHeight: 22, letterSpacing: -0.2 },
+  meta: { fontFamily: FONT_FIVERR, fontSize: 12, fontWeight: '500' as const, lineHeight: 16 },
 };
 
 export function useResponsiveUI() {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const isTablet = width >= 768 && width < 1080;
-  const isDesktop = width >= 1080;
+  const isTablet = width >= 768 && width < 1024;
+  const isDesktop = width >= 1024;
 
-  const containerMaxWidth = 1140;
+  const containerMaxWidth = 1200;
   const formMaxWidth = 780;
   const gridColumns = isDesktop ? 4 : isTablet ? 3 : 2;
   const bottomSafeSpace = 130;
