@@ -1,6 +1,6 @@
-// app/(tabs)/_layout.tsx (Desktop: Home Top-Left Auto-Minimize + Other 4 Tabs Top-Center Always Expanded (No Scroll Minimize) + Mobile/Tablet Completely Unchanged)
+// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: Upwork-Style Left Sidebar Rail + Mobile/Tablet/Native Completely Unchanged)
 import { Tabs } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { ThemeProvider, useTheme } from '../../theme';
+import { FONT_SANS, ThemeProvider, useTheme } from '../../theme';
 
 const g = global as any;
 if (!g.CatDoesStore) {
@@ -43,6 +43,9 @@ export function notifyTabBarScroll(offsetY: number) {
   }
 }
 
+const SIDEBAR_WIDTH = 80;
+const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
+
 type GlyphKind = 'home' | 'inbox' | 'search' | 'orders' | 'profile';
 
 type DeviceTier =
@@ -52,6 +55,12 @@ type DeviceTier =
   | 'large_phone'
   | 'tablet'
   | 'desktop';
+
+interface ViewportState {
+  width: number;
+  height: number;
+  ready: boolean;
+}
 
 interface DeviceTabProfile {
   tier: DeviceTier;
@@ -80,19 +89,20 @@ interface DeviceTabProfile {
 const VISIBLE_TABS: Array<{
   name: string;
   kind: GlyphKind;
+  label: string;
   showBadge?: boolean;
 }> = [
-  { name: 'index', kind: 'home' },
-  { name: 'inbox', kind: 'inbox', showBadge: true },
-  { name: 'search', kind: 'search' },
-  { name: 'orders', kind: 'orders' },
-  { name: 'two', kind: 'profile' },
+  { name: 'index', kind: 'home', label: 'Home' },
+  { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
+  { name: 'search', kind: 'search', label: 'Search' },
+  { name: 'orders', kind: 'orders', label: 'Orders' },
+  { name: 'two', kind: 'profile', label: 'Profile' },
 ];
 
 // Read real browser viewport after mount so SSR width=0 never locks inline styles to 48px
-function useViewportSize() {
+function useViewportSize(): ViewportState {
   const nativeDim = useWindowDimensions();
-  const [webSize, setWebSize] = useState<{ width: number; height: number; ready: boolean }>({
+  const [webSize, setWebSize] = useState<ViewportState>({
     width: 0,
     height: 0,
     ready: false,
@@ -341,43 +351,12 @@ function getDeviceTabProfile(
     };
   }
 
-  // 6. Desktop / Laptop (≥ 1024px non-touch)
+  // 6. Desktop / Laptop (≥ 1024px non-touch) — On Web, rendered as Upwork-style left sidebar rail
   const isWideDesktop = safeW >= 1440;
   const barHeight = isWideDesktop ? 48 : 46;
   const expandedWidth = isWideDesktop ? 268 : 250;
+  const topInset = isHomeRoute ? (isWideDesktop ? 24 : 23) : isWideDesktop ? 12 : 11;
 
-  // 6a. Home page ('index'): Top-left pill aligned with Popular services left edge & subtitle baseline, auto-minimizes on scroll down OR up
-  if (isHomeRoute) {
-    const contentWidth = 1130;
-    const leftInset = Math.max(20, Math.round((safeW - contentWidth) / 2));
-    const topInset = isWideDesktop ? 24 : 23;
-    return {
-      tier: 'desktop',
-      positionMode: 'top',
-      canMinimize: true,
-      barHeight,
-      minimizedSize: barHeight,
-      pillSize: isWideDesktop ? 36 : 34,
-      glyphSize: isWideDesktop ? 19 : 18,
-      expandedLeft: leftInset,
-      expandedWidth,
-      minimizedLeft: leftInset,
-      horizontalPadding: 6,
-      bottomInset: 0,
-      topInset,
-      webBottomCss: '',
-      webTopCss: `${topInset}px`,
-      scrollTriggerPx: 14,
-      minContainerPx: 220,
-      minScrollableGapPx: 36,
-      expandCooldownMs: 550,
-      minimizeDurationMs: 210,
-      expandSpringSpeed: 18,
-    };
-  }
-
-  // 6b. Other 4 tabs ('inbox', 'search', 'orders', 'two'): Top-center pill, ALWAYS expanded (no scroll-to-minimize)
-  const topInset = isWideDesktop ? 12 : 11;
   return {
     tier: 'desktop',
     positionMode: 'top',
@@ -401,6 +380,204 @@ function getDeviceTabProfile(
     minimizeDurationMs: 0,
     expandSpringSpeed: 18,
   };
+}
+
+// 1.5px thin-line SVG icons used exclusively inside the Web Desktop sidebar rail
+function SidebarSvgIcon({
+  kind,
+  color,
+  size = 20,
+}: {
+  kind: GlyphKind;
+  color: string;
+  size?: number;
+}) {
+  const p = (d: string, key: string) => createElement('path' as any, { key, d });
+  const c = (cx: number, cy: number, r: number, key: string) =>
+    createElement('circle' as any, { key, cx, cy, r });
+  const rect = (x: number, y: number, w: number, h: number, rx: number, key: string) =>
+    createElement('rect' as any, { key, x, y, width: w, height: h, rx });
+
+  const shapes: Record<GlyphKind, any[]> = {
+    home: [
+      p('M3 10.5L12 3l9 7.5', '1'),
+      p('M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5', '2'),
+      p('M9 21v-6h6v6', '3'),
+    ],
+    inbox: [
+      rect(3, 5, 18, 14, 2.2, '1'),
+      p('M3.5 7l8.5 6 8.5-6', '2'),
+    ],
+    search: [
+      c(11, 11, 7, '1'),
+      p('M20 20l-3.5-3.5', '2'),
+    ],
+    orders: [
+      rect(4, 3, 16, 18, 2.2, '1'),
+      p('M8 8.5h8', '2'),
+      p('M8 12.5h8', '3'),
+      p('M8 16.5h5', '4'),
+    ],
+    profile: [
+      c(12, 8, 3.8, '1'),
+      p('M4.5 20a7.5 7.5 0 0 1 15 0', '2'),
+    ],
+  };
+
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 1.5,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flexShrink: 0 },
+    },
+    shapes[kind]
+  );
+}
+
+// Upwork-style fixed left sidebar rail for Web Desktop (>= 1024px non-touch)
+function DesktopSidebarRail({ state, navigation }: any) {
+  const { colors, isDark } = useTheme();
+  const [hoveredTab, setHoveredTab] = useState<string | null>(null);
+  const [logoHovered, setLogoHovered] = useState(false);
+
+  const railBg = isDark ? '#121215' : '#F7F7F7';
+  const railBorder = isDark ? colors.border : '#E5E7EB';
+  const activeBoxBg = isDark ? colors.tabPillActive : '#FEF9C3';
+  const hoverBoxBg = isDark ? '#1E1E24' : '#EAECEF';
+  const activeIconColor = isDark ? '#FDCB02' : '#18181B';
+  const inactiveIconColor = isDark ? '#A1A1AA' : '#404145';
+  const activeLabelColor = isDark ? '#FDCB02' : '#18181B';
+  const inactiveLabelColor = isDark ? '#A1A1AA' : '#5E5E5E';
+
+  const navigateToRoute = (routeName: string) => {
+    const route = state.routes.find((r: any) => r.name === routeName);
+    if (!route) return;
+    const routeIndex = state.routes.indexOf(route);
+    const isFocused = state.index === routeIndex;
+    const event = navigation.emit({
+      type: 'tabPress',
+      target: route.key,
+      canPreventDefault: true,
+    });
+    if (!isFocused && !event.defaultPrevented) {
+      navigation.navigate(route.name, route.params);
+    }
+  };
+
+  return (
+    <View
+      style={[
+        styles.sidebarRail,
+        {
+          width: SIDEBAR_WIDTH,
+          backgroundColor: railBg,
+          borderRightColor: railBorder,
+        },
+        webStyle({
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          bottom: 0,
+          boxSizing: 'border-box',
+          userSelect: 'none',
+        }),
+      ]}
+    >
+      {/* Top Brand Mark (5minute.) */}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="5minute Home"
+        onPress={() => navigateToRoute('index')}
+        style={[
+          styles.sidebarLogoBtn,
+          webStyle({
+            cursor: 'pointer',
+            transition: 'transform 140ms ease, opacity 140ms ease',
+            transform: logoHovered ? [{ scale: 1.04 }] : [{ scale: 1 }],
+          }),
+        ]}
+        {...(webStyle({
+          onMouseEnter: () => setLogoHovered(true),
+          onMouseLeave: () => setLogoHovered(false),
+        }) || {})}
+      >
+        <Text style={styles.sidebarLogoTxt}>5</Text>
+      </TouchableOpacity>
+
+      {/* 5 Stacked Navigation Items */}
+      <View style={styles.sidebarNavList}>
+        {VISIBLE_TABS.map((tab) => {
+          const route = state.routes.find((r: any) => r.name === tab.name);
+          if (!route) return null;
+          const routeIndex = state.routes.indexOf(route);
+          const isFocused = state.index === routeIndex;
+          const isHovered = hoveredTab === tab.name;
+
+          return (
+            <TouchableOpacity
+              key={tab.name}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={tab.label}
+              accessibilityState={isFocused ? { selected: true } : {}}
+              onPress={() => navigateToRoute(tab.name)}
+              onLongPress={() =>
+                navigation.emit({
+                  type: 'tabLongPress',
+                  target: route.key,
+                })
+              }
+              style={[styles.sidebarItem, webStyle({ cursor: 'pointer' })]}
+              {...(webStyle({
+                onMouseEnter: () => setHoveredTab(tab.name),
+                onMouseLeave: () => setHoveredTab((prev) => (prev === tab.name ? null : prev)),
+              }) || {})}
+            >
+              <View
+                style={[
+                  styles.sidebarIconBox,
+                  isFocused && { backgroundColor: activeBoxBg },
+                  !isFocused && isHovered && { backgroundColor: hoverBoxBg },
+                  webStyle({ transition: 'background-color 140ms ease' }),
+                ]}
+              >
+                <SidebarSvgIcon
+                  kind={tab.kind}
+                  color={isFocused ? activeIconColor : inactiveIconColor}
+                  size={20}
+                />
+                {tab.showBadge && !isFocused && (
+                  <View style={[styles.sidebarBadge, { borderColor: isHovered ? hoverBoxBg : railBg }]}>
+                    <Text style={styles.badgeText}>1</Text>
+                  </View>
+                )}
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.sidebarLabel,
+                  {
+                    color: isFocused ? activeLabelColor : inactiveLabelColor,
+                    fontWeight: isFocused ? '600' : '500',
+                  },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
 }
 
 function NavGlyph({
@@ -558,11 +735,15 @@ function NavGlyph({
   );
 }
 
-function FloatingTabBar({ state, navigation }: any) {
+function FloatingTabBar({
+  state,
+  navigation,
+  viewport,
+  isTouchWeb,
+  showDesktopSidebar,
+}: any) {
   const isWeb = Platform.OS === 'web';
-  const viewport = useViewportSize();
   const { colors, isDark } = useTheme();
-  const isTouchWeb = useIsTouchWeb();
   const isStandalonePWA = useIsStandalonePWA();
 
   const currentRouteName = state?.routes?.[state.index]?.name || 'index';
@@ -631,12 +812,12 @@ function FloatingTabBar({ state, navigation }: any) {
 
   // Immediately restore expanded 5-button bar when moving to a non-minimizing profile
   useEffect(() => {
-    if (!profile.canMinimize && isMinimizedRef.current) {
+    if ((!profile.canMinimize || showDesktopSidebar) && isMinimizedRef.current) {
       isMinimizedRef.current = false;
       setIsMinimized(false);
       if (!isWeb) collapseAnim.setValue(0);
     }
-  }, [isWeb, profile.canMinimize, collapseAnim]);
+  }, [isWeb, profile.canMinimize, showDesktopSidebar, collapseAnim]);
 
   // Reset scroll baselines on tab switch so reusing a scroll view never triggers a false minimize
   useEffect(() => {
@@ -646,7 +827,7 @@ function FloatingTabBar({ state, navigation }: any) {
 
   // Optional listener for future native iOS/Android builds
   useEffect(() => {
-    if (!profile.canMinimize) return;
+    if (!profile.canMinimize || showDesktopSidebar) return;
     const handler = (rawY: number) => {
       const p = profileRef.current;
       const y = Math.max(0, rawY);
@@ -669,7 +850,7 @@ function FloatingTabBar({ state, navigation }: any) {
         (fn: any) => fn !== handler
       );
     };
-  }, [profile.canMinimize, minimizeBar]);
+  }, [profile.canMinimize, showDesktopSidebar, minimizeBar]);
 
   // Web PWA global capture-phase listener using device-specific thresholds from profileRef
   useEffect(() => {
@@ -677,6 +858,7 @@ function FloatingTabBar({ state, navigation }: any) {
       !isWeb ||
       !viewport.ready ||
       !profile.canMinimize ||
+      showDesktopSidebar ||
       typeof window === 'undefined' ||
       typeof document === 'undefined'
     ) {
@@ -746,16 +928,16 @@ function FloatingTabBar({ state, navigation }: any) {
     return () => {
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [isWeb, viewport.ready, profile.canMinimize, minimizeBar]);
+  }, [isWeb, viewport.ready, profile.canMinimize, showDesktopSidebar, minimizeBar]);
+
+  // WEB DESKTOP: Render Upwork-style fixed left sidebar rail
+  if (showDesktopSidebar) {
+    return <DesktopSidebarRail state={state} navigation={navigation} />;
+  }
 
   const isTop = profile.positionMode === 'top';
-  const isDesktop = profile.tier === 'desktop';
   const showMinimized = profile.canMinimize && isMinimized;
-  const shellKeySuffix = isDesktop
-    ? isHomeRoute
-      ? 'home-top'
-      : 'other-top'
-    : profile.positionMode;
+  const shellKeySuffix = profile.positionMode;
 
   const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
     <View
@@ -825,11 +1007,10 @@ function FloatingTabBar({ state, navigation }: any) {
     );
   });
 
-  // WEB PWA: Plain View + CSS transition (keyed so switching Home <-> other tabs snaps cleanly without flying across the logo)
+  // WEB PWA (Mobile / Tablet): Plain View + CSS transition (UNCHANGED)
   if (isWeb) {
     const shellPositionStyle = viewport.ready
       ? {
-          ...(isDesktop ? { position: 'fixed' as any } : {}),
           ...(isTop
             ? { top: profile.webTopCss as any, bottom: 'auto' as any }
             : { bottom: profile.webBottomCss as any, top: 'auto' as any }),
@@ -945,7 +1126,7 @@ function FloatingTabBar({ state, navigation }: any) {
     );
   }
 
-  // NATIVE iOS / Android: Smooth React Native Animated interpolation
+  // NATIVE iOS / Android: Smooth React Native Animated interpolation (UNCHANGED)
   const animatedWidth = profile.canMinimize
     ? collapseAnim.interpolate({
         inputRange: [0, 1],
@@ -1062,7 +1243,13 @@ function FloatingTabBar({ state, navigation }: any) {
 }
 
 function TabsInner() {
+  const { colors } = useTheme();
+  const viewport = useViewportSize();
+  const isTouchWeb = useIsTouchWeb();
   const [, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
+
+  const showDesktopSidebar =
+    Platform.OS === 'web' && viewport.ready && !isTouchWeb && viewport.width >= 1024;
 
   useEffect(() => {
     const unsubscribe = g.CatDoesStore.subscribe((newRole: 'buyer' | 'seller') => {
@@ -1096,24 +1283,42 @@ function TabsInner() {
     }
   }, []);
 
-  const renderTabBar = useCallback((props: any) => <FloatingTabBar {...props} />, []);
+  const renderTabBar = useCallback(
+    (props: any) => (
+      <FloatingTabBar
+        {...props}
+        viewport={viewport}
+        isTouchWeb={isTouchWeb}
+        showDesktopSidebar={showDesktopSidebar}
+      />
+    ),
+    [viewport, isTouchWeb, showDesktopSidebar]
+  );
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarShowLabel: false,
-      }}
-      tabBar={renderTabBar}
+    <View
+      style={[
+        styles.layoutRoot,
+        { backgroundColor: colors.bg },
+        showDesktopSidebar && styles.layoutRootDesktopWeb,
+      ]}
     >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="inbox" />
-      <Tabs.Screen name="search" />
-      <Tabs.Screen name="orders" />
-      <Tabs.Screen name="two" />
-      <Tabs.Screen name="explore" options={{ href: null }} />
-      <Tabs.Screen name="edit-service" options={{ href: null }} />
-    </Tabs>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarShowLabel: false,
+        }}
+        tabBar={renderTabBar}
+      >
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="inbox" />
+        <Tabs.Screen name="search" />
+        <Tabs.Screen name="orders" />
+        <Tabs.Screen name="two" />
+        <Tabs.Screen name="explore" options={{ href: null }} />
+        <Tabs.Screen name="edit-service" options={{ href: null }} />
+      </Tabs>
+    </View>
   );
 }
 
@@ -1126,6 +1331,84 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  layoutRoot: {
+    flex: 1,
+    width: '100%',
+  },
+  layoutRootDesktopWeb: {
+    paddingLeft: SIDEBAR_WIDTH,
+    ...Platform.select({ web: { boxSizing: 'border-box' as any }, default: {} }),
+  },
+
+  // Upwork-Style Web Desktop Left Sidebar Rail
+  sidebarRail: {
+    borderRightWidth: 1,
+    paddingTop: 18,
+    paddingBottom: 20,
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  sidebarLogoBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: '#FDCB02',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  sidebarLogoTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 23,
+    fontWeight: '700',
+    color: '#18181B',
+    letterSpacing: -0.6,
+    lineHeight: 26,
+  },
+  sidebarNavList: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 6,
+  },
+  sidebarItem: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 2,
+  },
+  sidebarIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  sidebarBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    backgroundColor: '#FF4D79',
+    minWidth: 15,
+    height: 15,
+    borderRadius: 7.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    paddingHorizontal: 3,
+    zIndex: 10,
+  },
+  sidebarLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 11,
+    lineHeight: 14,
+    textAlign: 'center',
+    letterSpacing: -0.1,
+  },
+
+  // Mobile / Tablet / Native Floating Tab Bar (UNCHANGED)
   barShell: {
     position: 'absolute',
     borderWidth: 1,
