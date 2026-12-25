@@ -1,8 +1,9 @@
-// app/(for-clients)/how-to-hire.tsx (Standalone Page: How to hire — Short Copy & Visual-First Layout)
+// app/(for-clients)/how-to-hire.tsx (Upwork Desktop UI/UX — Clean Light Layout, Medium-Weight Neo-Grotesque Typography, Thin-Line SVG Icons, Standalone Page)
 import { router } from 'expo-router';
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import {
   Platform,
+  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -13,30 +14,131 @@ import {
 } from 'react-native';
 import { useTheme } from '../../theme';
 
-const serifAccent = Platform.select({
-  web: { fontFamily: 'Georgia, "Times New Roman", serif' } as any,
-  ios: { fontFamily: 'Georgia' },
-  android: { fontFamily: 'serif' },
-  default: {},
+const FONT_SANS = Platform.select({
+  web: '"Neue Montreal", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
+  default: undefined,
 });
 
-const webBg = (css: string) =>
-  Platform.OS === 'web' ? ({ backgroundImage: css } as any) : null;
+const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
+
+function ThinIcon({
+  name,
+  color,
+  size = 20,
+}: {
+  name: 'search' | 'check' | 'shield' | 'message' | 'arrowRight' | 'star' | 'clock' | 'plus' | 'minus';
+  color: string;
+  size?: number;
+}) {
+  if (Platform.OS !== 'web') {
+    const map: Record<string, string> = {
+      search: '○',
+      check: '✓',
+      shield: '◆',
+      message: '□',
+      arrowRight: '→',
+      star: '★',
+      clock: '◷',
+      plus: '+',
+      minus: '−',
+    };
+    return <Text style={{ color, fontSize: size - 2, fontWeight: '500' }}>{map[name] || '•'}</Text>;
+  }
+
+  const p = (d: string, key: string) => createElement('path' as any, { key, d });
+  const c = (cx: number, cy: number, r: number, key: string) =>
+    createElement('circle' as any, { key, cx, cy, r });
+
+  const shapes: Record<string, any[]> = {
+    search: [c(11, 11, 7, '1'), p('M20 20l-3.5-3.5', '2')],
+    check: [p('M20 6L9 17l-5-5', '1')],
+    shield: [
+      p('M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z', '1'),
+      p('M9.5 12.2l1.7 1.7 3.4-3.6', '2'),
+    ],
+    message: [p('M21 12a8.5 8.5 0 0 1-12.5 7.5L3 21l1.5-5.2A8.5 8.5 0 1 1 21 12z', '1')],
+    arrowRight: [p('M5 12h14', '1'), p('M13 6l6 6-6 6', '2')],
+    star: [p('M12 3l2.7 5.5 6 .9-4.3 4.2 1 6L12 16.8 6.6 19.6l1-6-4.3-4.2 6-.9L12 3z', '1')],
+    clock: [c(12, 12, 9, '1'), p('M12 7v5l3 2', '2')],
+    plus: [p('M12 5v14', '1'), p('M5 12h14', '2')],
+    minus: [p('M5 12h14', '1')],
+  };
+
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 1.6,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flexShrink: 0 },
+    },
+    shapes[name]
+  );
+}
+
+const STEPS = [
+  {
+    id: 'post',
+    title: 'Post a job or search',
+    desc: 'Share what you need for free, or browse pros across 15 categories.',
+    cta: 'Post a job',
+    route: '/post-brief',
+  },
+  {
+    id: 'compare',
+    title: 'Compare & pick a pro',
+    desc: 'Check ratings, work photos, and verified badges side by side.',
+    cta: 'Browse pros',
+    route: '/(tabs)/search',
+  },
+  {
+    id: 'book',
+    title: 'Chat & get it done',
+    desc: 'Message in-app or tap WhatsApp Direct on Pro profiles.',
+    cta: 'See packages',
+    route: '/service-list',
+  },
+];
+
+const FAQS = [
+  {
+    q: 'Is it free for buyers?',
+    a: 'Yes. Posting jobs, browsing profiles, and comparing quotes cost nothing.',
+  },
+  {
+    q: 'How do I check if a pro is verified?',
+    a: 'Pro profiles with SSM, ACRA, or CIDB approved by our admin show a Verified badge.',
+  },
+  {
+    q: 'Can I message providers on WhatsApp?',
+    a: 'Yes, Pro profiles include a WhatsApp Direct button. All others use in-app chat.',
+  },
+];
 
 export default function HowToHireScreen() {
   const { colors, isDark } = useTheme();
   const { width: rawWidth } = useWindowDimensions();
-  const width = rawWidth > 0 ? rawWidth : 390;
-  const isDesktop = width >= 920;
-  const isTablet = width >= 640;
-  const padH = isDesktop ? 32 : 16;
+  const width = rawWidth > 0 ? rawWidth : 1200;
+  const isDesktop = width >= 960;
+  const isTablet = width >= 680;
+  const padH = isDesktop ? 40 : 20;
+
+  const [activeStep, setActiveStep] = useState(0);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const pageBg = isDark ? colors.bg : '#FFFFFF';
   const surfaceBg = isDark ? colors.surface : '#FFFFFF';
-  const subtleBg = isDark ? '#18181B' : '#F8FAFC';
+  const softBg = isDark ? '#18181B' : '#F7F7F7';
+  const warmBg = isDark ? '#1F1D14' : '#FFFDF2';
   const hairline = isDark ? colors.border : '#E5E7EB';
   const primaryText = isDark ? colors.text : '#18181B';
-  const secondaryText = isDark ? colors.textSecondary : '#52525B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const accentText = isDark ? '#FDCB02' : '#A16207';
 
   const renderGrid = (nodes: React.ReactNode[], cols: number, gap: number) => {
     if (Platform.OS === 'web' && cols > 1) {
@@ -49,7 +151,7 @@ export default function HowToHireScreen() {
             gap: `${gap}px`,
             width: '100%',
             boxSizing: 'border-box',
-            alignItems: 'stretch',
+            alignItems: 'start',
           },
         },
         nodes
@@ -60,39 +162,52 @@ export default function HowToHireScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: pageBg }]}>
-      {/* Top Bar (No tab switcher — standalone page) */}
+      {/* Upwork-style flat desktop top bar */}
       <View
         style={[
           styles.topBar,
-          {
-            backgroundColor: isDark ? colors.surface : '#FFFFFF',
-            borderBottomColor: hairline,
-            paddingHorizontal: padH,
-          },
+          { backgroundColor: pageBg, borderBottomColor: hairline, paddingHorizontal: padH },
         ]}
       >
         <View style={styles.maxWrapRow}>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            style={[styles.backBtn, { borderColor: colors.borderStrong, backgroundColor: surfaceBg }]}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-          >
-            <Text style={[styles.backBtnTxt, { color: primaryText }]}>‹ Back</Text>
-          </TouchableOpacity>
+          <View style={styles.topLeftGroup}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.replace('/(tabs)')}
+              style={webStyle({ cursor: 'pointer' })}
+            >
+              <Text style={[styles.brandMark, { color: primaryText }]}>
+                5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+              </Text>
+            </TouchableOpacity>
+            <View style={[styles.topDivider, { backgroundColor: hairline }]} />
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+              style={webStyle({ cursor: 'pointer' })}
+            >
+              <Text style={[styles.backLink, { color: secondaryText }]}>← Back</Text>
+            </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity activeOpacity={0.8} onPress={() => router.replace('/(tabs)')}>
-            <Text style={[styles.brandMark, { color: primaryText }]}>
-              5minute<Text style={{ color: '#FDCB02' }}>.</Text>
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={styles.topCtaBtn}
-            onPress={() => router.push('/post-brief')}
-          >
-            <Text style={styles.topCtaTxt}>Post a job</Text>
-          </TouchableOpacity>
+          <View style={styles.topRightGroup}>
+            {isTablet && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => router.push('/(tabs)/search')}
+                style={[styles.topTextBtn, webStyle({ cursor: 'pointer' })]}
+              >
+                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>Browse pros</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[styles.pillPrimarySm, webStyle({ cursor: 'pointer' })]}
+              onPress={() => router.push('/post-brief')}
+            >
+              <Text style={styles.pillPrimarySmTxt}>Post a job</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -101,249 +216,354 @@ export default function HowToHireScreen() {
         contentContainerStyle={[styles.scrollBody, { paddingHorizontal: padH }]}
       >
         <View style={styles.maxWrap}>
-          {/* Hero: Split Visual */}
+          {/* 1. Hero — Bright, airy, 50/50 split on pure white */}
+          <View style={[styles.heroWrap, isDesktop && styles.heroWrapDesktop]}>
+            <View style={styles.heroLeft}>
+              <Text style={[styles.heroLabel, { color: accentText }]}>How to hire</Text>
+              <Text
+                style={[
+                  styles.heroH1,
+                  isDesktop && styles.heroH1Desktop,
+                  { color: primaryText },
+                ]}
+              >
+                Choose your way to get work done
+              </Text>
+              <Text style={[styles.heroLead, { color: secondaryText }]}>
+                Post a job or pick a fixed package across Malaysia & Singapore. Free for buyers.
+              </Text>
+              <View style={styles.heroBtnRow}>
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
+                  onPress={() => router.push('/post-brief')}
+                >
+                  <Text style={styles.pillPrimaryTxt}>Get started</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[
+                    styles.pillOutline,
+                    { borderColor: primaryText },
+                    webStyle({ cursor: 'pointer' }),
+                  ]}
+                  onPress={() => router.push('/service-list')}
+                >
+                  <Text style={[styles.pillOutlineTxt, { color: primaryText }]}>
+                    Browse packages
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Right Visual Stage (clean neutral container, crisp floating card) */}
+            <View
+              style={[
+                styles.heroVisualBox,
+                { backgroundColor: warmBg, borderColor: hairline },
+                webStyle({
+                  backgroundImage: isDark
+                    ? 'radial-gradient(circle at 75% 25%, rgba(253,203,2,0.14), transparent 55%)'
+                    : 'radial-gradient(circle at 75% 25%, rgba(253,203,2,0.22), transparent 58%), linear-gradient(135deg, #FFFDF2 0%, #F7F7F7 100%)',
+                }),
+              ]}
+            >
+              <View
+                style={[
+                  styles.mockCard,
+                  { backgroundColor: surfaceBg, borderColor: hairline },
+                  !isDark && styles.softShadow,
+                ]}
+              >
+                <View style={styles.rowBetween}>
+                  <View style={[styles.softTag, { backgroundColor: isDark ? '#14291E' : '#ECFDF5' }]}>
+                    <Text style={[styles.softTagTxt, { color: isDark ? '#86EFAC' : '#15803D' }]}>
+                      3 quotes received
+                    </Text>
+                  </View>
+                  <Text style={[styles.metaMuted, { color: secondaryText }]}>2 min ago</Text>
+                </View>
+
+                <Text style={[styles.mockTitle, { color: primaryText }]}>
+                  Aircond Chemical Wash
+                </Text>
+                <Text style={[styles.mockSub, { color: secondaryText }]}>
+                  Johor Bahru · 3 units · Fixed budget
+                </Text>
+
+                <View style={[styles.hairlineDivider, { backgroundColor: hairline }]} />
+
+                <View style={styles.rowBetween}>
+                  <View style={styles.rowGap10}>
+                    <View style={styles.avatarCircle}>
+                      <Text style={styles.avatarTxt}>MC</Text>
+                    </View>
+                    <View>
+                      <Text style={[styles.mockProName, { color: primaryText }]}>Master Cool</Text>
+                      <Text style={[styles.metaMuted, { color: secondaryText }]}>
+                        ★ 4.9 · Verified
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.waPill}>
+                    <Text style={styles.waPillTxt}>WhatsApp</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View
+                style={[
+                  styles.floatingPill,
+                  { backgroundColor: surfaceBg, borderColor: hairline },
+                  !isDark && styles.softShadow,
+                ]}
+              >
+                <ThinIcon name="shield" color={accentText} size={16} />
+                <Text style={[styles.floatingPillTxt, { color: primaryText }]}>
+                  7-day payment hold
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 2. How it works — Upwork 3-column interactive row */}
+          <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
+            <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
+              How it works
+            </Text>
+
+            {renderGrid(
+              STEPS.map((step, idx) => {
+                const isActive = idx === activeStep;
+                const hoverProps = webStyle({
+                  onMouseEnter: () => setActiveStep(idx),
+                });
+
+                return (
+                  <View key={step.id} style={styles.stepCol} {...hoverProps}>
+                    <Pressable
+                      onPress={() => setActiveStep(idx)}
+                      style={[
+                        styles.stepVisual,
+                        {
+                          backgroundColor:
+                            idx === 0 ? warmBg : idx === 1 ? (isDark ? '#1E1E22' : '#F3F4F6') : softBg,
+                          borderColor: isActive ? '#FDCB02' : hairline,
+                          borderWidth: isActive ? 1.5 : 1,
+                        },
+                        webStyle({
+                          cursor: 'pointer',
+                          transition: 'border-color 160ms ease, transform 160ms ease',
+                          transform: isActive ? [{ translateY: -2 }] : [{ translateY: 0 }],
+                        }),
+                      ]}
+                    >
+                      {idx === 0 && (
+                        <View style={styles.visCenter}>
+                          <Text style={[styles.visBrand, { color: primaryText }]}>
+                            5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+                          </Text>
+                          <View
+                            style={[
+                              styles.visSearchBar,
+                              { backgroundColor: surfaceBg, borderColor: hairline },
+                            ]}
+                          >
+                            <ThinIcon name="search" color={secondaryText} size={15} />
+                            <Text style={[styles.visSearchTxt, { color: secondaryText }]}>
+                              Aircond, cleaning, repair...
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+
+                      {idx === 1 && (
+                        <View style={styles.visStack}>
+                          {[
+                            { init: 'MC', name: 'Master Cool', price: 'MYR 120', dark: false },
+                            { init: 'CP', name: 'CleanPro JB', price: 'MYR 95', dark: true },
+                          ].map((p) => (
+                            <View
+                              key={p.init}
+                              style={[
+                                styles.visMiniRow,
+                                { backgroundColor: surfaceBg, borderColor: hairline },
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  styles.avatarSm,
+                                  { backgroundColor: p.dark ? '#18181B' : '#FDCB02' },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.avatarSmTxt,
+                                    { color: p.dark ? '#FDCB02' : '#18181B' },
+                                  ]}
+                                >
+                                  {p.init}
+                                </Text>
+                              </View>
+                              <Text style={[styles.visMiniName, { color: primaryText }]}>
+                                {p.name}
+                              </Text>
+                              <Text style={[styles.visMiniPrice, { color: primaryText }]}>
+                                {p.price}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {idx === 2 && (
+                        <View
+                          style={[
+                            styles.visConfirmCard,
+                            { backgroundColor: surfaceBg, borderColor: hairline },
+                          ]}
+                        >
+                          <View style={styles.visCheckCircle}>
+                            <ThinIcon name="check" color="#15803D" size={18} />
+                          </View>
+                          <Text style={[styles.visConfirmTitle, { color: primaryText }]}>
+                            Booking confirmed
+                          </Text>
+                          <Text style={[styles.metaMuted, { color: secondaryText }]}>
+                            Direct chat unlocked
+                          </Text>
+                        </View>
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => setActiveStep(idx)}
+                      style={[styles.stepTitleWrap, webStyle({ cursor: 'pointer' })]}
+                    >
+                      <Text style={[styles.h3, { color: primaryText }]}>{step.title}</Text>
+                    </Pressable>
+
+                    <Text style={[styles.bodyMuted, { color: secondaryText }]}>{step.desc}</Text>
+
+                    {isActive && (
+                      <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={[styles.pillPrimaryFull, webStyle({ cursor: 'pointer' })]}
+                        onPress={() => router.push(step.route as any)}
+                      >
+                        <Text style={styles.pillPrimarySmTxt}>{step.cta}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              }),
+              isTablet ? 3 : 1,
+              24
+            )}
+          </View>
+
+          {/* 3. Trust & Protection — Upwork 50/50 light gray rounded showcase */}
           <View
             style={[
-              styles.heroCard,
-              isDesktop && styles.heroCardDesktop,
-              webBg(
-                'radial-gradient(circle at 82% 24%, rgba(253,203,2,0.22), transparent 48%), linear-gradient(130deg, #0F0F12 0%, #18181B 58%, #211D12 100%)'
-              ),
+              styles.splitBanner,
+              isDesktop && styles.splitBannerDesktop,
+              { backgroundColor: softBg, borderColor: hairline },
             ]}
           >
-            <View pointerEvents="none" style={styles.heroGlow} />
-            <View style={[styles.heroSplit, isDesktop && styles.heroSplitDesktop]}>
-              <View style={styles.heroLeft}>
-                <View style={styles.eyebrow}>
-                  <View style={styles.eyebrowDot} />
-                  <Text style={styles.eyebrowTxt}>HOW TO HIRE</Text>
-                </View>
-                <Text style={[styles.heroTitle, isDesktop && styles.heroTitleDesktop]}>
-                  Hire local pros,{' '}
-                  <Text style={[styles.heroAccent, serifAccent]}>the easy way.</Text>
-                </Text>
-                <Text style={styles.heroSub}>
-                  Post a job or pick a package. Free for all buyers.
-                </Text>
-                <View style={styles.btnRow}>
-                  <TouchableOpacity
-                    activeOpacity={0.88}
-                    style={styles.btnGold}
-                    onPress={() => router.push('/post-brief')}
-                  >
-                    <Text style={styles.btnGoldTxt}>Post a job</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    activeOpacity={0.82}
-                    style={styles.btnGhostLight}
-                    onPress={() => router.push('/(tabs)/search')}
-                  >
-                    <Text style={styles.btnGhostLightTxt}>Browse pros</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+            <View style={styles.splitCol}>
+              <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
+                Simple, transparent, and safe
+              </Text>
+              <Text style={[styles.bodyLead, { color: secondaryText }]}>
+                Everything you need to hire locally with confidence.
+              </Text>
+            </View>
 
-              {/* Hero Visual Mockup */}
-              <View style={styles.heroVisualStage}>
-                <View style={styles.heroBackPlate} />
-                <View style={styles.heroMockCard}>
-                  <View style={styles.mockRowBetween}>
-                    <View style={styles.greenPill}>
-                      <Text style={styles.greenPillTxt}>● 3 QUOTES READY</Text>
-                    </View>
-                    <Text style={styles.mockMuted}>2m ago</Text>
+            <View style={styles.splitCol}>
+              {[
+                { icon: 'check' as const, title: 'RM 0 buyer fee', sub: 'Post jobs and browse profiles for free.' },
+                { icon: 'shield' as const, title: 'Verified licenses', sub: 'SSM, ACRA, and CIDB checked by admin.' },
+                { icon: 'clock' as const, title: '7-day payment hold', sub: 'Protected on every fixed-price package.' },
+              ].map((item, i, arr) => (
+                <View
+                  key={item.title}
+                  style={[
+                    styles.trustRow,
+                    i < arr.length - 1 && { borderBottomWidth: 1, borderBottomColor: hairline },
+                  ]}
+                >
+                  <View style={[styles.trustIconBox, { backgroundColor: surfaceBg, borderColor: hairline }]}>
+                    <ThinIcon name={item.icon} color={accentText} size={18} />
                   </View>
-                  <Text style={styles.mockCardTitle}>Aircond Chemical Wash</Text>
-                  <Text style={styles.mockCardMeta}>📍 Johor Bahru · 3 Units</Text>
-                  <View style={styles.mockDivider} />
-                  <View style={styles.mockRowBetween}>
-                    <View style={styles.mockProMini}>
-                      <View style={styles.avatarGold}>
-                        <Text style={styles.avatarGoldTxt}>MC</Text>
-                      </View>
-                      <View>
-                        <Text style={styles.mockProName}>Master Cool</Text>
-                        <Text style={styles.mockProRating}>★ 4.9 · ✓ Verified</Text>
-                      </View>
-                    </View>
-                    <View style={styles.waPill}>
-                      <Text style={styles.waPillTxt}>WhatsApp</Text>
-                    </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.trustTitle, { color: primaryText }]}>{item.title}</Text>
+                    <Text style={[styles.bodyMuted, { color: secondaryText }]}>{item.sub}</Text>
                   </View>
                 </View>
-                <View style={styles.floatBadge}>
-                  <Text style={styles.floatBadgeTxt}>🛡️ 7-day payment hold</Text>
-                </View>
-              </View>
+              ))}
             </View>
           </View>
 
-          {/* 3 Visual Steps */}
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: primaryText }]}>3 simple steps</Text>
-            {renderGrid(
-              [
-                // Step 1
-                <View
-                  key="s1"
-                  style={[styles.visualCard, { backgroundColor: surfaceBg, borderColor: hairline }]}
-                >
-                  <View
-                    style={[
-                      styles.artBox,
-                      { backgroundColor: '#FEF08A' },
-                      webBg(
-                        'radial-gradient(circle at 24% 28%, #FDE047, transparent 58%), linear-gradient(135deg, #FEF08A 0%, #FFFBEB 100%)'
-                      ),
-                    ]}
-                  >
-                    <View style={styles.artSearchBar}>
-                      <Text style={styles.artSearchIcon}>🔍</Text>
-                      <Text style={styles.artSearchTxt}>Aircond, plumber...</Text>
-                      <View style={styles.artSearchDot}>
-                        <Text style={styles.artSearchDotTxt}>→</Text>
-                      </View>
-                    </View>
-                    <View style={styles.artMiniChips}>
-                      <View style={styles.artChipWhite}>
-                        <Text style={styles.artChipTxt}>RM 0 · Free</Text>
-                      </View>
-                      <View style={styles.artChipWhite}>
-                        <Text style={styles.artChipTxt}>15 categories</Text>
-                      </View>
-                    </View>
-                  </View>
-                  <View style={styles.visualCardBody}>
-                    <Text style={styles.stepNum}>01</Text>
-                    <Text style={[styles.cardTitle, { color: primaryText }]}>Post or search</Text>
-                    <Text style={[styles.cardSub, { color: secondaryText }]}>
-                      Share your job for free or browse nearby pros.
-                    </Text>
-                  </View>
-                </View>,
+          {/* 4. Minimalist 2-column FAQ (classic Upwork desktop pattern) */}
+          <View
+            style={[
+              styles.faqSection,
+              isDesktop && styles.faqSectionDesktop,
+              { borderTopColor: hairline },
+            ]}
+          >
+            <View style={styles.faqLeft}>
+              <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
+                Frequently asked questions
+              </Text>
+            </View>
 
-                // Step 2
-                <View
-                  key="s2"
-                  style={[styles.visualCard, { backgroundColor: surfaceBg, borderColor: hairline }]}
-                >
+            <View style={styles.faqRight}>
+              {FAQS.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
                   <View
+                    key={item.q}
                     style={[
-                      styles.artBox,
-                      { backgroundColor: '#18181B' },
-                      webBg(
-                        'radial-gradient(circle at 80% 20%, rgba(253,203,2,0.22), transparent 52%), linear-gradient(135deg, #141417 0%, #1F1F26 100%)'
-                      ),
+                      styles.faqItem,
+                      { borderBottomColor: hairline },
+                      idx === 0 && { borderTopWidth: 1, borderTopColor: hairline },
                     ]}
                   >
-                    <View style={styles.artCompareStack}>
-                      <View style={styles.artCompareRow}>
-                        <View style={styles.avatarGoldSm}>
-                          <Text style={styles.avatarGoldTxtSm}>MC</Text>
-                        </View>
-                        <Text style={styles.artCompareName}>★ 4.9 · ✓ Pro</Text>
-                        <Text style={styles.artComparePrice}>RM 120</Text>
-                      </View>
-                      <View style={[styles.artCompareRow, { opacity: 0.85, transform: [{ translateX: 8 }] }]}>
-                        <View style={styles.avatarDarkSm}>
-                          <Text style={styles.avatarDarkTxtSm}>KP</Text>
-                        </View>
-                        <Text style={styles.artCompareName}>★ 4.8 · Verified</Text>
-                        <Text style={styles.artComparePrice}>RM 110</Text>
-                      </View>
-                    </View>
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      style={[styles.faqTrigger, webStyle({ cursor: 'pointer' })]}
+                      onPress={() => setOpenFaq(isOpen ? null : idx)}
+                    >
+                      <Text style={[styles.faqQ, { color: primaryText }]}>{item.q}</Text>
+                      <ThinIcon
+                        name={isOpen ? 'minus' : 'plus'}
+                        color={primaryText}
+                        size={18}
+                      />
+                    </TouchableOpacity>
+                    {isOpen && (
+                      <Text style={[styles.faqA, { color: secondaryText }]}>{item.a}</Text>
+                    )}
                   </View>
-                  <View style={styles.visualCardBody}>
-                    <Text style={styles.stepNum}>02</Text>
-                    <Text style={[styles.cardTitle, { color: primaryText }]}>Compare & pick</Text>
-                    <Text style={[styles.cardSub, { color: secondaryText }]}>
-                      Check ratings, photos, and verified badges.
-                    </Text>
-                  </View>
-                </View>,
-
-                // Step 3
-                <View
-                  key="s3"
-                  style={[styles.visualCard, { backgroundColor: surfaceBg, borderColor: hairline }]}
-                >
-                  <View
-                    style={[
-                      styles.artBox,
-                      { backgroundColor: '#ECFDF5' },
-                      webBg(
-                        'radial-gradient(circle at 20% 80%, rgba(34,197,94,0.20), transparent 55%), linear-gradient(135deg, #F0FDF4 0%, #FEFCE8 100%)'
-                      ),
-                    ]}
-                  >
-                    <View style={styles.artDoneCard}>
-                      <View style={styles.doneCircle}>
-                        <Text style={styles.doneCheck}>✓</Text>
-                      </View>
-                      <Text style={styles.doneTitle}>Booked!</Text>
-                      <View style={styles.waPill}>
-                        <Text style={styles.waPillTxt}>Chat on WhatsApp</Text>
-                      </View>
-                    </View>
-                  </View>
-                  <View style={styles.visualCardBody}>
-                    <Text style={styles.stepNum}>03</Text>
-                    <Text style={[styles.cardTitle, { color: primaryText }]}>Chat & get it done</Text>
-                    <Text style={[styles.cardSub, { color: secondaryText }]}>
-                      Message in-app or WhatsApp directly.
-                    </Text>
-                  </View>
-                </View>,
-              ],
-              isTablet ? 3 : 1,
-              18
-            )}
+                );
+              })}
+            </View>
           </View>
 
-          {/* 3 Visual Trust Highlights */}
-          <View style={styles.section}>
-            {renderGrid(
-              [
-                { big: 'RM 0', title: 'Free for buyers', sub: 'No fee to post or browse.' },
-                { big: '✓ PRO', title: 'Checked pros', sub: 'SSM, ACRA & CIDB reviewed.' },
-                { big: '7 Days', title: 'Safe payment hold', sub: 'Protected on fixed packages.' },
-              ].map((t) => (
-                <View
-                  key={t.title}
-                  style={[styles.trustTile, { backgroundColor: subtleBg, borderColor: hairline }]}
-                >
-                  <Text style={styles.trustBig}>{t.big}</Text>
-                  <Text style={[styles.cardTitle, { color: primaryText }]}>{t.title}</Text>
-                  <Text style={[styles.cardSub, { color: secondaryText }]}>{t.sub}</Text>
-                </View>
-              )),
-              isTablet ? 3 : 1,
-              16
-            )}
-          </View>
-
-          {/* Compact Bottom CTA */}
+          {/* 5. Bottom CTA Banner */}
           <View style={[styles.bottomCta, isTablet && styles.bottomCtaRow]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.bottomCtaTitle}>Ready to hire?</Text>
-              <Text style={styles.bottomCtaSub}>Start in less than 2 minutes.</Text>
+              <Text style={styles.bottomCtaTitle}>Ready to get started?</Text>
+              <Text style={styles.bottomCtaSub}>Post your first job in under 2 minutes.</Text>
             </View>
-            <View style={styles.btnRow}>
-              <TouchableOpacity
-                activeOpacity={0.88}
-                style={styles.btnGold}
-                onPress={() => router.push('/post-brief')}
-              >
-                <Text style={styles.btnGoldTxt}>Post a job</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                style={styles.btnGhostLight}
-                onPress={() => router.push('/service-list')}
-              >
-                <Text style={styles.btnGhostLightTxt}>See packages</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              activeOpacity={0.88}
+              style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
+              onPress={() => router.push('/post-brief')}
+            >
+              <Text style={styles.pillPrimaryTxt}>Post a job</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
@@ -353,287 +573,299 @@ export default function HowToHireScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  topBar: { borderBottomWidth: 1, paddingVertical: 12 },
+  topBar: { height: 64, borderBottomWidth: 1, justifyContent: 'center' },
+  maxWrap: { width: '100%', maxWidth: 1200, alignSelf: 'center' },
   maxWrapRow: {
     width: '100%',
-    maxWidth: 1080,
+    maxWidth: 1200,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 16,
   },
-  maxWrap: { width: '100%', maxWidth: 1080, alignSelf: 'center' },
-  backBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    minWidth: 68,
-    alignItems: 'center',
-    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
-  },
-  backBtnTxt: { fontSize: 13, fontWeight: '700' },
-  brandMark: { fontSize: 22, fontWeight: '900', letterSpacing: -0.6 },
-  topCtaBtn: {
-    backgroundColor: '#FDCB02',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
-  },
-  topCtaTxt: { fontSize: 12.5, fontWeight: '800', color: '#18181B' },
+  topLeftGroup: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  topRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  brandMark: { fontFamily: FONT_SANS, fontSize: 23, fontWeight: '700', letterSpacing: -0.9 },
+  topDivider: { width: 1, height: 18 },
+  backLink: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500' },
+  topTextBtn: { paddingVertical: 6, paddingHorizontal: 4 },
+  topTextBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500' },
 
-  scrollBody: { paddingTop: 22, paddingBottom: 72 },
+  scrollBody: { paddingTop: 40, paddingBottom: 96 },
 
-  heroCard: {
-    backgroundColor: '#141416',
-    borderRadius: 22,
-    padding: 24,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  heroCardDesktop: { paddingHorizontal: 44, paddingVertical: 40, borderRadius: 24 },
-  heroGlow: {
-    position: 'absolute',
-    top: -100,
-    right: -80,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: 'rgba(253,203,2,0.14)',
-  },
-  heroSplit: { gap: 28, zIndex: 2 },
-  heroSplitDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  heroLeft: { flex: 1, minWidth: 0 },
-  eyebrow: {
+  // Hero
+  heroWrap: { gap: 36, alignItems: 'stretch' },
+  heroWrapDesktop: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    gap: 6,
-    marginBottom: 14,
+    justifyContent: 'space-between',
+    gap: 56,
+    paddingVertical: 16,
   },
-  eyebrowDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FDCB02' },
-  eyebrowTxt: { fontSize: 10, fontWeight: '800', color: '#E4E4E7', letterSpacing: 0.7 },
-  heroTitle: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    lineHeight: 36,
-    letterSpacing: -0.7,
-    marginBottom: 10,
+  heroLeft: { flex: 1.05, minWidth: 0 },
+  heroLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', marginBottom: 14 },
+  heroH1: {
+    fontFamily: FONT_SANS,
+    fontSize: 38,
+    fontWeight: '500',
+    lineHeight: 42,
+    letterSpacing: -1.2,
+    marginBottom: 18,
   },
-  heroTitleDesktop: { fontSize: 44, lineHeight: 50, letterSpacing: -1.1 },
-  heroAccent: { color: '#FDCB02', fontStyle: 'italic', fontWeight: '700' },
-  heroSub: { fontSize: 15.5, color: '#D4D4D8', lineHeight: 22, marginBottom: 22 },
-  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  btnGold: {
+  heroH1Desktop: {
+    fontSize: 56,
+    lineHeight: 60,
+    letterSpacing: -2,
+    marginBottom: 22,
+  },
+  heroLead: {
+    fontFamily: FONT_SANS,
+    fontSize: 17,
+    fontWeight: '400',
+    lineHeight: 25,
+    maxWidth: 480,
+    marginBottom: 28,
+  },
+  heroBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
+
+  // Upwork-style pill buttons
+  pillPrimary: {
     backgroundColor: '#FDCB02',
-    paddingHorizontal: 22,
-    paddingVertical: 11,
+    height: 46,
+    paddingHorizontal: 26,
     borderRadius: 999,
-    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  btnGoldTxt: { fontSize: 13.5, fontWeight: '800', color: '#18181B' },
-  btnGhostLight: {
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
+  pillPrimaryTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', color: '#18181B' },
+  pillPrimarySm: {
+    backgroundColor: '#FDCB02',
+    height: 38,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pillPrimarySmTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
+  pillPrimaryFull: {
+    backgroundColor: '#FDCB02',
+    height: 42,
     paddingHorizontal: 20,
-    paddingVertical: 11,
     borderRadius: 999,
-    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 14,
   },
-  btnGhostLightTxt: { fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' },
+  pillOutline: {
+    height: 46,
+    paddingHorizontal: 24,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pillOutlineTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600' },
 
-  heroVisualStage: {
-    width: '100%',
-    maxWidth: 340,
-    alignSelf: 'center',
+  // Hero right visual
+  heroVisualBox: {
+    flex: 0.95,
+    minHeight: 340,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
     position: 'relative',
-    paddingVertical: 14,
-    paddingHorizontal: 8,
   },
-  heroBackPlate: {
-    position: 'absolute',
-    top: 22,
-    left: 16,
-    right: 4,
-    bottom: 6,
-    borderRadius: 18,
-    backgroundColor: 'rgba(253,203,2,0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(253,203,2,0.35)',
-    transform: [{ rotate: '3deg' }],
-  },
-  heroMockCard: {
-    backgroundColor: '#FFFFFF',
+  mockCard: {
+    width: '100%',
+    maxWidth: 360,
     borderRadius: 16,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.28,
+    borderWidth: 1,
+    padding: 20,
+  },
+  softShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
     shadowRadius: 20,
-    elevation: 6,
+    elevation: 4,
   },
-  mockRowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  greenPill: { backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  greenPillTxt: { fontSize: 9.5, fontWeight: '900', color: '#15803D', letterSpacing: 0.3 },
-  mockMuted: { fontSize: 11, color: '#71717A', fontWeight: '600' },
-  mockCardTitle: { fontSize: 16, fontWeight: '800', color: '#18181B', marginTop: 10 },
-  mockCardMeta: { fontSize: 12, color: '#52525B', marginTop: 2 },
-  mockDivider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 12 },
-  mockProMini: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  avatarGold: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#FDCB02',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarGoldTxt: { fontSize: 12, fontWeight: '900', color: '#18181B' },
-  mockProName: { fontSize: 13, fontWeight: '800', color: '#18181B' },
-  mockProRating: { fontSize: 11, fontWeight: '700', color: '#15803D' },
-  waPill: { backgroundColor: '#25D366', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
-  waPillTxt: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
-  floatBadge: {
-    position: 'absolute',
-    top: 2,
-    right: 0,
-    backgroundColor: '#18181B',
-    borderWidth: 1,
-    borderColor: '#FDCB02',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  floatBadgeTxt: { fontSize: 10.5, fontWeight: '800', color: '#FDCB02' },
-
-  section: { marginTop: 34 },
-  sectionTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4, marginBottom: 16 },
-
-  visualCard: { borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
-  artBox: {
-    width: '100%',
-    aspectRatio: 16 / 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 18,
-    gap: 10,
-  },
-  visualCardBody: { padding: 18, gap: 4 },
-  stepNum: { fontSize: 12, fontWeight: '900', color: '#CA8A04', letterSpacing: 0.4 },
-  cardTitle: { fontSize: 17, fontWeight: '700', letterSpacing: -0.2 },
-  cardSub: { fontSize: 13.5, lineHeight: 19 },
-
-  artSearchBar: {
-    width: '100%',
-    maxWidth: 230,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    paddingLeft: 12,
-    paddingRight: 4,
-    paddingVertical: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  artSearchIcon: { fontSize: 13 },
-  artSearchTxt: { flex: 1, fontSize: 12, color: '#71717A', fontWeight: '600' },
-  artSearchDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#18181B',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  artSearchDotTxt: { color: '#FDCB02', fontSize: 12, fontWeight: '900' },
-  artMiniChips: { flexDirection: 'row', gap: 6 },
-  artChipWhite: {
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  artChipTxt: { fontSize: 10.5, fontWeight: '700', color: '#18181B' },
-
-  artCompareStack: { width: '100%', maxWidth: 230, gap: 8 },
-  artCompareRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    gap: 8,
-  },
-  avatarGoldSm: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#FDCB02',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarGoldTxtSm: { fontSize: 10, fontWeight: '900', color: '#18181B' },
-  avatarDarkSm: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#18181B',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarDarkTxtSm: { fontSize: 10, fontWeight: '900', color: '#FDCB02' },
-  artCompareName: { flex: 1, fontSize: 11.5, fontWeight: '700', color: '#18181B' },
-  artComparePrice: { fontSize: 11.5, fontWeight: '900', color: '#15803D' },
-
-  artDoneCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    alignItems: 'center',
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  doneCircle: {
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  rowGap10: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  softTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  softTagTxt: { fontFamily: FONT_SANS, fontSize: 11.5, fontWeight: '600' },
+  metaMuted: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '400' },
+  mockTitle: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '500', letterSpacing: -0.3, marginTop: 14 },
+  mockSub: { fontFamily: FONT_SANS, fontSize: 13.5, marginTop: 4 },
+  hairlineDivider: { height: 1, width: '100%', marginVertical: 16 },
+  avatarCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#FDCB02',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  doneCheck: { fontSize: 18, fontWeight: '900', color: '#15803D' },
-  doneTitle: { fontSize: 14, fontWeight: '800', color: '#18181B' },
+  avatarTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '700', color: '#18181B' },
+  mockProName: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
+  waPill: { backgroundColor: '#25D366', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  waPillTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#FFFFFF' },
+  floatingPill: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  floatingPillTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
 
-  trustTile: { borderRadius: 16, borderWidth: 1, padding: 20, gap: 4 },
-  trustBig: { fontSize: 26, fontWeight: '900', color: '#FDCB02', letterSpacing: -0.6, marginBottom: 4 },
+  // Sections & Typography
+  section: { marginTop: 56 },
+  sectionDesktop: { marginTop: 84 },
+  h2: {
+    fontFamily: FONT_SANS,
+    fontSize: 28,
+    fontWeight: '500',
+    lineHeight: 34,
+    letterSpacing: -0.8,
+    marginBottom: 24,
+  },
+  h2Desktop: { fontSize: 40, lineHeight: 46, letterSpacing: -1.3, marginBottom: 32 },
+  h3: { fontFamily: FONT_SANS, fontSize: 20, fontWeight: '500', letterSpacing: -0.4, lineHeight: 26 },
+  bodyLead: { fontFamily: FONT_SANS, fontSize: 16, lineHeight: 24, marginTop: -16 },
+  bodyMuted: { fontFamily: FONT_SANS, fontSize: 14.5, lineHeight: 21, marginTop: 4 },
 
-  bottomCta: {
-    marginTop: 34,
-    backgroundColor: '#18181B',
+  // Steps
+  stepCol: { minWidth: 0 },
+  stepVisual: {
+    width: '100%',
+    aspectRatio: 16 / 10,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    overflow: 'hidden',
+  },
+  stepTitleWrap: { marginTop: 16 },
+  visCenter: { width: '100%', alignItems: 'center', gap: 14 },
+  visBrand: { fontFamily: FONT_SANS, fontSize: 30, fontWeight: '700', letterSpacing: -1 },
+  visSearchBar: {
+    width: '100%',
+    maxWidth: 260,
+    height: 40,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  visSearchTxt: { fontFamily: FONT_SANS, fontSize: 12.5 },
+  visStack: { width: '100%', maxWidth: 260, gap: 10 },
+  visMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  avatarSm: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  avatarSmTxt: { fontFamily: FONT_SANS, fontSize: 10.5, fontWeight: '700' },
+  visMiniName: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', flex: 1 },
+  visMiniPrice: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600' },
+  visConfirmCard: {
+    alignItems: 'center',
+    paddingHorizontal: 26,
+    paddingVertical: 18,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 6,
+  },
+  visCheckCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#ECFDF5',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  visConfirmTitle: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600' },
+
+  // Split Trust Banner
+  splitBanner: {
+    marginTop: 56,
     borderRadius: 20,
-    padding: 26,
+    borderWidth: 1,
+    padding: 28,
+    gap: 28,
+  },
+  splitBannerDesktop: {
+    marginTop: 84,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 52,
+    gap: 56,
+  },
+  splitCol: { flex: 1, minWidth: 0 },
+  trustRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 18 },
+  trustIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  trustTitle: { fontFamily: FONT_SANS, fontSize: 17, fontWeight: '500', letterSpacing: -0.2 },
+
+  // FAQ
+  faqSection: { marginTop: 56, paddingTop: 40, borderTopWidth: 1, gap: 24 },
+  faqSectionDesktop: { marginTop: 84, paddingTop: 56, flexDirection: 'row', gap: 56 },
+  faqLeft: { flex: 0.75, minWidth: 0 },
+  faqRight: { flex: 1.25, minWidth: 0 },
+  faqItem: { borderBottomWidth: 1 },
+  faqTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 20,
     gap: 16,
   },
-  bottomCtaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 32 },
-  bottomCtaTitle: { fontSize: 22, fontWeight: '800', color: '#FFFFFF' },
-  bottomCtaSub: { fontSize: 13.5, color: '#A1A1AA', marginTop: 2 },
+  faqQ: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '500', letterSpacing: -0.3, flex: 1 },
+  faqA: { fontFamily: FONT_SANS, fontSize: 15, lineHeight: 22, paddingBottom: 20 },
+
+  // Bottom CTA
+  bottomCta: {
+    marginTop: 64,
+    backgroundColor: '#18181B',
+    borderRadius: 20,
+    padding: 32,
+    gap: 20,
+    alignItems: 'flex-start',
+  },
+  bottomCtaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 48,
+    paddingVertical: 40,
+  },
+  bottomCtaTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 30,
+    fontWeight: '500',
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
+  },
+  bottomCtaSub: { fontFamily: FONT_SANS, fontSize: 15.5, color: '#A1A1AA', marginTop: 6 },
 });
