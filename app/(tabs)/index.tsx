@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with For Clients Links)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -151,9 +151,19 @@ const PLAN_FEATURES = {
   ],
 };
 
-// Web-only footer column skeleton (add links into `items` later when ready)
-const WEB_FOOTER_COLUMNS: { title: string; items: { label: string; route?: string }[] }[] = [
-  { title: 'For Clients', items: [] },
+// Web-only footer column skeleton (add links into the remaining columns when ready)
+const WEB_FOOTER_COLUMNS: {
+  title: string;
+  items: { label: string; route?: string; params?: Record<string, string> }[];
+}[] = [
+  {
+    title: 'For Clients',
+    items: [
+      { label: 'How to hire', route: '/for-clients', params: { topic: 'how-to-hire' } },
+      { label: 'Talent Marketplace', route: '/for-clients', params: { topic: 'talent-marketplace' } },
+      { label: 'Project Catalog', route: '/for-clients', params: { topic: 'project-catalog' } },
+    ],
+  },
   { title: 'For Providers', items: [] },
   { title: 'Resources', items: [] },
   { title: 'Company', items: [] },
@@ -1031,11 +1041,12 @@ function SubscriptionPlansSection({
   );
 }
 
-// Upwork-style minimal 4-column footer (Web desktop/tablet only, headings only for now)
+// Upwork-style minimal 4-column footer (Web desktop/tablet only)
 function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) {
   if (Platform.OS !== 'web') return null;
   const dividerColor = isDark ? colors.border : '#E5E7EB';
   const headingColor = isDark ? colors.textSecondary : '#52525B';
+  const linkColor = isDark ? colors.text : '#27272A';
   const mutedColor = isDark ? colors.textMuted : '#71717A';
 
   return (
@@ -1055,6 +1066,29 @@ function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) 
         WEB_FOOTER_COLUMNS.map((col) => (
           <View key={col.title} style={styles.webFooterCol}>
             <Text style={[styles.webFooterHeading, { color: headingColor }]}>{col.title}</Text>
+            {col.items.length > 0 && (
+              <View style={styles.webFooterList}>
+                {col.items.map((item) => (
+                  <TouchableOpacity
+                    key={item.label}
+                    activeOpacity={0.7}
+                    style={styles.webFooterLinkBtn}
+                    onPress={() => {
+                      if (!item.route) return;
+                      if (item.params) {
+                        router.push({ pathname: item.route as any, params: item.params });
+                      } else {
+                        router.push(item.route as any);
+                      }
+                    }}
+                  >
+                    <Text style={[styles.webFooterLinkTxt, { color: linkColor }]}>
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
         ))
       )}
@@ -1343,7 +1377,7 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* 7. Web-Only Footer (4 empty columns: For Clients, For Providers, Resources, Company) */}
+          {/* 7. Web-Only Footer (For Clients, For Providers, Resources, Company) */}
           {Platform.OS === 'web' && viewportWidth >= 768 && (
             <WebFooterSection isDark={isDark} colors={colors} />
           )}
@@ -1996,6 +2030,19 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '600',
     letterSpacing: -0.1,
+  },
+  webFooterList: {
+    marginTop: 16,
+    gap: 11,
+    alignItems: 'flex-start',
+  },
+  webFooterLinkBtn: {
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  webFooterLinkTxt: {
+    fontSize: 13.5,
+    fontWeight: '400',
+    lineHeight: 20,
   },
   webFooterBottom: {
     marginTop: 28,
