@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: 6-Tab Upwork-Style Left Sidebar Rail with Workspace between Search & Orders + Mobile/Tablet/Native 5-Tab Bar Completely Unchanged)
+// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: 6-Tab Upwork-Style Left Sidebar Rail with Dynamic Buyer/Provider Role Tab between Search & Orders + Mobile/Tablet/Native 5-Tab Bar Completely Unchanged)
 import { Tabs } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -47,6 +47,7 @@ const SIDEBAR_WIDTH = 80;
 const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
 
 type GlyphKind = 'home' | 'inbox' | 'search' | 'workspace' | 'orders' | 'profile';
+type AppRole = 'buyer' | 'seller';
 
 type DeviceTier =
   | 'small_phone'
@@ -100,7 +101,7 @@ const VISIBLE_TABS: Array<{
   { name: 'two', kind: 'profile', label: 'Profile' },
 ];
 
-// Web Desktop (>= 1024px non-touch): 6 tabs with Workspace (Buyer & Provider) between Search and Orders
+// Web Desktop (>= 1024px non-touch): 6 tabs; the `workspace` route displays dynamically as Buyer or Provider
 const DESKTOP_VISIBLE_TABS: Array<{
   name: string;
   kind: GlyphKind;
@@ -110,7 +111,7 @@ const DESKTOP_VISIBLE_TABS: Array<{
   { name: 'index', kind: 'home', label: 'Home' },
   { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
   { name: 'search', kind: 'search', label: 'Search' },
-  { name: 'workspace', kind: 'workspace', label: 'Workspace' },
+  { name: 'workspace', kind: 'workspace', label: 'Buyer' },
   { name: 'orders', kind: 'orders', label: 'Orders' },
   { name: 'two', kind: 'profile', label: 'Profile' },
 ];
@@ -403,16 +404,32 @@ function SidebarSvgIcon({
   kind,
   color,
   size = 20,
+  role = 'buyer',
 }: {
   kind: GlyphKind;
   color: string;
   size?: number;
+  role?: AppRole;
 }) {
   const p = (d: string, key: string) => createElement('path' as any, { key, d });
   const c = (cx: number, cy: number, r: number, key: string) =>
     createElement('circle' as any, { key, cx, cy, r });
   const rect = (x: number, y: number, w: number, h: number, rx: number, key: string) =>
     createElement('rect' as any, { key, x, y, width: w, height: h, rx });
+
+  const roleShapes =
+    role === 'seller'
+      ? [
+          // Briefcase icon for Provider
+          rect(2.5, 7, 19, 13.5, 2.2, '1'),
+          p('M8.5 7V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2', '2'),
+          p('M2.5 12h19', '3'),
+        ]
+      : [
+          // Shopping bag icon for Buyer
+          p('M5.5 8h13l-1 11a2 2 0 0 1-2 1.8h-7a2 2 0 0 1-2-1.8L5.5 8z', '1'),
+          p('M9 8V6a3 3 0 0 1 6 0v2', '2'),
+        ];
 
   const shapes: Record<GlyphKind, any[]> = {
     home: [
@@ -428,11 +445,7 @@ function SidebarSvgIcon({
       c(11, 11, 7, '1'),
       p('M20 20l-3.5-3.5', '2'),
     ],
-    workspace: [
-      rect(2.5, 7, 19, 13.5, 2.2, '1'),
-      p('M8.5 7V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2', '2'),
-      p('M2.5 12h19', '3'),
-    ],
+    workspace: roleShapes,
     orders: [
       rect(4, 3, 16, 18, 2.2, '1'),
       p('M8 8.5h8', '2'),
@@ -463,7 +476,7 @@ function SidebarSvgIcon({
 }
 
 // Upwork-style fixed left sidebar rail for Web Desktop (>= 1024px non-touch)
-function DesktopSidebarRail({ state, navigation }: any) {
+function DesktopSidebarRail({ state, navigation, role }: { state: any; navigation: any; role: AppRole }) {
   const { colors, isDark } = useTheme();
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
   const [logoHovered, setLogoHovered] = useState(false);
@@ -542,13 +555,15 @@ function DesktopSidebarRail({ state, navigation }: any) {
           const routeIndex = state.routes.indexOf(route);
           const isFocused = state.index === routeIndex;
           const isHovered = hoveredTab === tab.name;
+          const displayLabel =
+            tab.name === 'workspace' ? (role === 'seller' ? 'Provider' : 'Buyer') : tab.label;
 
           return (
             <TouchableOpacity
               key={tab.name}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel={tab.label}
+              accessibilityLabel={displayLabel}
               accessibilityState={isFocused ? { selected: true } : {}}
               onPress={() => navigateToRoute(tab.name)}
               onLongPress={() =>
@@ -575,6 +590,7 @@ function DesktopSidebarRail({ state, navigation }: any) {
                   kind={tab.kind}
                   color={isFocused ? activeIconColor : inactiveIconColor}
                   size={20}
+                  role={role}
                 />
                 {tab.showBadge && !isFocused && (
                   <View style={[styles.sidebarBadge, { borderColor: isHovered ? hoverBoxBg : railBg }]}>
@@ -592,7 +608,7 @@ function DesktopSidebarRail({ state, navigation }: any) {
                   },
                 ]}
               >
-                {tab.label}
+                {displayLabel}
               </Text>
             </TouchableOpacity>
           );
@@ -763,6 +779,7 @@ function FloatingTabBar({
   viewport,
   isTouchWeb,
   showDesktopSidebar,
+  role,
 }: any) {
   const isWeb = Platform.OS === 'web';
   const { colors, isDark } = useTheme();
@@ -954,7 +971,7 @@ function FloatingTabBar({
 
   // WEB DESKTOP: Render Upwork-style fixed left sidebar rail (6 tabs)
   if (showDesktopSidebar) {
-    return <DesktopSidebarRail state={state} navigation={navigation} />;
+    return <DesktopSidebarRail state={state} navigation={navigation} role={role} />;
   }
 
   const isTop = profile.positionMode === 'top';
@@ -1268,13 +1285,13 @@ function TabsInner() {
   const { colors } = useTheme();
   const viewport = useViewportSize();
   const isTouchWeb = useIsTouchWeb();
-  const [, setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
+  const [role, setRole] = useState<AppRole>(g.CatDoesStore.role || 'buyer');
 
   const showDesktopSidebar =
     Platform.OS === 'web' && viewport.ready && !isTouchWeb && viewport.width >= 1024;
 
   useEffect(() => {
-    const unsubscribe = g.CatDoesStore.subscribe((newRole: 'buyer' | 'seller') => {
+    const unsubscribe = g.CatDoesStore.subscribe((newRole: AppRole) => {
       setRole(newRole);
     });
     return () => unsubscribe();
@@ -1312,9 +1329,10 @@ function TabsInner() {
         viewport={viewport}
         isTouchWeb={isTouchWeb}
         showDesktopSidebar={showDesktopSidebar}
+        role={role}
       />
     ),
-    [viewport, isTouchWeb, showDesktopSidebar]
+    [viewport, isTouchWeb, showDesktopSidebar, role]
   );
 
   return (

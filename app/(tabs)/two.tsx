@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Shared AccountHubScreen: Desktop >= 1024px non-touch splits Workspace (Buyer/Provider) & Profile (Profile/Settings) + Mobile/Tablet/Native Completely Unchanged)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Desktop >= 1024px non-touch splits Dynamic Buyer/Provider Tab & Profile/Settings Tab + Mobile/Tablet/Native Completely Unchanged)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -941,7 +941,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
 
   const lastHandledParamRef = useRef<string>('');
 
-  // Keep role synced across mounted Workspace & Profile tabs
+  // Keep role synced across mounted Buyer/Provider & Profile tabs
   useEffect(() => {
     const unsubscribeRole = g.CatDoesStore.subscribe((nextRole: 'buyer' | 'seller') => {
       _setRole(nextRole);
@@ -2587,7 +2587,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
           { backgroundColor: isDark ? colors.bg : '#FFFFFF' },
         ]}
       >
-        {/* Header: Workspace desktop header vs Profile/Unified header */}
+        {/* Header: Desktop dynamic Buyer/Provider header vs Profile/Unified header */}
         {isWorkspaceDesktop ? (
           <View
             style={[
@@ -2599,7 +2599,9 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
             ]}
           >
             <View style={{ flex: 1, minWidth: 0, paddingRight: 16 }}>
-              <Text style={[styles.workspaceTitle, { color: primaryText }]}>Workspace</Text>
+              <Text style={[styles.workspaceTitle, { color: primaryText }]}>
+                {role === 'buyer' ? 'Buyer' : 'Provider'}
+              </Text>
               <Text style={[styles.workspaceSub, { color: secondaryText }]}>
                 {role === 'buyer'
                   ? 'Post jobs, compare providers, and manage your saved listings.'
@@ -2729,64 +2731,58 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}
             >
-              {/* 1. Desktop Workspace Tab: Buyer / Provider business tools only */}
+              {/* 1. Desktop Role Tab (Buyer / Provider): business tools only (no duplicate heading) */}
               {isWorkspaceDesktop &&
                 (role === 'buyer' ? (
-                  <>
-                    <Text style={[styles.groupHeading, { color: primaryText }]}>Buyer</Text>
-                    <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
-                      <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
-                      <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
-                      <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
-                      <MenuItem
-                        colors={colors}
-                        icon="❤️"
-                        title="Saved"
-                        badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
-                        onPress={() => router.push('/saved')}
-                        isLast
-                      />
-                    </View>
-                  </>
+                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline, marginTop: 8 }]}>
+                    <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
+                    <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
+                    <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
+                    <MenuItem
+                      colors={colors}
+                      icon="❤️"
+                      title="Saved"
+                      badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
+                      onPress={() => router.push('/saved')}
+                      isLast
+                    />
+                  </View>
                 ) : (
-                  <>
-                    <Text style={[styles.groupHeading, { color: primaryText }]}>Provider</Text>
-                    <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
-                      <MenuItem
-                        colors={colors}
-                        icon="👑"
-                        title="Pro Subscription"
-                        badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
-                        onPress={() => router.push('/upgrade-pro')}
-                      />
-                      <MenuItem
-                        colors={colors}
-                        icon="📢"
-                        title="My Ads Manager"
-                        badgeText="BANNERS & BOOST"
-                        onPress={() => router.push('/my-ads')}
-                      />
-                      <MenuItem
-                        colors={colors}
-                        icon="📌"
-                        title="Job Board (Leads)"
-                        onPress={() => setActiveView('seller_job_board')}
-                      />
-                      <MenuItem
-                        colors={colors}
-                        icon="⚡️"
-                        title="Manage Services"
-                        onPress={() => setActiveView('seller_services')}
-                      />
-                      <MenuItem
-                        colors={colors}
-                        icon="💰"
-                        title="Earnings"
-                        onPress={() => setActiveView('seller_earnings')}
-                        isLast
-                      />
-                    </View>
-                  </>
+                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline, marginTop: 8 }]}>
+                    <MenuItem
+                      colors={colors}
+                      icon="👑"
+                      title="Pro Subscription"
+                      badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
+                      onPress={() => router.push('/upgrade-pro')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="📢"
+                      title="My Ads Manager"
+                      badgeText="BANNERS & BOOST"
+                      onPress={() => router.push('/my-ads')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="📌"
+                      title="Job Board (Leads)"
+                      onPress={() => setActiveView('seller_job_board')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="⚡️"
+                      title="Manage Services"
+                      onPress={() => setActiveView('seller_services')}
+                    />
+                    <MenuItem
+                      colors={colors}
+                      icon="💰"
+                      title="Earnings"
+                      onPress={() => setActiveView('seller_earnings')}
+                      isLast
+                    />
+                  </View>
                 ))}
 
               {/* 2. Desktop Profile Tab: Profile & Settings + Sign out only */}
@@ -3543,7 +3539,7 @@ const styles = StyleSheet.create({
   containerDesktop: { paddingHorizontal: 36, width: '100%', maxWidth: 1200, alignSelf: 'center' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
 
-  // Desktop Workspace Header
+  // Desktop Role Header
   workspaceHeaderWrap: {
     flexDirection: 'row',
     alignItems: 'center',
