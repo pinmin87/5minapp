@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Shared AccountHubScreen: Desktop >= 1024px non-touch splits Dynamic Buyer/Provider Tab & Profile/Settings Tab + Mobile/Tablet/Native Completely Unchanged)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Desktop >= 1024px non-touch strictly isolates Buyer vs Provider across Role Tab & Profile Tab + Mobile/Tablet/Native Completely Unchanged)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -32,6 +32,13 @@ import { FONT_SANS, ThemeToggleButton, useTheme } from '../../theme';
 
 export type AccountHubRouteMode = 'profile' | 'workspace';
 
+const BUYER_WORKSPACE_VIEWS = new Set(['all_jobs', 'invite_sellers']);
+const SELLER_WORKSPACE_VIEWS = new Set([
+  'seller_job_board',
+  'seller_services',
+  'seller_earnings',
+]);
+
 const WORKSPACE_VIEWS = new Set([
   'all_jobs',
   'invite_sellers',
@@ -48,6 +55,21 @@ const PROFILE_VIEWS = new Set([
   'account_security',
   'notifications',
 ]);
+
+const isViewAllowedForDesktop = (
+  routeMode: AccountHubRouteMode,
+  role: 'buyer' | 'seller',
+  view: string
+): boolean => {
+  if (!view || view === 'menu') return true;
+  if (routeMode === 'workspace') {
+    if (role === 'buyer') return BUYER_WORKSPACE_VIEWS.has(view);
+    return SELLER_WORKSPACE_VIEWS.has(view);
+  }
+  if (!PROFILE_VIEWS.has(view)) return false;
+  if (role === 'seller' && view === 'buyer_profile') return false;
+  return true;
+};
 
 const SERVICE_STATUS_TABS = ['ACTIVE', 'PENDING APPROVAL', 'REQUIRES MODIFICATION', 'DRAFT', 'DENIED', 'PAUSED'];
 const BILLING_TABS = ['Billing history', 'Billing info', 'Balances', 'Payment methods', 'Ongoing payments'];
@@ -941,23 +963,28 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
 
   const lastHandledParamRef = useRef<string>('');
 
-  // Keep role synced across mounted Buyer/Provider & Profile tabs
+  // Keep role synced across mounted Buyer/Provider & Profile tabs, and reset mismatched desktop sub-views
   useEffect(() => {
     const unsubscribeRole = g.CatDoesStore.subscribe((nextRole: 'buyer' | 'seller') => {
       _setRole(nextRole);
+      if (isDesktopSplit) {
+        const curView = g.CatDoesStore[storeViewKey] || 'menu';
+        if (!isViewAllowedForDesktop(routeMode, nextRole, curView)) {
+          g.CatDoesStore[storeViewKey] = 'menu';
+          _setActiveView('menu');
+        }
+      }
     });
     return unsubscribeRole;
-  }, []);
+  }, [isDesktopSplit, routeMode, storeViewKey]);
 
-  // Reset to menu on desktop if a cross-tab view remained open after resizing
+  // Reset to menu on desktop if a cross-tab or opposite-role view remains open after resize/role change
   useEffect(() => {
     if (!isDesktopSplit || activeView === 'menu') return;
-    if (isProfileDesktop && WORKSPACE_VIEWS.has(activeView)) {
-      setActiveView('menu');
-    } else if (isWorkspaceDesktop && PROFILE_VIEWS.has(activeView)) {
+    if (!isViewAllowedForDesktop(routeMode, role, activeView)) {
       setActiveView('menu');
     }
-  }, [isDesktopSplit, isProfileDesktop, isWorkspaceDesktop, activeView, setActiveView]);
+  }, [isDesktopSplit, routeMode, role, activeView, setActiveView]);
 
   useEffect(() => {
     g.CatDoesStore.viewListeners = g.CatDoesStore.viewListeners || [];
@@ -965,8 +992,8 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
       if (!v) return;
       const normalized = v === 'billing' ? 'billing_payments' : v;
       if (isDesktopSplit) {
-        if (isWorkspaceDesktop && normalized !== 'menu' && !WORKSPACE_VIEWS.has(normalized)) return;
-        if (isProfileDesktop && normalized !== 'menu' && !PROFILE_VIEWS.has(normalized)) return;
+        const curRole: 'buyer' | 'seller' = g.CatDoesStore.role || 'buyer';
+        if (!isViewAllowedForDesktop(routeMode, curRole, normalized)) return;
       }
       _setActiveView(normalized);
     };
@@ -974,7 +1001,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
     return () => {
       g.CatDoesStore.viewListeners = g.CatDoesStore.viewListeners.filter((x: any) => x !== listener);
     };
-  }, [isDesktopSplit, isWorkspaceDesktop, isProfileDesktop]);
+  }, [isDesktopSplit, routeMode]);
 
   const [serviceStatusTab, _setServiceStatusTab] = useState(g.CatDoesStore.serviceStatusTab || 'ACTIVE');
   const setServiceStatusTab = (val: string) => {
@@ -993,7 +1020,8 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
 
   useFocusEffect(
     useCallback(() => {
-      if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
+      const latestRole: 'buyer' | 'seller' = g.CatDoesStore.role || 'buyer';
+      _setRole(latestRole);
       if (g.CatDoesStore.serviceStatusTab) _setServiceStatusTab(g.CatDoesStore.serviceStatusTab);
       loadSavedCounts();
 
@@ -1025,9 +1053,9 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
 
         if (lastHandledParamRef.current !== sig) {
           lastHandledParamRef.current = sig;
-          if (normalized === 'seller_job_board' || normalized === 'seller_services' || normalized === 'seller_earnings') {
+          if (SELLER_WORKSPACE_VIEWS.has(normalized)) {
             setRole('seller');
-          } else if (normalized === 'all_jobs' || normalized === 'invite_sellers') {
+          } else if (BUYER_WORKSPACE_VIEWS.has(normalized) || normalized === 'buyer_profile') {
             setRole('buyer');
           }
           setActiveView(normalized);
@@ -1035,16 +1063,12 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
         }
       }
 
-      if (g.CatDoesStore[storeViewKey]) {
-        const stored = g.CatDoesStore[storeViewKey];
-        if (
-          !isDesktopSplit ||
-          stored === 'menu' ||
-          (isWorkspaceDesktop && WORKSPACE_VIEWS.has(stored)) ||
-          (isProfileDesktop && PROFILE_VIEWS.has(stored))
-        ) {
-          _setActiveView(stored);
-        }
+      const stored = g.CatDoesStore[storeViewKey] || 'menu';
+      if (!isDesktopSplit || isViewAllowedForDesktop(routeMode, latestRole, stored)) {
+        _setActiveView(stored);
+      } else {
+        g.CatDoesStore[storeViewKey] = 'menu';
+        _setActiveView('menu');
       }
     }, [
       openView,
@@ -2785,24 +2809,28 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                   </View>
                 ))}
 
-              {/* 2. Desktop Profile Tab: Profile & Settings + Sign out only */}
+              {/* 2. Desktop Profile Tab: Role-specific Profile entry + Settings + Sign out */}
               {isProfileDesktop && (
                 <>
                   <Text style={[styles.groupHeading, { color: primaryText }]}>Profile</Text>
                   <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
-                    <MenuItem
-                      colors={colors}
-                      icon="👤"
-                      title="Profile"
-                      onPress={() => setActiveView('buyer_profile')}
-                    />
-                    <MenuItem
-                      colors={colors}
-                      icon="🪪"
-                      title="Provider Profile"
-                      onPress={() => router.push('/become-seller')}
-                      isLast
-                    />
+                    {role === 'buyer' ? (
+                      <MenuItem
+                        colors={colors}
+                        icon="👤"
+                        title="Profile"
+                        onPress={() => setActiveView('buyer_profile')}
+                        isLast
+                      />
+                    ) : (
+                      <MenuItem
+                        colors={colors}
+                        icon="🪪"
+                        title="Provider Profile"
+                        onPress={() => router.push('/become-seller')}
+                        isLast
+                      />
+                    )}
                   </View>
 
                   <Text style={[styles.groupHeading, { color: primaryText }]}>Settings</Text>

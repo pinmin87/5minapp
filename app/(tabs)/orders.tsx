@@ -1,4 +1,4 @@
-// app/(tabs)/orders.tsx (Fiverr iOS Order Card + Buyer Provider Rating & Comment Modal on Completed Orders + Full Existing Logic Preserved)
+// app/(tabs)/orders.tsx (Role-Synced Buyer Orders / Provider Orders via CatDoesStore + Upwork Web Typography & Layout + Buyer Provider Rating & Comment Modal + Full Existing Logic Preserved)
 import { router, useFocusEffect } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -14,6 +14,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -24,9 +25,43 @@ import {
   showFeedback,
 } from '../../lib/savedAndReviews';
 import { supabase } from '../../lib/supabase';
-import { TYPO, useTheme } from '../../theme';
+import { FONT_SANS, useTheme } from '../../theme';
+
+type AppRole = 'buyer' | 'seller';
 
 const ORDER_TABS = ['Priority', 'Active', 'Incomplete', 'Late', 'Delivered', 'Completed', 'Cancelled', 'Starred'];
+
+const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
+
+// Safely ensure CatDoesStore preserves subscribe/setRole if /orders is opened directly
+const ensureCatDoesStore = () => {
+  const g = global as any;
+  if (!g.CatDoesStore || typeof g.CatDoesStore !== 'object') {
+    g.CatDoesStore = {};
+  }
+  if (!g.CatDoesStore.role) g.CatDoesStore.role = 'buyer';
+  if (!Array.isArray(g.CatDoesStore.listeners)) g.CatDoesStore.listeners = [];
+  if (typeof g.CatDoesStore.setRole !== 'function') {
+    g.CatDoesStore.setRole = function setRole(newRole: AppRole) {
+      this.role = newRole;
+      (this.listeners || []).forEach((l: any) => {
+        try {
+          l(newRole);
+        } catch {}
+      });
+    };
+  }
+  if (typeof g.CatDoesStore.subscribe !== 'function') {
+    g.CatDoesStore.subscribe = function subscribe(listener: any) {
+      if (!Array.isArray(this.listeners)) this.listeners = [];
+      this.listeners.push(listener);
+      return () => {
+        this.listeners = (this.listeners || []).filter((l: any) => l !== listener);
+      };
+    };
+  }
+  return g.CatDoesStore;
+};
 
 const parseJsonArray = (val: any) => {
   if (!val) return [];
@@ -42,6 +77,15 @@ const formatDate = (ds: string) => {
   if (!ds) return '';
   const d = new Date(ds);
   return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+};
+
+const matchesOrderStatusTab = (statusRaw: string, tabName: string) => {
+  const s = (statusRaw || '').toLowerCase();
+  if (tabName === 'Active') return s === 'pending' || s === 'in_progress';
+  if (tabName === 'Completed') return s === 'completed';
+  if (tabName === 'Cancelled') return s === 'cancelled';
+  if (tabName === 'Delivered') return s === 'delivered';
+  return false;
 };
 
 function StarButtonIcon({ filled, size = 28, color }: { filled: boolean; size?: number; color: string }) {
@@ -70,6 +114,11 @@ function StarButtonIcon({ filled, size = 28, color }: { filled: boolean; size?: 
 
 export default function OrdersScreen() {
   const { colors, isDark } = useTheme();
+  const { width: rawWidth } = useWindowDimensions();
+  const viewportWidth = rawWidth > 0 ? rawWidth : 390;
+  const isWide = viewportWidth >= 768;
+  const isDesktop = viewportWidth >= 1024;
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [orders, setOrders] = useState<any[]>([]);
@@ -77,8 +126,7 @@ export default function OrdersScreen() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [userId, setUserId] = useState<string | null>(null);
-  const [currentRole, setCurrentRole] = useState<'buyer' | 'seller'>('seller');
-  const g = global as any;
+  const [currentRole, setCurrentRole] = useState<AppRole>(() => ensureCatDoesStore().role || 'buyer');
 
   // Buyer Provider Review state
   const [myReviewsByProvider, setMyReviewsByProvider] = useState<Record<string, ProviderReview>>({});
@@ -88,13 +136,26 @@ export default function OrdersScreen() {
   const [savingReview, setSavingReview] = useState(false);
   const [deletingReview, setDeletingReview] = useState(false);
 
+  const isSeller = currentRole === 'seller';
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const pageBg = isDark ? colors.bg : isDesktop ? '#FFFFFF' : colors.bg;
+  const headerBg = isDark ? (isDesktop ? colors.bg : colors.surface) : '#FFFFFF';
+  const hairline = isDark ? colors.divider : '#EFEFEF';
+
   const fetchOrders = async (isSilent = false) => {
     if (!isSilent && orders.length === 0) setLoading(true);
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      if (!session) return;
+      if (!session) {
+        setUserId(null);
+        setOrders([]);
+        setMyReviewsByProvider({});
+        setReviewOrder(null);
+        return;
+      }
 
       const currentUserId = session.user.id;
       setUserId(currentUserId);
@@ -149,10 +210,26 @@ export default function OrdersScreen() {
     }
   };
 
+  // Subscribe to global Buyer / Provider switches while mounted
+  useEffect(() => {
+    const store = ensureCatDoesStore();
+    const unsub = store.subscribe((nextRole: AppRole) => {
+      const normalized: AppRole = nextRole === 'seller' ? 'seller' : 'buyer';
+      setCurrentRole(normalized);
+      if (normalized !== 'buyer') {
+        setReviewOrder(null);
+      }
+    });
+    return unsub;
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      const globalRole = g.CatDoesStore?.role || 'seller';
+      const globalRole: AppRole = ensureCatDoesStore().role === 'seller' ? 'seller' : 'buyer';
       setCurrentRole(globalRole);
+      if (globalRole !== 'buyer') {
+        setReviewOrder(null);
+      }
       fetchOrders();
     }, [])
   );
@@ -180,6 +257,7 @@ export default function OrdersScreen() {
   }, [userId]);
 
   const openReviewModal = (orderItem: any) => {
+    if (currentRole !== 'buyer') return;
     const providerId = orderItem?.seller_id;
     if (!providerId) return;
     const existing = myReviewsByProvider[providerId];
@@ -189,7 +267,7 @@ export default function OrdersScreen() {
   };
 
   const handleSubmitReview = async () => {
-    if (!reviewOrder?.seller_id) return;
+    if (currentRole !== 'buyer' || !reviewOrder?.seller_id) return;
     setSavingReview(true);
     try {
       const res = await saveProviderReview({
@@ -214,7 +292,7 @@ export default function OrdersScreen() {
   };
 
   const handleDeleteReview = async () => {
-    if (!reviewOrder?.seller_id) return;
+    if (currentRole !== 'buyer' || !reviewOrder?.seller_id) return;
     setDeletingReview(true);
     try {
       const res = await deleteProviderReview(reviewOrder.seller_id);
@@ -236,8 +314,8 @@ export default function OrdersScreen() {
 
   const handleStartRealChat = async (targetId: string, orderTitle: string) => {
     if (!userId) return;
-    const buyer_id = currentRole === 'seller' ? targetId : userId;
-    const seller_id = currentRole === 'seller' ? userId : targetId;
+    const buyer_id = isSeller ? targetId : userId;
+    const seller_id = isSeller ? userId : targetId;
 
     try {
       const { data: existingConvo } = await supabase
@@ -287,9 +365,9 @@ export default function OrdersScreen() {
         prevOrders.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
       );
 
-      if (newStatus === 'in_progress') showFeedback('Started', 'Workspace started! Order is now in progress.');
+      if (newStatus === 'in_progress') showFeedback('Started', 'Work started! Order is now in progress.');
       if (newStatus === 'delivered') showFeedback('Delivered', 'Work delivered! Waiting for buyer to approve.');
-      if (newStatus === 'completed') {
+      if (newStatus === 'completed' && currentRole === 'buyer') {
         openReviewModal({ ...orderItem, status: 'completed' });
       }
     } catch (err: any) {
@@ -299,73 +377,46 @@ export default function OrdersScreen() {
     }
   };
 
-  const getFilteredOrders = () => {
-    if (!userId) return [];
-    return orders
-      .filter((o) => {
-        if (currentRole === 'seller') {
-          if (o.seller_id !== userId) return false;
-        } else {
-          if (o.buyer_id !== userId) return false;
-        }
+  const roleOrders = !userId
+    ? []
+    : orders.filter((o) => (isSeller ? o.seller_id === userId : o.buyer_id === userId));
 
-        const s = (o.status || '').toLowerCase();
-        if (activeTab === 'Active') return s === 'pending' || s === 'in_progress';
-        if (activeTab === 'Completed') return s === 'completed';
-        if (activeTab === 'Cancelled') return s === 'cancelled';
-        if (activeTab === 'Delivered') return s === 'delivered';
-        return false;
-      })
-      .filter(
-        (o) =>
-          (o.service?.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-          (o.id || '').toLowerCase().includes(searchQuery.toLowerCase())
-      );
-  };
+  const cleanQuery = searchQuery.trim().toLowerCase();
+  const filteredOrders = roleOrders
+    .filter((o) => matchesOrderStatusTab(o.status, activeTab))
+    .filter(
+      (o) =>
+        !cleanQuery ||
+        (o.service?.title || '').toLowerCase().includes(cleanQuery) ||
+        (o.id || '').toLowerCase().includes(cleanQuery)
+    );
 
-  const filteredOrders = getFilteredOrders();
-
-  const getTabCount = (tabName: string) => {
-    if (!userId) return 0;
-    return orders.filter((o) => {
-      if (currentRole === 'seller') {
-        if (o.seller_id !== userId) return false;
-      } else {
-        if (o.buyer_id !== userId) return false;
-      }
-
-      const s = (o.status || '').toLowerCase();
-      if (tabName === 'Active') return s === 'pending' || s === 'in_progress';
-      if (tabName === 'Completed') return s === 'completed';
-      if (tabName === 'Cancelled') return s === 'cancelled';
-      if (tabName === 'Delivered') return s === 'delivered';
-      return false;
-    }).length;
-  };
+  const getTabCount = (tabName: string) =>
+    roleOrders.filter((o) => matchesOrderStatusTab(o.status, tabName)).length;
 
   const renderOrderItem = ({ item }: { item: any }) => {
     const imgs = parseJsonArray(item.service?.image_urls);
     const status = (item.status || 'PENDING').toUpperCase();
-    const targetUser = currentRole === 'seller' ? item.buyer : item.seller;
+    const targetUser = isSeller ? item.buyer : item.seller;
     const targetName =
       targetUser?.display_name ||
       targetUser?.full_name ||
-      (currentRole === 'seller' ? 'Buyer' : 'Seller');
+      (isSeller ? 'Buyer' : 'Provider');
 
     const isCompleted = status === 'COMPLETED';
     const isCancelled = status === 'CANCELLED';
     const existingReview =
-      currentRole === 'buyer' && item.seller_id ? myReviewsByProvider[item.seller_id] : undefined;
+      !isSeller && item.seller_id ? myReviewsByProvider[item.seller_id] : undefined;
 
     const renderActionButton = () => {
-      if (currentRole === 'buyer') {
+      if (!isSeller) {
         if (status === 'DELIVERED') {
           return (
             <TouchableOpacity
-              style={[styles.actionBtn, styles.actionBtnGreen]}
-              activeOpacity={0.7}
-              onPress={(e) => {
-                e.stopPropagation();
+              style={[styles.actionBtn, styles.actionBtnGreen, webStyle({ cursor: 'pointer' })]}
+              activeOpacity={0.75}
+              onPress={(e: any) => {
+                e?.stopPropagation?.();
                 handleUpdateOrderStatus(item, 'completed');
               }}
             >
@@ -385,17 +436,18 @@ export default function OrdersScreen() {
                       borderColor: colors.borderStrong,
                     }
                   : { backgroundColor: colors.brand },
+                webStyle({ cursor: 'pointer' }),
               ]}
               activeOpacity={0.75}
-              onPress={(e) => {
-                e.stopPropagation();
+              onPress={(e: any) => {
+                e?.stopPropagation?.();
                 openReviewModal(item);
               }}
             >
               <Text
                 style={[
                   styles.actionBtnTxt,
-                  existingReview ? { color: colors.text } : { color: colors.brandText },
+                  existingReview ? { color: primaryText } : { color: colors.brandText },
                 ]}
               >
                 {existingReview
@@ -406,40 +458,42 @@ export default function OrdersScreen() {
           );
         }
         return null;
-      } else {
-        if (status === 'COMPLETED' || status === 'CANCELLED') return null;
-        if (status === 'DELIVERED')
-          return (
-            <View style={[styles.actionBtn, { backgroundColor: colors.surfaceMuted }]}>
-              <Text style={[styles.actionBtnTxt, { color: colors.textSecondary }]}>
-                Waiting for Buyer Approval
-              </Text>
-            </View>
-          );
+      }
+
+      if (status === 'COMPLETED' || status === 'CANCELLED') return null;
+      if (status === 'DELIVERED') {
         return (
-          <TouchableOpacity
-            style={[
-              styles.actionBtn,
-              status === 'IN_PROGRESS' ? styles.actionBtnGreen : { backgroundColor: colors.brand },
-            ]}
-            activeOpacity={0.7}
-            onPress={(e) => {
-              e.stopPropagation();
-              if (status === 'PENDING') handleUpdateOrderStatus(item, 'in_progress');
-              if (status === 'IN_PROGRESS') handleUpdateOrderStatus(item, 'delivered');
-            }}
-          >
-            <Text
-              style={[
-                styles.actionBtnTxt,
-                status === 'IN_PROGRESS' ? { color: '#FFF' } : { color: colors.brandText },
-              ]}
-            >
-              {status === 'IN_PROGRESS' ? 'Deliver Work' : 'Start Work'}
+          <View style={[styles.actionBtn, { backgroundColor: colors.surfaceMuted }]}>
+            <Text style={[styles.actionBtnTxt, { color: secondaryText }]}>
+              Waiting for Buyer Approval
             </Text>
-          </TouchableOpacity>
+          </View>
         );
       }
+      return (
+        <TouchableOpacity
+          style={[
+            styles.actionBtn,
+            status === 'IN_PROGRESS' ? styles.actionBtnGreen : { backgroundColor: colors.brand },
+            webStyle({ cursor: 'pointer' }),
+          ]}
+          activeOpacity={0.75}
+          onPress={(e: any) => {
+            e?.stopPropagation?.();
+            if (status === 'PENDING') handleUpdateOrderStatus(item, 'in_progress');
+            if (status === 'IN_PROGRESS') handleUpdateOrderStatus(item, 'delivered');
+          }}
+        >
+          <Text
+            style={[
+              styles.actionBtnTxt,
+              status === 'IN_PROGRESS' ? { color: '#FFF' } : { color: colors.brandText },
+            ]}
+          >
+            {status === 'IN_PROGRESS' ? 'Deliver Work' : 'Start Work'}
+          </Text>
+        </TouchableOpacity>
+      );
     };
 
     return (
@@ -448,6 +502,7 @@ export default function OrdersScreen() {
           styles.card,
           { backgroundColor: colors.surface, borderColor: colors.border },
           !isDark && styles.cardShadowLight,
+          webStyle({ cursor: 'pointer' }),
         ]}
         activeOpacity={0.9}
         onPress={() => {
@@ -464,7 +519,7 @@ export default function OrdersScreen() {
             <Text style={[styles.priceText, { color: colors.accentPrice }]}>
               MYR {item.price_paid || item.service?.price_lite || '0'}
             </Text>
-            <Text style={[styles.serviceTitle, { color: colors.textSecondary }]} numberOfLines={2}>
+            <Text style={[styles.serviceTitle, { color: secondaryText }]} numberOfLines={2}>
               {item.service?.title || 'Custom Service'}
             </Text>
           </View>
@@ -472,10 +527,10 @@ export default function OrdersScreen() {
 
         <View style={styles.buyerRowWrapper}>
           <TouchableOpacity
-            style={styles.buyerClickableArea}
-            activeOpacity={0.6}
-            onPress={(e) => {
-              e.stopPropagation();
+            style={[styles.buyerClickableArea, webStyle({ cursor: 'pointer' })]}
+            activeOpacity={0.65}
+            onPress={(e: any) => {
+              e?.stopPropagation?.();
               if (targetUser?.id) {
                 handleStartRealChat(targetUser.id, item.service?.title || 'Custom Service');
               }
@@ -488,7 +543,7 @@ export default function OrdersScreen() {
                 <Text style={{ fontSize: 13 }}>👤</Text>
               )}
             </View>
-            <Text style={[styles.buyerName, { color: colors.textSecondary }]} numberOfLines={1}>
+            <Text style={[styles.buyerName, { color: secondaryText }]} numberOfLines={1}>
               {targetName}
             </Text>
             <View
@@ -497,7 +552,7 @@ export default function OrdersScreen() {
                 { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
               ]}
             >
-              <Text style={[styles.chatBadgeTxt, { color: colors.text }]}>💬 Chat</Text>
+              <Text style={[styles.chatBadgeTxt, { color: primaryText }]}>💬 Chat</Text>
             </View>
           </TouchableOpacity>
 
@@ -532,8 +587,8 @@ export default function OrdersScreen() {
           </View>
         </View>
 
-        <View style={[styles.cardBottomRow, { borderTopColor: colors.divider }]}>
-          <Text style={[styles.orderDateBold, { color: colors.text }]}>
+        <View style={[styles.cardBottomRow, { borderTopColor: hairline }]}>
+          <Text style={[styles.orderDateBold, { color: primaryText }]}>
             {formatDate(item.created_at)}
           </Text>
           <Text style={[styles.moreDots, { color: colors.textMuted }]}>•••</Text>
@@ -551,52 +606,88 @@ export default function OrdersScreen() {
   );
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
-      <View style={[styles.headerContainer, { backgroundColor: colors.surface }]}>
-        <Text style={[styles.mainTitle, { color: colors.text }]}>
-          {currentRole === 'seller' ? 'Manage orders' : 'My orders'}
-        </Text>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]}>
+      <View style={{ backgroundColor: headerBg, width: '100%' }}>
         <View
           style={[
-            styles.searchBox,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+            styles.headerContainer,
+            isDesktop && styles.headerContainerDesktop,
+            { backgroundColor: headerBg },
           ]}
         >
-          <Text style={[styles.searchIcon, { color: colors.textMuted }]}>🔍</Text>
-          <TextInput
-            style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search orders"
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
+          <View style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
+            <Text
+              style={[
+                styles.mainTitle,
+                isDesktop && styles.mainTitleDesktop,
+                { color: primaryText },
+              ]}
+              numberOfLines={1}
+            >
+              {isSeller ? 'Provider Orders' : 'Buyer Orders'}
+            </Text>
+            {isDesktop && (
+              <Text style={[styles.headerSub, { color: secondaryText }]}>
+                {isSeller
+                  ? 'Track incoming customer orders, deliver work, and monitor status.'
+                  : 'Track services you purchased, approve deliveries, and leave reviews.'}
+              </Text>
+            )}
+          </View>
+
+          <View
+            style={[
+              styles.searchBox,
+              isWide && styles.searchBoxWide,
+              { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.searchIcon, { color: colors.textMuted }]}>🔍</Text>
+            <TextInput
+              style={[styles.searchInput, { color: primaryText }]}
+              placeholder="Search orders"
+              placeholderTextColor={colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+          </View>
         </View>
       </View>
 
       <View
         style={[
           styles.tabsWrapper,
-          { backgroundColor: colors.surface, borderBottomColor: colors.divider },
+          { backgroundColor: headerBg, borderBottomColor: hairline },
         ]}
       >
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsScroll}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={isDesktop ? styles.tabsScrollDesktopWrap : undefined}
+          contentContainerStyle={[styles.tabsScroll, isDesktop && styles.tabsScrollDesktop]}
+        >
           {ORDER_TABS.map((tab) => {
             const count = getTabCount(tab);
             const isActive = activeTab === tab;
             return (
               <TouchableOpacity
                 key={tab}
+                activeOpacity={0.75}
                 style={[
                   styles.tabBtn,
-                  isActive && { borderBottomColor: isDark ? colors.brand : colors.text, borderBottomWidth: 2.5 },
+                  isActive && {
+                    borderBottomColor: isDark ? colors.brand : '#18181B',
+                    borderBottomWidth: 2,
+                  },
+                  webStyle({ cursor: 'pointer' }),
                 ]}
                 onPress={() => setActiveTab(tab)}
               >
                 <Text
                   style={[
                     styles.tabTxt,
-                    { color: isActive ? colors.text : colors.textMuted },
-                    isActive && { fontWeight: '700' },
+                    { color: isActive ? primaryText : colors.textMuted },
+                    isActive && { fontWeight: '600' },
                   ]}
                 >
                   {tab} ({count})
@@ -614,7 +705,10 @@ export default function OrdersScreen() {
           data={filteredOrders}
           keyExtractor={(item) => item.id}
           renderItem={renderOrderItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            isDesktop && styles.listContentDesktop,
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />
@@ -622,9 +716,9 @@ export default function OrdersScreen() {
           ListEmptyComponent={() => (
             <View style={styles.emptyState}>
               <Text style={{ fontSize: 40, marginBottom: 10 }}>📦</Text>
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No orders found</Text>
-              <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                You don't have any {activeTab.toLowerCase()} orders right now.
+              <Text style={[styles.emptyTitle, { color: primaryText }]}>No orders found</Text>
+              <Text style={[styles.emptySub, { color: secondaryText }]}>
+                You don't have any {activeTab.toLowerCase()} {isSeller ? 'provider' : 'buyer'} orders right now.
               </Text>
             </View>
           )}
@@ -633,7 +727,7 @@ export default function OrdersScreen() {
 
       {/* Buyer Star Rating & Comment Modal */}
       <Modal
-        visible={Boolean(reviewOrder)}
+        visible={!isSeller && Boolean(reviewOrder)}
         transparent
         animationType="fade"
         onRequestClose={() => setReviewOrder(null)}
@@ -646,18 +740,21 @@ export default function OrdersScreen() {
             ]}
           >
             <View style={styles.reviewHeaderRow}>
-              <Text style={[styles.reviewTitle, { color: colors.text }]}>
+              <Text style={[styles.reviewTitle, { color: primaryText }]}>
                 {isEditingExistingReview ? 'Edit Provider Review' : 'Rate & Review Provider'}
               </Text>
-              <TouchableOpacity onPress={() => setReviewOrder(null)}>
-                <Text style={[styles.reviewClose, { color: colors.textSecondary }]}>✕</Text>
+              <TouchableOpacity
+                onPress={() => setReviewOrder(null)}
+                style={webStyle({ cursor: 'pointer' })}
+              >
+                <Text style={[styles.reviewClose, { color: secondaryText }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
-            <Text style={[styles.reviewProviderLabel, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.reviewProviderLabel, { color: primaryText }]} numberOfLines={1}>
               {reviewProviderName}
             </Text>
-            <Text style={[styles.reviewServiceLabel, { color: colors.textSecondary }]} numberOfLines={2}>
+            <Text style={[styles.reviewServiceLabel, { color: secondaryText }]} numberOfLines={2}>
               {reviewOrder?.service?.title || 'Completed Service'}
             </Text>
 
@@ -667,7 +764,7 @@ export default function OrdersScreen() {
                   key={star}
                   activeOpacity={0.75}
                   onPress={() => setReviewRating(star)}
-                  style={styles.starHit}
+                  style={[styles.starHit, webStyle({ cursor: 'pointer' })]}
                   accessibilityLabel={`Rate ${star} out of 5 stars`}
                 >
                   <StarButtonIcon
@@ -678,7 +775,7 @@ export default function OrdersScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={[styles.ratingLabelTxt, { color: colors.textSecondary }]}>
+            <Text style={[styles.ratingLabelTxt, { color: secondaryText }]}>
               {reviewRating} / 5 stars
             </Text>
 
@@ -688,7 +785,7 @@ export default function OrdersScreen() {
                 {
                   backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
                   borderColor: colors.borderStrong,
-                  color: colors.text,
+                  color: primaryText,
                 },
               ]}
               placeholder="Share your experience (optional, up to 1000 characters)..."
@@ -703,7 +800,11 @@ export default function OrdersScreen() {
             </Text>
 
             <TouchableOpacity
-              style={[styles.reviewSubmitBtn, { backgroundColor: colors.brand }]}
+              style={[
+                styles.reviewSubmitBtn,
+                { backgroundColor: colors.brand },
+                webStyle({ cursor: 'pointer' }),
+              ]}
               disabled={savingReview || deletingReview}
               onPress={handleSubmitReview}
             >
@@ -717,8 +818,11 @@ export default function OrdersScreen() {
             </TouchableOpacity>
 
             <View style={styles.reviewFooterRow}>
-              <TouchableOpacity onPress={() => setReviewOrder(null)} style={{ paddingVertical: 8 }}>
-                <Text style={[styles.reviewCancelTxt, { color: colors.textSecondary }]}>
+              <TouchableOpacity
+                onPress={() => setReviewOrder(null)}
+                style={[{ paddingVertical: 8 }, webStyle({ cursor: 'pointer' })]}
+              >
+                <Text style={[styles.reviewCancelTxt, { color: secondaryText }]}>
                   Skip for now
                 </Text>
               </TouchableOpacity>
@@ -727,7 +831,7 @@ export default function OrdersScreen() {
                 <TouchableOpacity
                   disabled={savingReview || deletingReview}
                   onPress={handleDeleteReview}
-                  style={{ paddingVertical: 8 }}
+                  style={[{ paddingVertical: 8 }, webStyle({ cursor: 'pointer' })]}
                 >
                   <Text style={[styles.reviewDeleteTxt, { color: colors.danger }]}>
                     {deletingReview ? 'Deleting...' : 'Delete Review'}
@@ -751,23 +855,54 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 12,
+    width: '100%',
+  },
+  headerContainerDesktop: {
+    maxWidth: 1200,
+    alignSelf: 'center',
+    paddingHorizontal: 36,
+    paddingTop: 28,
+    paddingBottom: 18,
   },
   mainTitle: {
-    ...TYPO.pageTitle,
+    fontFamily: FONT_SANS,
+    fontSize: 24,
+    fontWeight: '500',
+    lineHeight: 30,
+    letterSpacing: -0.6,
+  },
+  mainTitleDesktop: {
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -0.9,
+  },
+  headerSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 22,
+    marginTop: 4,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     width: 155,
+    flexShrink: 0,
   },
-  searchIcon: { fontSize: 12, marginRight: 6 },
+  searchBoxWide: {
+    width: 260,
+    paddingVertical: 9,
+  },
+  searchIcon: { fontSize: 12, marginRight: 7 },
   searchInput: {
+    fontFamily: FONT_SANS,
     flex: 1,
-    fontSize: 13,
+    fontSize: 14,
+    fontWeight: '400',
     ...Platform.select({
       web: { outlineStyle: 'none' as any },
       default: {},
@@ -775,40 +910,64 @@ const styles = StyleSheet.create({
   },
   tabsWrapper: {
     borderBottomWidth: 1,
+    width: '100%',
   },
-  tabsScroll: { paddingHorizontal: 20, gap: 22 },
+  tabsScrollDesktopWrap: {
+    maxWidth: 1200,
+    alignSelf: 'center',
+    width: '100%',
+  },
+  tabsScroll: { paddingHorizontal: 20, gap: 24 },
+  tabsScrollDesktop: { paddingHorizontal: 36, gap: 28 },
   tabBtn: {
-    paddingVertical: 12,
-    borderBottomWidth: 2.5,
+    paddingVertical: 13,
+    borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  tabTxt: { fontSize: 14, fontWeight: '500' },
+  tabTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '500',
+  },
   listContent: { padding: 18, paddingBottom: 130 },
+  listContentDesktop: {
+    maxWidth: 1200,
+    alignSelf: 'center',
+    width: '100%',
+    paddingHorizontal: 36,
+    paddingTop: 24,
+    paddingBottom: 120,
+  },
   card: {
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 16,
+    padding: 18,
     marginBottom: 14,
     borderWidth: 1,
   },
   cardShadowLight: {
-    shadowColor: '#000',
+    shadowColor: '#18181B',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
-    shadowRadius: 6,
+    shadowRadius: 8,
     elevation: 2,
   },
   cardBody: { flexDirection: 'row', marginBottom: 14 },
-  serviceImg: { width: 76, height: 56, borderRadius: 8, marginRight: 14 },
-  serviceImgPlaceholder: { width: 76, height: 56, borderRadius: 8, marginRight: 14 },
+  serviceImg: { width: 76, height: 56, borderRadius: 10, marginRight: 14 },
+  serviceImgPlaceholder: { width: 76, height: 56, borderRadius: 10, marginRight: 14 },
   serviceInfo: { flex: 1, justifyContent: 'center' },
   priceText: {
-    ...TYPO.price,
+    fontFamily: FONT_SANS,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+    letterSpacing: -0.2,
     marginBottom: 4,
   },
   serviceTitle: {
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
-    lineHeight: 19,
+    lineHeight: 20,
   },
   buyerRowWrapper: {
     flexDirection: 'row',
@@ -827,20 +986,35 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   buyerAvatar: { width: 28, height: 28, borderRadius: 14 },
-  buyerName: { fontSize: 13, fontWeight: '500', marginRight: 8, maxWidth: 130 },
+  buyerName: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '500',
+    marginRight: 8,
+    maxWidth: 180,
+  },
   chatBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },
-  chatBadgeTxt: { fontSize: 10, fontWeight: '700' },
-  statusPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
+  chatBadgeTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 11,
+    fontWeight: '600',
   },
-  statusPillTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusPillTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
   cardBottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -848,14 +1022,34 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 12,
   },
-  orderDateBold: { fontSize: 13, fontWeight: '700' },
-  moreDots: { fontSize: 14, fontWeight: '800', letterSpacing: 1 },
-  actionBtn: { paddingVertical: 12, borderRadius: 8, alignItems: 'center', marginTop: 12 },
+  orderDateBold: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  moreDots: { fontSize: 14, fontWeight: '600', letterSpacing: 1 },
+  actionBtn: { paddingVertical: 11, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', marginTop: 14 },
   actionBtnGreen: { backgroundColor: '#15803D' },
-  actionBtnTxt: { fontSize: 13, fontWeight: '800' },
-  emptyState: { alignItems: 'center', marginTop: 80 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', marginBottom: 6 },
-  emptySub: { fontSize: 14 },
+  actionBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptyState: { alignItems: 'center', marginTop: 80, paddingHorizontal: 20 },
+  emptyTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 18,
+    fontWeight: '500',
+    letterSpacing: -0.3,
+    marginBottom: 6,
+  },
+  emptySub: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '400',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
 
   modalOverlay: {
     flex: 1,
@@ -869,7 +1063,7 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     borderRadius: 16,
     borderWidth: 1,
-    padding: 22,
+    padding: 24,
   },
   reviewHeaderRow: {
     flexDirection: 'row',
@@ -877,32 +1071,73 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-  reviewTitle: { fontSize: 18, fontWeight: '800' },
+  reviewTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
   reviewClose: { fontSize: 18, padding: 4 },
-  reviewProviderLabel: { fontSize: 15, fontWeight: '700' },
-  reviewServiceLabel: { fontSize: 12.5, marginTop: 2, marginBottom: 16 },
+  reviewProviderLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  reviewServiceLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '400',
+    marginTop: 2,
+    marginBottom: 16,
+  },
   starPickerRow: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   starHit: { padding: 4 },
-  ratingLabelTxt: { textAlign: 'center', fontSize: 12.5, fontWeight: '600', marginTop: 6, marginBottom: 14 },
+  ratingLabelTxt: {
+    fontFamily: FONT_SANS,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 6,
+    marginBottom: 14,
+  },
   reviewInput: {
+    fontFamily: FONT_SANS,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: 96,
-    fontSize: 13.5,
+    fontSize: 14,
     textAlignVertical: 'top',
     ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
   },
-  charCounter: { textAlign: 'right', fontSize: 11, marginTop: 4, marginBottom: 14 },
-  reviewSubmitBtn: { paddingVertical: 13, borderRadius: 10, alignItems: 'center' },
-  reviewSubmitTxt: { fontSize: 14, fontWeight: '800' },
+  charCounter: {
+    fontFamily: FONT_SANS,
+    textAlign: 'right',
+    fontSize: 12,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  reviewSubmitBtn: { paddingVertical: 13, borderRadius: 999, alignItems: 'center' },
+  reviewSubmitTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
   reviewFooterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 8,
   },
-  reviewCancelTxt: { fontSize: 13, fontWeight: '600' },
-  reviewDeleteTxt: { fontSize: 13, fontWeight: '700' },
+  reviewCancelTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  reviewDeleteTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '600',
+  },
 });
