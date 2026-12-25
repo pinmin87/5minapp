@@ -1,4 +1,4 @@
-// app/(tabs)/search.tsx (Shared RegionalHeroBannerCarousel Above Search Bar + Sticky Web Search Header + Removed Legacy Top Bar Clearance + 80px Sidebar Width Awareness + Cloud Saved Providers Sync + 48 Cards/Page Pagination + 4-Col 4:3 CSS Grid + Sponsored > Pro > Free Sorting)
+// app/(tabs)/search.tsx (Inline Minimal Hamburger Categories Button Left of Search Bar + No "All" Button (Defaults to All) + Shared RegionalHeroBannerCarousel + Sticky Web Search Header + Cloud Saved Providers Sync + 48 Cards/Page Pagination + 4-Col 4:3 CSS Grid + Sponsored > Pro > Free Sorting)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,7 +25,7 @@ import {
   toggleSaveProvider,
 } from '../../lib/savedAndReviews';
 import { supabase } from '../../lib/supabase';
-import { FiverrServiceCard, useResponsiveUI, useTheme } from '../../theme';
+import { FiverrServiceCard, FONT_SANS, useResponsiveUI, useTheme } from '../../theme';
 
 const DESKTOP_ITEMS_PER_PAGE = 48; // 4 columns x 12 rows per page on Web Desktop
 const SIDEBAR_WIDTH = 80;
@@ -86,6 +86,51 @@ const writeCache = (key: string, data: any) => {
     } catch {}
   }
 };
+
+// Minimal 3-line hamburger menu icon (inline SVG on Web, crisp native bars on iOS/Android)
+function HamburgerMenuIcon({ color, size = 20 }: { color: string; size?: number }) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'svg' as any,
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: color,
+        strokeWidth: 1.9,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        style: { display: 'block', flexShrink: 0 },
+      },
+      [
+        createElement('path' as any, { key: '1', d: 'M3.5 6.5h17' }),
+        createElement('path' as any, { key: '2', d: 'M3.5 12h17' }),
+        createElement('path' as any, { key: '3', d: 'M3.5 17.5h17' }),
+      ]
+    );
+  }
+
+  const barWidth = Math.round(size * 0.85);
+  const barHeight = 1.9;
+  const gap = Math.max(3.5, Math.round(size * 0.2));
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap,
+      }}
+    >
+      <View style={{ width: barWidth, height: barHeight, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ width: barWidth, height: barHeight, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ width: barWidth, height: barHeight, borderRadius: 1, backgroundColor: color }} />
+    </View>
+  );
+}
 
 interface MidCategoryGroup {
   title: string;
@@ -717,6 +762,7 @@ export default function SearchDirectBrowseScreen() {
   const pageBg = isDark ? colors.bg : '#FFFFFF';
 
   const isDesktopView = isDesktopOrLaptop || viewportWidth >= 1024;
+  const isCompactPhone = viewportWidth > 0 && viewportWidth < 420;
   const shouldPaginate = Platform.OS === 'web' && isDesktopView;
 
   // Matches app/(tabs)/_layout.tsx desktop left sidebar rail cutoff (>= 1024px non-touch)
@@ -800,14 +846,15 @@ export default function SearchDirectBrowseScreen() {
   const [resultTab, setResultTab] = useState<'providers' | 'packages'>('providers');
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Applied filter category states
+  // Applied filter category states (default 'All' automatically when nothing is picked)
   const [selectedMainCat, setSelectedMainCat] = useState<string>('All');
   const [selectedMidCat, setSelectedMidCat] = useState<string>('All');
   const [selectedSubCat, setSelectedSubCat] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Desktop category-only toggle (immediately shows split panel with Main Categories + Service Type & Specific Services)
+  // Desktop category-only toggle & hover state
   const [desktopCatsExpanded, setDesktopCatsExpanded] = useState<boolean>(false);
+  const [catBtnHovered, setCatBtnHovered] = useState<boolean>(false);
 
   // Mobile Fiverr iOS 2-step Category Modal
   const [mobileCatModalVisible, setMobileCatModalVisible] = useState<boolean>(false);
@@ -1286,7 +1333,7 @@ export default function SearchDirectBrowseScreen() {
     !!maxBudget;
 
   const hairlineColor = (colors as any).divider || colors.border;
-  const primaryText = isDark ? colors.text : '#222325';
+  const primaryText = isDark ? colors.text : '#18181B';
   const secondaryText = isDark ? colors.textSecondary : '#62646A';
   const cardWidthPercent = isDesktopView ? '23.6%' : isTablet ? '31.8%' : '48%';
   const bannerSelectedState = selectedRegion === 'All Regions' ? 'All' : selectedRegion;
@@ -1319,7 +1366,7 @@ export default function SearchDirectBrowseScreen() {
         );
       });
 
-  // Shared Search & Compact Category Trigger Bar (sticks on Web when scrolling past the Hero Banner)
+  // Single-Row Search Header: Minimal Hamburger "Categories" Button + Search Bar side-by-side
   const renderSearchHeader = (isBelowBanner: boolean) => (
     <View
       style={[
@@ -1328,14 +1375,68 @@ export default function SearchDirectBrowseScreen() {
           backgroundColor: colors.surface,
           borderBottomColor: hairlineColor,
           paddingHorizontal: pagePaddingH,
-          paddingTop: isBelowBanner ? (isDesktopView ? 14 : 10) : 16,
+          paddingTop: isBelowBanner ? (isDesktopView ? 14 : 10) : 14,
         },
         Platform.OS === 'web' && isBelowBanner
           ? ({ position: 'sticky', top: 0, zIndex: 30 } as any)
           : null,
       ]}
     >
-      <View style={[styles.headerInner, { maxWidth: pageMaxWidth }]}>
+      <View
+        style={[
+          styles.headerInner,
+          styles.searchBarRow,
+          isCompactPhone && styles.searchBarRowCompact,
+          { maxWidth: pageMaxWidth },
+        ]}
+      >
+        <TouchableOpacity
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Categories"
+          accessibilityState={{
+            expanded: isDesktopView ? desktopCatsExpanded : mobileCatModalVisible,
+          }}
+          onPress={() => {
+            if (isDesktopView) {
+              setDesktopCatsExpanded((prev) => !prev);
+            } else {
+              setModalCatSearch('');
+              setMobileInspectMainCat(null);
+              setMobileCatModalVisible(true);
+            }
+          }}
+          style={[
+            styles.categoryMenuBtn,
+            isCompactPhone && styles.categoryMenuBtnCompact,
+            (showDesktopCategoryOnly || catBtnHovered) && {
+              backgroundColor: isDark ? '#27272C' : '#F3F4F6',
+            },
+            Platform.OS === 'web'
+              ? ({ cursor: 'pointer', transition: 'background-color 140ms ease' } as any)
+              : null,
+          ]}
+          {...(Platform.OS === 'web'
+            ? ({
+                onMouseEnter: () => setCatBtnHovered(true),
+                onMouseLeave: () => setCatBtnHovered(false),
+              } as any)
+            : {})}
+        >
+          <HamburgerMenuIcon color={primaryText} size={isCompactPhone ? 18 : 20} />
+          <Text
+            style={[
+              styles.categoryMenuTxt,
+              isCompactPhone && styles.categoryMenuTxtCompact,
+              { color: primaryText },
+            ]}
+            numberOfLines={1}
+          >
+            Categories
+          </Text>
+          {selectedMainCat !== 'All' && <View style={styles.categoryActiveDot} />}
+        </TouchableOpacity>
+
         <View
           style={[
             styles.searchBox,
@@ -1366,91 +1467,6 @@ export default function SearchDirectBrowseScreen() {
               }}
             >
               <Text style={[styles.clearBtn, { color: colors.textMuted }]}>✕</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <View style={styles.compactCatBarRow}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleSelectAllCategories}
-            style={[
-              styles.allPillBtn,
-              {
-                backgroundColor: selectedMainCat === 'All' ? colors.brand : colors.surfaceMuted,
-                borderColor: selectedMainCat === 'All' ? colors.brand : colors.borderStrong,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.allPillTxt,
-                { color: selectedMainCat === 'All' ? colors.brandText : primaryText },
-                selectedMainCat === 'All' && { fontWeight: '800' },
-              ]}
-            >
-              ✨ All
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => {
-              if (isDesktopView) {
-                setDesktopCatsExpanded((prev) => !prev);
-              } else {
-                setModalCatSearch('');
-                setMobileInspectMainCat(null);
-                setMobileCatModalVisible(true);
-              }
-            }}
-            style={[
-              styles.categoryTriggerBtn,
-              {
-                backgroundColor:
-                  selectedMainCat !== 'All' || showDesktopCategoryOnly
-                    ? isDark
-                      ? '#27272C'
-                      : '#18181B'
-                    : colors.surface,
-                borderColor:
-                  selectedMainCat !== 'All' || showDesktopCategoryOnly
-                    ? isDark
-                      ? '#FDCB02'
-                      : '#18181B'
-                    : colors.borderStrong,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.categoryTriggerTxt,
-                {
-                  color:
-                    selectedMainCat !== 'All' || showDesktopCategoryOnly
-                      ? isDark
-                        ? '#FDCB02'
-                        : '#FFFFFF'
-                      : primaryText,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              📂 {activeCategoryDisplay || 'Categories'}{' '}
-              {isDesktopView ? (desktopCatsExpanded ? '▲' : '⌄') : '›'}
-            </Text>
-          </TouchableOpacity>
-
-          {selectedMainCat !== 'All' && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleSelectAllCategories}
-              style={[
-                styles.clearCatPill,
-                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.clearCatTxt, { color: secondaryText }]}>✕ Clear</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -1670,6 +1686,22 @@ export default function SearchDirectBrowseScreen() {
                     <Text style={[styles.railSectionOverline, { color: colors.textMuted }]}>
                       MAIN CATEGORIES (15)
                     </Text>
+                    {selectedMainCat !== 'All' && (
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={handleSelectAllCategories}
+                        style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null}
+                      >
+                        <Text
+                          style={[
+                            styles.railResetTxt,
+                            { color: isDark ? '#FDCB02' : '#18181B' },
+                          ]}
+                        >
+                          Reset to All
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
 
                   <ScrollView
@@ -1886,7 +1918,7 @@ export default function SearchDirectBrowseScreen() {
           </View>
         </>
       ) : (
-        /* NORMAL BROWSE MODE: Shared Hero Banner (scrolls away) -> Sticky Search Bar -> Filters -> Pro Providers / Packages */
+        /* NORMAL BROWSE MODE: Shared Hero Banner (scrolls away) -> Sticky Inline Categories + Search Bar -> Filters -> Pro Providers / Packages */
         <ScrollView
           ref={mainScrollRef}
           style={[styles.mainScroll, { backgroundColor: pageBg }]}
@@ -1902,7 +1934,7 @@ export default function SearchDirectBrowseScreen() {
             />
           }
         >
-          {/* Hero Banner Carousel (replaces legacy top-center bar gap and scrolls away naturally) */}
+          {/* Hero Banner Carousel (scrolls away naturally) */}
           <View style={[styles.heroBannerWrap, { backgroundColor: pageBg }]}>
             <RegionalHeroBannerCarousel
               ads={activeAds}
@@ -1930,6 +1962,34 @@ export default function SearchDirectBrowseScreen() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.filterBarScroll}
               >
+                {selectedMainCat !== 'All' && (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: colors.brandSoft,
+                        borderColor: colors.brand,
+                      },
+                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+                    ]}
+                    onPress={handleSelectAllCategories}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipTxt,
+                        {
+                          color: isDark ? colors.brand : '#18181B',
+                          fontWeight: '700',
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {activeCategoryDisplay} ✕
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
                 <TouchableOpacity
                   activeOpacity={0.8}
                   style={[
@@ -2792,7 +2852,50 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  searchBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  searchBarRowCompact: {
+    gap: 8,
+  },
+  categoryMenuBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    marginLeft: -10,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  categoryMenuBtnCompact: {
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    marginLeft: -6,
+  },
+  categoryMenuTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '500',
+    letterSpacing: -0.1,
+    lineHeight: 20,
+  },
+  categoryMenuTxtCompact: {
+    fontSize: 13.5,
+  },
+  categoryActiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#FDCB02',
+    marginLeft: -2,
+  },
   searchBox: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 999,
@@ -2801,47 +2904,8 @@ const styles = StyleSheet.create({
     height: 44,
   },
   searchIcon: { fontSize: 15, marginRight: 10 },
-  searchInput: { flex: 1, fontSize: 14, ...webNoOutline },
+  searchInput: { fontFamily: FONT_SANS, flex: 1, minWidth: 0, fontSize: 14, ...webNoOutline },
   clearBtn: { fontSize: 14, fontWeight: '700', paddingLeft: 8 },
-
-  // Compact Category Bar ("All" + "Categories" button)
-  compactCatBarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-    gap: 10,
-  },
-  allPillBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  allPillTxt: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  categoryTriggerBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: 1,
-    maxWidth: '75%',
-  },
-  categoryTriggerTxt: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  clearCatPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  clearCatTxt: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
 
   // DESKTOP BORDERLESS SPLIT CATEGORY VIEW
   desktopOnlyWrap: {
@@ -2892,8 +2956,12 @@ const styles = StyleSheet.create({
     }),
   },
   desktopRailHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 6,
     marginBottom: 10,
+    gap: 8,
   },
   leftRailScrollContent: {
     paddingBottom: 24,
@@ -2902,6 +2970,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.6,
+  },
+  railResetTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   desktopRailRow: {
     flexDirection: 'row',
