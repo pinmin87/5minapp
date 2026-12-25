@@ -1,4 +1,4 @@
-// app/(for-clients)/project-catalog.tsx (Upwork Desktop UI/UX — Clean Light Hero with Live Search, Filterable Package Cards, Thin-Line SVG Icons, Standalone Page)
+// app/(for-clients)/project-catalog.tsx (Upwork Desktop UI/UX — EN/BM Support, Bilingual Search Filter, Standalone Page)
 import { router } from 'expo-router';
 import { createElement, useState } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { AppLanguage, useAppLanguage } from '../../lib/i18n';
 import { useTheme } from '../../theme';
 
 const FONT_SANS = Platform.select({
@@ -76,25 +77,177 @@ function ThinIcon({ name, color, size = 24 }: { name: PkgIconKey; color: string;
   );
 }
 
+// Keep `name` in English so `/service-list?categoryName=...` stays exact
 const POPULAR_PACKAGES: {
   name: string;
-  tag: string;
+  labelMs: string;
+  tagEn: string;
+  tagMs: string;
   icon: PkgIconKey;
   tintLight: string;
   tintDark: string;
 }[] = [
-  { name: 'Air Conditioning', tag: 'Wash & chemical clean', icon: 'wind', tintLight: '#F3F7FB', tintDark: '#171E26' },
-  { name: 'House Cleaning', tag: 'Routine & move-in', icon: 'sparkles', tintLight: '#FFFDF0', tintDark: '#221F14' },
-  { name: 'Plumbing', tag: 'Leaks & pipe repair', icon: 'wrench', tintLight: '#F4F8F5', tintDark: '#16211A' },
-  { name: 'House Moving', tag: 'Lorry & packing', icon: 'truck', tintLight: '#F6F5FA', tintDark: '#1D1B26' },
-  { name: 'House Renovation', tag: 'Painting & tiling', icon: 'hammer', tintLight: '#FAF6F2', tintDark: '#231C16' },
-  { name: 'Logo Design', tag: 'Brand & flyers', icon: 'palette', tintLight: '#F2F8F8', tintDark: '#152121' },
+  {
+    name: 'Air Conditioning',
+    labelMs: 'Servis Aircond',
+    tagEn: 'Wash & chemical clean',
+    tagMs: 'Cuci biasa & cuci kimia',
+    icon: 'wind',
+    tintLight: '#F3F7FB',
+    tintDark: '#171E26',
+  },
+  {
+    name: 'House Cleaning',
+    labelMs: 'Cuci Rumah',
+    tagEn: 'Routine & move-in',
+    tagMs: 'Rutin & masuk rumah',
+    icon: 'sparkles',
+    tintLight: '#FFFDF0',
+    tintDark: '#221F14',
+  },
+  {
+    name: 'Plumbing',
+    labelMs: 'Kerja Paip',
+    tagEn: 'Leaks & pipe repair',
+    tagMs: 'Bocor & baiki paip',
+    icon: 'wrench',
+    tintLight: '#F4F8F5',
+    tintDark: '#16211A',
+  },
+  {
+    name: 'House Moving',
+    labelMs: 'Pindah Rumah',
+    tagEn: 'Lorry & packing',
+    tagMs: 'Lori & bungkus barang',
+    icon: 'truck',
+    tintLight: '#F6F5FA',
+    tintDark: '#1D1B26',
+  },
+  {
+    name: 'House Renovation',
+    labelMs: 'Ubah Suai Rumah',
+    tagEn: 'Painting & tiling',
+    tagMs: 'Cat & pasang jubin',
+    icon: 'hammer',
+    tintLight: '#FAF6F2',
+    tintDark: '#231C16',
+  },
+  {
+    name: 'Logo Design',
+    labelMs: 'Reka Bentuk Logo',
+    tagEn: 'Brand & flyers',
+    tagMs: 'Jenama & risalah',
+    icon: 'palette',
+    tintLight: '#F2F8F8',
+    tintDark: '#152121',
+  },
 ];
 
 const QUICK_TAGS = ['Air Conditioning', 'House Cleaning', 'Plumbing', 'Logo Design'];
 
+const COPY: Record<
+  AppLanguage,
+  {
+    back: string;
+    saved: string;
+    browseAll: string;
+    heroLabel: string;
+    heroH1: string;
+    heroLead: string;
+    searchPlaceholder: string;
+    clear: string;
+    all: string;
+    popularLabel: string;
+    sampleSeller: string;
+    sampleTitle: string;
+    samplePrice: string;
+    popularHeading: string;
+    browseAllArrow: string;
+    emptyText: string;
+    viewAllPackages: string;
+    howHeading: string;
+    steps: { num: string; title: string; desc: string }[];
+    perks: { icon: PkgIconKey; title: string; sub: string }[];
+    ctaTitle: string;
+    ctaSub: string;
+    postJob: string;
+  }
+> = {
+  en: {
+    back: '← Back',
+    saved: 'Saved',
+    browseAll: 'Browse all',
+    heroLabel: 'Project Catalog',
+    heroH1: 'Clear scope. Upfront price. Ready to book.',
+    heroLead: 'Pick ready-made local packages in MYR with no waiting for quotes.',
+    searchPlaceholder: 'Filter packages (e.g. aircond, cleaning...)',
+    clear: 'Clear',
+    all: 'All',
+    popularLabel: 'Popular:',
+    sampleSeller: 'Master Cool · Verified',
+    sampleTitle: 'Aircond Chemical Cleaning',
+    samplePrice: 'From MYR 120',
+    popularHeading: 'Popular packages',
+    browseAllArrow: 'Browse all →',
+    emptyText: 'No matching package category.',
+    viewAllPackages: 'View all packages',
+    howHeading: 'How it works',
+    steps: [
+      { num: '1', title: 'Browse', desc: 'Compare fixed-price local packages.' },
+      { num: '2', title: 'Book', desc: 'Confirm details with the provider.' },
+      { num: '3', title: 'Done', desc: 'Track status until work is complete.' },
+    ],
+    perks: [
+      { icon: 'tag', title: 'Upfront MYR', sub: 'See the price before booking.' },
+      { icon: 'check', title: 'Fixed scope', sub: 'Clear deliverables included.' },
+      { icon: 'shield', title: '7-day hold', sub: 'Payment held until done.' },
+      { icon: 'heart', title: 'Saved list', sub: 'Compare favourites anytime.' },
+    ],
+    ctaTitle: 'Need something custom?',
+    ctaSub: 'Post a job for free instead.',
+    postJob: 'Post a job',
+  },
+  ms: {
+    back: '← Kembali',
+    saved: 'Disimpan',
+    browseAll: 'Lihat semua',
+    heroLabel: 'Katalog Pakej',
+    heroH1: 'Skop jelas. Harga tetap. Sedia ditempah.',
+    heroLead: 'Pilih pakej servis sedia ada dalam MYR tanpa perlu tunggu sebut harga.',
+    searchPlaceholder: 'Tapis pakej (cth. aircond, cuci rumah...)',
+    clear: 'Padam',
+    all: 'Semua',
+    popularLabel: 'Popular:',
+    sampleSeller: 'Master Cool · Disahkan',
+    sampleTitle: 'Servis Cuci Kimia Aircond',
+    samplePrice: 'Dari MYR 120',
+    popularHeading: 'Pakej popular',
+    browseAllArrow: 'Lihat semua →',
+    emptyText: 'Tiada kategori pakej yang sepadan.',
+    viewAllPackages: 'Lihat semua pakej',
+    howHeading: 'Cara guna',
+    steps: [
+      { num: '1', title: 'Cari', desc: 'Banding pakej servis harga tetap.' },
+      { num: '2', title: 'Tempah', desc: 'Sahkan butiran dengan penyedia.' },
+      { num: '3', title: 'Siap', desc: 'Pantau status sehingga kerja selesai.' },
+    ],
+    perks: [
+      { icon: 'tag', title: 'Harga MYR jelas', sub: 'Lihat harga sebelum tempah.' },
+      { icon: 'check', title: 'Skop tetap', sub: 'Apa yang termasuk dinyatakan jelas.' },
+      { icon: 'shield', title: 'Tahanan 7 hari', sub: 'Bayaran dilindungi hingga siap.' },
+      { icon: 'heart', title: 'Senarai simpanan', sub: 'Banding pilihan anda bila-bila masa.' },
+    ],
+    ctaTitle: 'Perlukan kerja khas?',
+    ctaSub: 'Hantar permintaan kerja secara percuma.',
+    postJob: 'Hantar permintaan',
+  },
+};
+
 export default function ProjectCatalogScreen() {
   const { colors, isDark } = useTheme();
+  const { lang } = useAppLanguage();
+  const t = COPY[lang];
+
   const { width: rawWidth } = useWindowDimensions();
   const width = rawWidth > 0 ? rawWidth : 1200;
   const isDesktop = width >= 960;
@@ -117,8 +270,16 @@ export default function ProjectCatalogScreen() {
     (item) =>
       !cleanQuery ||
       item.name.toLowerCase().includes(cleanQuery) ||
-      item.tag.toLowerCase().includes(cleanQuery)
+      item.labelMs.toLowerCase().includes(cleanQuery) ||
+      item.tagEn.toLowerCase().includes(cleanQuery) ||
+      item.tagMs.toLowerCase().includes(cleanQuery)
   );
+
+  const getTagDisplay = (enName: string) => {
+    const found = POPULAR_PACKAGES.find((p) => p.name === enName);
+    if (!found) return enName;
+    return lang === 'ms' ? found.labelMs : found.name;
+  };
 
   const openCategory = (name: string) => {
     router.push({
@@ -177,7 +338,7 @@ export default function ProjectCatalogScreen() {
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
               style={webStyle({ cursor: 'pointer' })}
             >
-              <Text style={[styles.backLink, { color: secondaryText }]}>← Back</Text>
+              <Text style={[styles.backLink, { color: secondaryText }]}>{t.back}</Text>
             </TouchableOpacity>
           </View>
 
@@ -188,7 +349,7 @@ export default function ProjectCatalogScreen() {
                 onPress={() => router.push('/saved')}
                 style={[styles.topTextBtn, webStyle({ cursor: 'pointer' })]}
               >
-                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>Saved</Text>
+                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>{t.saved}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -196,7 +357,7 @@ export default function ProjectCatalogScreen() {
               style={[styles.pillPrimarySm, webStyle({ cursor: 'pointer' })]}
               onPress={() => router.push('/service-list')}
             >
-              <Text style={styles.pillPrimarySmTxt}>Browse all</Text>
+              <Text style={styles.pillPrimarySmTxt}>{t.browseAll}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -207,11 +368,11 @@ export default function ProjectCatalogScreen() {
         contentContainerStyle={[styles.scrollBody, { paddingHorizontal: padH }]}
       >
         <View style={styles.maxWrap}>
-          {/* 1. Hero — Upwork Project Catalog style with inline search */}
+          {/* 1. Hero with inline search */}
           <View style={[styles.heroWrap, isDesktop && styles.heroWrapDesktop]}>
             <View style={styles.heroLeft}>
               <Text style={[styles.heroLabel, { color: isDark ? '#FDCB02' : '#A16207' }]}>
-                Project Catalog
+                {t.heroLabel}
               </Text>
               <Text
                 style={[
@@ -220,11 +381,9 @@ export default function ProjectCatalogScreen() {
                   { color: primaryText },
                 ]}
               >
-                Clear scope. Upfront price. Ready to book.
+                {t.heroH1}
               </Text>
-              <Text style={[styles.heroLead, { color: secondaryText }]}>
-                Pick ready-made local packages in MYR with no waiting for quotes.
-              </Text>
+              <Text style={[styles.heroLead, { color: secondaryText }]}>{t.heroLead}</Text>
 
               {/* Inline live filter search bar */}
               <View
@@ -236,27 +395,27 @@ export default function ProjectCatalogScreen() {
                 <ThinIcon name="search" color={secondaryText} size={18} />
                 <TextInput
                   style={[styles.searchInput, { color: primaryText }, webStyle({ outlineStyle: 'none' })]}
-                  placeholder="Filter packages (e.g. aircond, cleaning...)"
+                  placeholder={t.searchPlaceholder}
                   placeholderTextColor={secondaryText}
                   value={query}
                   onChangeText={setQuery}
                 />
                 {query ? (
                   <TouchableOpacity onPress={() => setQuery('')} style={webStyle({ cursor: 'pointer' })}>
-                    <Text style={[styles.clearTxt, { color: secondaryText }]}>Clear</Text>
+                    <Text style={[styles.clearTxt, { color: secondaryText }]}>{t.clear}</Text>
                   </TouchableOpacity>
                 ) : (
                   <TouchableOpacity
                     style={[styles.searchBtn, webStyle({ cursor: 'pointer' })]}
                     onPress={() => router.push('/service-list')}
                   >
-                    <Text style={styles.searchBtnTxt}>All</Text>
+                    <Text style={styles.searchBtnTxt}>{t.all}</Text>
                   </TouchableOpacity>
                 )}
               </View>
 
               <View style={styles.quickTagsRow}>
-                <Text style={[styles.quickLabel, { color: secondaryText }]}>Popular:</Text>
+                <Text style={[styles.quickLabel, { color: secondaryText }]}>{t.popularLabel}</Text>
                 {QUICK_TAGS.map((tag) => (
                   <TouchableOpacity
                     key={tag}
@@ -268,7 +427,9 @@ export default function ProjectCatalogScreen() {
                     ]}
                     onPress={() => openCategory(tag)}
                   >
-                    <Text style={[styles.quickChipTxt, { color: primaryText }]}>{tag}</Text>
+                    <Text style={[styles.quickChipTxt, { color: primaryText }]}>
+                      {getTagDisplay(tag)}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -309,19 +470,13 @@ export default function ProjectCatalogScreen() {
                 </View>
 
                 <View style={styles.sampleBody}>
-                  <Text style={[styles.metaMuted, { color: secondaryText }]}>
-                    Master Cool · Verified
-                  </Text>
-                  <Text style={[styles.sampleTitle, { color: primaryText }]}>
-                    Aircond Chemical Cleaning
-                  </Text>
+                  <Text style={[styles.metaMuted, { color: secondaryText }]}>{t.sampleSeller}</Text>
+                  <Text style={[styles.sampleTitle, { color: primaryText }]}>{t.sampleTitle}</Text>
                   <View style={styles.rowBetween}>
                     <Text style={[styles.metaMuted, { color: primaryText, fontWeight: '600' }]}>
                       ★ 4.9
                     </Text>
-                    <Text style={[styles.samplePrice, { color: primaryText }]}>
-                      From MYR 120
-                    </Text>
+                    <Text style={[styles.samplePrice, { color: primaryText }]}>{t.samplePrice}</Text>
                   </View>
                 </View>
               </View>
@@ -331,28 +486,32 @@ export default function ProjectCatalogScreen() {
           {/* 2. Popular Packages Grid */}
           <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
             <View style={styles.sectionHeader}>
-              <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText, marginBottom: 0 }]}>
-                Popular packages
+              <Text
+                style={[
+                  styles.h2,
+                  isDesktop && styles.h2Desktop,
+                  { color: primaryText, marginBottom: 0 },
+                ]}
+              >
+                {t.popularHeading}
               </Text>
               <TouchableOpacity
                 onPress={() => router.push('/service-list')}
                 style={webStyle({ cursor: 'pointer' })}
               >
-                <Text style={[styles.seeAllTxt, { color: primaryText }]}>Browse all →</Text>
+                <Text style={[styles.seeAllTxt, { color: primaryText }]}>{t.browseAllArrow}</Text>
               </TouchableOpacity>
             </View>
 
             <View style={{ marginTop: 26 }}>
               {filteredPackages.length === 0 ? (
                 <View style={[styles.emptyBox, { backgroundColor: softBg, borderColor: hairline }]}>
-                  <Text style={[styles.bodyMuted, { color: secondaryText }]}>
-                    No matching package category.
-                  </Text>
+                  <Text style={[styles.bodyMuted, { color: secondaryText }]}>{t.emptyText}</Text>
                   <TouchableOpacity
                     style={[styles.pillPrimarySm, { marginTop: 12 }, webStyle({ cursor: 'pointer' })]}
                     onPress={() => router.push('/service-list')}
                   >
-                    <Text style={styles.pillPrimarySmTxt}>View all packages</Text>
+                    <Text style={styles.pillPrimarySmTxt}>{t.viewAllPackages}</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -378,11 +537,11 @@ export default function ProjectCatalogScreen() {
                             transform: isHovered ? [{ translateY: -2 }] : [{ translateY: 0 }],
                           }),
                         ]}
-                        {...webStyle({
+                        {...(webStyle({
                           onMouseEnter: () => setHoveredName(item.name),
                           onMouseLeave: () =>
                             setHoveredName((prev) => (prev === item.name ? null : prev)),
-                        })}
+                        }) || {})}
                       >
                         <View
                           style={[
@@ -394,11 +553,11 @@ export default function ProjectCatalogScreen() {
                         </View>
                         <View style={styles.pkgBody}>
                           <Text style={[styles.h3, { color: primaryText }]} numberOfLines={1}>
-                            {item.name}
+                            {lang === 'ms' ? item.labelMs : item.name}
                           </Text>
                           <View style={[styles.rowBetween, { marginTop: 6 }]}>
                             <Text style={[styles.bodyMuted, { color: secondaryText, marginTop: 0 }]}>
-                              {item.tag}
+                              {lang === 'ms' ? item.tagMs : item.tagEn}
                             </Text>
                             <Text style={[styles.arrowTxt, { color: primaryText }]}>→</Text>
                           </View>
@@ -422,14 +581,10 @@ export default function ProjectCatalogScreen() {
             ]}
           >
             <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
-              How it works
+              {t.howHeading}
             </Text>
             {renderGrid(
-              [
-                { num: '1', title: 'Browse', desc: 'Compare fixed-price local packages.' },
-                { num: '2', title: 'Book', desc: 'Confirm details with the provider.' },
-                { num: '3', title: 'Done', desc: 'Track status until work is complete.' },
-              ].map((s) => (
+              t.steps.map((s) => (
                 <View key={s.num} style={styles.howItem}>
                   <Text style={[styles.howNum, { color: accentText }]}>0{s.num}</Text>
                   <Text style={[styles.h3, { color: primaryText }]}>{s.title}</Text>
@@ -444,12 +599,7 @@ export default function ProjectCatalogScreen() {
           {/* 4. 4 Compact Perks */}
           <View style={styles.section}>
             {renderGrid(
-              [
-                { icon: 'tag' as const, title: 'Upfront MYR', sub: 'See the price before booking.' },
-                { icon: 'check' as const, title: 'Fixed scope', sub: 'Clear deliverables included.' },
-                { icon: 'shield' as const, title: '7-day hold', sub: 'Payment held until done.' },
-                { icon: 'heart' as const, title: 'Saved list', sub: 'Compare favourites anytime.' },
-              ].map((p) => (
+              t.perks.map((p) => (
                 <View
                   key={p.title}
                   style={[
@@ -471,8 +621,8 @@ export default function ProjectCatalogScreen() {
           {/* 5. Bottom CTA */}
           <View style={[styles.bottomCta, isTablet && styles.bottomCtaRow]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.bottomCtaTitle}>Need something custom?</Text>
-              <Text style={styles.bottomCtaSub}>Post a job for free instead.</Text>
+              <Text style={styles.bottomCtaTitle}>{t.ctaTitle}</Text>
+              <Text style={styles.bottomCtaSub}>{t.ctaSub}</Text>
             </View>
             <View style={styles.heroBtnRow}>
               <TouchableOpacity
@@ -480,14 +630,14 @@ export default function ProjectCatalogScreen() {
                 style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
                 onPress={() => router.push('/service-list')}
               >
-                <Text style={styles.pillPrimaryTxt}>Browse all</Text>
+                <Text style={styles.pillPrimaryTxt}>{t.browseAll}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 activeOpacity={0.82}
                 style={[styles.pillOutlineLight, webStyle({ cursor: 'pointer' })]}
                 onPress={() => router.push('/post-brief')}
               >
-                <Text style={styles.pillOutlineLightTxt}>Post a job</Text>
+                <Text style={styles.pillOutlineLightTxt}>{t.postJob}</Text>
               </TouchableOpacity>
             </View>
           </View>

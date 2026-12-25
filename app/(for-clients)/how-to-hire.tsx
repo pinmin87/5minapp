@@ -1,4 +1,4 @@
-// app/(for-clients)/how-to-hire.tsx (Upwork Desktop UI/UX — Clean Light Layout, Medium-Weight Neo-Grotesque Typography, Thin-Line SVG Icons, Standalone Page)
+// app/(for-clients)/how-to-hire.tsx (Upwork Desktop UI/UX — EN/BM Support, Standalone Page)
 import { router } from 'expo-router';
 import { createElement, useState } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { AppLanguage, useAppLanguage } from '../../lib/i18n';
 import { useTheme } from '../../theme';
 
 const FONT_SANS = Platform.select({
@@ -81,47 +82,192 @@ function ThinIcon({
   );
 }
 
-const STEPS = [
+const COPY: Record<
+  AppLanguage,
   {
-    id: 'post',
-    title: 'Post a job or search',
-    desc: 'Share what you need for free, or browse pros across 15 categories.',
-    cta: 'Post a job',
-    route: '/post-brief',
+    back: string;
+    browsePros: string;
+    postJob: string;
+    heroLabel: string;
+    heroH1: string;
+    heroLead: string;
+    getStarted: string;
+    browsePackages: string;
+    quotesReceived: string;
+    twoMinAgo: string;
+    sampleTitle: string;
+    sampleMeta: string;
+    verifiedRating: string;
+    paymentHoldPill: string;
+    howItWorks: string;
+    searchPlaceholder: string;
+    bookingConfirmed: string;
+    directChatUnlocked: string;
+    steps: { id: string; title: string; desc: string; cta: string; route: string }[];
+    trustHeading: string;
+    trustLead: string;
+    trustItems: { icon: 'check' | 'shield' | 'clock'; title: string; sub: string }[];
+    faqHeading: string;
+    faqs: { q: string; a: string }[];
+    ctaTitle: string;
+    ctaSub: string;
+  }
+> = {
+  en: {
+    back: '← Back',
+    browsePros: 'Browse pros',
+    postJob: 'Post a job',
+    heroLabel: 'How to hire',
+    heroH1: 'Choose your way to get work done',
+    heroLead:
+      'Post a job or pick a fixed package across Malaysia & Singapore. Free for buyers.',
+    getStarted: 'Get started',
+    browsePackages: 'Browse packages',
+    quotesReceived: '3 quotes received',
+    twoMinAgo: '2 min ago',
+    sampleTitle: 'Aircond Chemical Wash',
+    sampleMeta: 'Johor Bahru · 3 units · Fixed budget',
+    verifiedRating: '★ 4.9 · Verified',
+    paymentHoldPill: '7-day payment hold',
+    howItWorks: 'How it works',
+    searchPlaceholder: 'Aircond, cleaning, repair...',
+    bookingConfirmed: 'Booking confirmed',
+    directChatUnlocked: 'Direct chat unlocked',
+    steps: [
+      {
+        id: 'post',
+        title: 'Post a job or search',
+        desc: 'Share what you need for free, or browse pros across 15 categories.',
+        cta: 'Post a job',
+        route: '/post-brief',
+      },
+      {
+        id: 'compare',
+        title: 'Compare & pick a pro',
+        desc: 'Check ratings, work photos, and verified badges side by side.',
+        cta: 'Browse pros',
+        route: '/(tabs)/search',
+      },
+      {
+        id: 'book',
+        title: 'Chat & get it done',
+        desc: 'Message in-app or tap WhatsApp Direct on Pro profiles.',
+        cta: 'See packages',
+        route: '/service-list',
+      },
+    ],
+    trustHeading: 'Simple, transparent, and safe',
+    trustLead: 'Everything you need to hire locally with confidence.',
+    trustItems: [
+      { icon: 'check', title: 'RM 0 buyer fee', sub: 'Post jobs and browse profiles for free.' },
+      { icon: 'shield', title: 'Verified licenses', sub: 'SSM, ACRA, and CIDB checked by admin.' },
+      { icon: 'clock', title: '7-day payment hold', sub: 'Protected on every fixed-price package.' },
+    ],
+    faqHeading: 'Frequently asked questions',
+    faqs: [
+      {
+        q: 'Is it free for buyers?',
+        a: 'Yes. Posting jobs, browsing profiles, and comparing quotes cost nothing.',
+      },
+      {
+        q: 'How do I check if a pro is verified?',
+        a: 'Pro profiles with SSM, ACRA, or CIDB approved by our admin show a Verified badge.',
+      },
+      {
+        q: 'Can I message providers on WhatsApp?',
+        a: 'Yes, Pro profiles include a WhatsApp Direct button. All others use in-app chat.',
+      },
+    ],
+    ctaTitle: 'Ready to get started?',
+    ctaSub: 'Post your first job in under 2 minutes.',
   },
-  {
-    id: 'compare',
-    title: 'Compare & pick a pro',
-    desc: 'Check ratings, work photos, and verified badges side by side.',
-    cta: 'Browse pros',
-    route: '/(tabs)/search',
+  ms: {
+    back: '← Kembali',
+    browsePros: 'Cari penyedia',
+    postJob: 'Hantar permintaan',
+    heroLabel: 'Cara upah pekerja',
+    heroH1: 'Pilih cara mudah untuk siapkan kerja',
+    heroLead:
+      'Hantar permintaan kerja atau pilih pakej harga tetap di Malaysia & Singapura. Percuma untuk pelanggan.',
+    getStarted: 'Mula sekarang',
+    browsePackages: 'Lihat pakej',
+    quotesReceived: '3 sebut harga diterima',
+    twoMinAgo: '2 min lalu',
+    sampleTitle: 'Servis Cuci Kimia Aircond',
+    sampleMeta: 'Johor Bahru · 3 unit · Bajet tetap',
+    verifiedRating: '★ 4.9 · Disahkan',
+    paymentHoldPill: 'Bayaran dilindungi 7 hari',
+    howItWorks: 'Cara guna',
+    searchPlaceholder: 'Aircond, cuci rumah, baiki...',
+    bookingConfirmed: 'Tempahan disahkan',
+    directChatUnlocked: 'Mesej terus dibuka',
+    steps: [
+      {
+        id: 'post',
+        title: 'Hantar permintaan atau cari',
+        desc: 'Nyatakan kerja anda secara percuma, atau cari penyedia dalam 15 kategori.',
+        cta: 'Hantar permintaan',
+        route: '/post-brief',
+      },
+      {
+        id: 'compare',
+        title: 'Banding & pilih penyedia',
+        desc: 'Semak rating, gambar kerja, dan lencana disahkan dengan mudah.',
+        cta: 'Cari penyedia',
+        route: '/(tabs)/search',
+      },
+      {
+        id: 'book',
+        title: 'Mesej & siapkan kerja',
+        desc: 'Mesej dalam aplikasi atau tekan WhatsApp Terus di profil Pro.',
+        cta: 'Lihat pakej',
+        route: '/service-list',
+      },
+    ],
+    trustHeading: 'Mudah, jelas, dan selamat',
+    trustLead: 'Semua yang anda perlu untuk upah pekerja tempatan dengan yakin.',
+    trustItems: [
+      {
+        icon: 'check',
+        title: 'Tiada caj pelanggan (RM 0)',
+        sub: 'Hantar permintaan dan lihat profil secara percuma.',
+      },
+      {
+        icon: 'shield',
+        title: 'Lesen disahkan',
+        sub: 'SSM, ACRA, dan CIDB disemak oleh admin.',
+      },
+      {
+        icon: 'clock',
+        title: 'Bayaran dilindungi 7 hari',
+        sub: 'Dilindungi untuk setiap pakej harga tetap.',
+      },
+    ],
+    faqHeading: 'Soalan lazim',
+    faqs: [
+      {
+        q: 'Adakah ia percuma untuk pelanggan?',
+        a: 'Ya. Hantar permintaan kerja, lihat profil, dan banding harga semuanya percuma.',
+      },
+      {
+        q: 'Bagaimana tahu penyedia sudah disahkan?',
+        a: 'Profil Pro yang dokumen SSM, ACRA, atau CIDB diluluskan oleh admin akan paparkan lencana Disahkan.',
+      },
+      {
+        q: 'Bolehkah saya mesej penyedia di WhatsApp?',
+        a: 'Ya, profil Pro ada butang WhatsApp Terus. Penyedia lain gunakan mesej dalam aplikasi.',
+      },
+    ],
+    ctaTitle: 'Sedia untuk mula?',
+    ctaSub: 'Hantar permintaan pertama anda dalam kurang 2 minit.',
   },
-  {
-    id: 'book',
-    title: 'Chat & get it done',
-    desc: 'Message in-app or tap WhatsApp Direct on Pro profiles.',
-    cta: 'See packages',
-    route: '/service-list',
-  },
-];
-
-const FAQS = [
-  {
-    q: 'Is it free for buyers?',
-    a: 'Yes. Posting jobs, browsing profiles, and comparing quotes cost nothing.',
-  },
-  {
-    q: 'How do I check if a pro is verified?',
-    a: 'Pro profiles with SSM, ACRA, or CIDB approved by our admin show a Verified badge.',
-  },
-  {
-    q: 'Can I message providers on WhatsApp?',
-    a: 'Yes, Pro profiles include a WhatsApp Direct button. All others use in-app chat.',
-  },
-];
+};
 
 export default function HowToHireScreen() {
   const { colors, isDark } = useTheme();
+  const { lang } = useAppLanguage();
+  const t = COPY[lang];
+
   const { width: rawWidth } = useWindowDimensions();
   const width = rawWidth > 0 ? rawWidth : 1200;
   const isDesktop = width >= 960;
@@ -186,7 +332,7 @@ export default function HowToHireScreen() {
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
               style={webStyle({ cursor: 'pointer' })}
             >
-              <Text style={[styles.backLink, { color: secondaryText }]}>← Back</Text>
+              <Text style={[styles.backLink, { color: secondaryText }]}>{t.back}</Text>
             </TouchableOpacity>
           </View>
 
@@ -197,7 +343,7 @@ export default function HowToHireScreen() {
                 onPress={() => router.push('/(tabs)/search')}
                 style={[styles.topTextBtn, webStyle({ cursor: 'pointer' })]}
               >
-                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>Browse pros</Text>
+                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>{t.browsePros}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -205,7 +351,7 @@ export default function HowToHireScreen() {
               style={[styles.pillPrimarySm, webStyle({ cursor: 'pointer' })]}
               onPress={() => router.push('/post-brief')}
             >
-              <Text style={styles.pillPrimarySmTxt}>Post a job</Text>
+              <Text style={styles.pillPrimarySmTxt}>{t.postJob}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -219,7 +365,7 @@ export default function HowToHireScreen() {
           {/* 1. Hero — Bright, airy, 50/50 split on pure white */}
           <View style={[styles.heroWrap, isDesktop && styles.heroWrapDesktop]}>
             <View style={styles.heroLeft}>
-              <Text style={[styles.heroLabel, { color: accentText }]}>How to hire</Text>
+              <Text style={[styles.heroLabel, { color: accentText }]}>{t.heroLabel}</Text>
               <Text
                 style={[
                   styles.heroH1,
@@ -227,18 +373,16 @@ export default function HowToHireScreen() {
                   { color: primaryText },
                 ]}
               >
-                Choose your way to get work done
+                {t.heroH1}
               </Text>
-              <Text style={[styles.heroLead, { color: secondaryText }]}>
-                Post a job or pick a fixed package across Malaysia & Singapore. Free for buyers.
-              </Text>
+              <Text style={[styles.heroLead, { color: secondaryText }]}>{t.heroLead}</Text>
               <View style={styles.heroBtnRow}>
                 <TouchableOpacity
                   activeOpacity={0.88}
                   style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
                   onPress={() => router.push('/post-brief')}
                 >
-                  <Text style={styles.pillPrimaryTxt}>Get started</Text>
+                  <Text style={styles.pillPrimaryTxt}>{t.getStarted}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -250,13 +394,13 @@ export default function HowToHireScreen() {
                   onPress={() => router.push('/service-list')}
                 >
                   <Text style={[styles.pillOutlineTxt, { color: primaryText }]}>
-                    Browse packages
+                    {t.browsePackages}
                   </Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-            {/* Right Visual Stage (clean neutral container, crisp floating card) */}
+            {/* Right Visual Stage */}
             <View
               style={[
                 styles.heroVisualBox,
@@ -278,18 +422,14 @@ export default function HowToHireScreen() {
                 <View style={styles.rowBetween}>
                   <View style={[styles.softTag, { backgroundColor: isDark ? '#14291E' : '#ECFDF5' }]}>
                     <Text style={[styles.softTagTxt, { color: isDark ? '#86EFAC' : '#15803D' }]}>
-                      3 quotes received
+                      {t.quotesReceived}
                     </Text>
                   </View>
-                  <Text style={[styles.metaMuted, { color: secondaryText }]}>2 min ago</Text>
+                  <Text style={[styles.metaMuted, { color: secondaryText }]}>{t.twoMinAgo}</Text>
                 </View>
 
-                <Text style={[styles.mockTitle, { color: primaryText }]}>
-                  Aircond Chemical Wash
-                </Text>
-                <Text style={[styles.mockSub, { color: secondaryText }]}>
-                  Johor Bahru · 3 units · Fixed budget
-                </Text>
+                <Text style={[styles.mockTitle, { color: primaryText }]}>{t.sampleTitle}</Text>
+                <Text style={[styles.mockSub, { color: secondaryText }]}>{t.sampleMeta}</Text>
 
                 <View style={[styles.hairlineDivider, { backgroundColor: hairline }]} />
 
@@ -301,7 +441,7 @@ export default function HowToHireScreen() {
                     <View>
                       <Text style={[styles.mockProName, { color: primaryText }]}>Master Cool</Text>
                       <Text style={[styles.metaMuted, { color: secondaryText }]}>
-                        ★ 4.9 · Verified
+                        {t.verifiedRating}
                       </Text>
                     </View>
                   </View>
@@ -320,7 +460,7 @@ export default function HowToHireScreen() {
               >
                 <ThinIcon name="shield" color={accentText} size={16} />
                 <Text style={[styles.floatingPillTxt, { color: primaryText }]}>
-                  7-day payment hold
+                  {t.paymentHoldPill}
                 </Text>
               </View>
             </View>
@@ -329,15 +469,15 @@ export default function HowToHireScreen() {
           {/* 2. How it works — Upwork 3-column interactive row */}
           <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
             <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
-              How it works
+              {t.howItWorks}
             </Text>
 
             {renderGrid(
-              STEPS.map((step, idx) => {
+              t.steps.map((step, idx) => {
                 const isActive = idx === activeStep;
                 const hoverProps = webStyle({
                   onMouseEnter: () => setActiveStep(idx),
-                });
+                }) || {};
 
                 return (
                   <View key={step.id} style={styles.stepCol} {...hoverProps}>
@@ -371,7 +511,7 @@ export default function HowToHireScreen() {
                           >
                             <ThinIcon name="search" color={secondaryText} size={15} />
                             <Text style={[styles.visSearchTxt, { color: secondaryText }]}>
-                              Aircond, cleaning, repair...
+                              {t.searchPlaceholder}
                             </Text>
                           </View>
                         </View>
@@ -427,10 +567,10 @@ export default function HowToHireScreen() {
                             <ThinIcon name="check" color="#15803D" size={18} />
                           </View>
                           <Text style={[styles.visConfirmTitle, { color: primaryText }]}>
-                            Booking confirmed
+                            {t.bookingConfirmed}
                           </Text>
                           <Text style={[styles.metaMuted, { color: secondaryText }]}>
-                            Direct chat unlocked
+                            {t.directChatUnlocked}
                           </Text>
                         </View>
                       )}
@@ -462,7 +602,7 @@ export default function HowToHireScreen() {
             )}
           </View>
 
-          {/* 3. Trust & Protection — Upwork 50/50 light gray rounded showcase */}
+          {/* 3. Trust & Protection — 50/50 light gray rounded showcase */}
           <View
             style={[
               styles.splitBanner,
@@ -472,19 +612,13 @@ export default function HowToHireScreen() {
           >
             <View style={styles.splitCol}>
               <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
-                Simple, transparent, and safe
+                {t.trustHeading}
               </Text>
-              <Text style={[styles.bodyLead, { color: secondaryText }]}>
-                Everything you need to hire locally with confidence.
-              </Text>
+              <Text style={[styles.bodyLead, { color: secondaryText }]}>{t.trustLead}</Text>
             </View>
 
             <View style={styles.splitCol}>
-              {[
-                { icon: 'check' as const, title: 'RM 0 buyer fee', sub: 'Post jobs and browse profiles for free.' },
-                { icon: 'shield' as const, title: 'Verified licenses', sub: 'SSM, ACRA, and CIDB checked by admin.' },
-                { icon: 'clock' as const, title: '7-day payment hold', sub: 'Protected on every fixed-price package.' },
-              ].map((item, i, arr) => (
+              {t.trustItems.map((item, i, arr) => (
                 <View
                   key={item.title}
                   style={[
@@ -492,7 +626,9 @@ export default function HowToHireScreen() {
                     i < arr.length - 1 && { borderBottomWidth: 1, borderBottomColor: hairline },
                   ]}
                 >
-                  <View style={[styles.trustIconBox, { backgroundColor: surfaceBg, borderColor: hairline }]}>
+                  <View
+                    style={[styles.trustIconBox, { backgroundColor: surfaceBg, borderColor: hairline }]}
+                  >
                     <ThinIcon name={item.icon} color={accentText} size={18} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -504,7 +640,7 @@ export default function HowToHireScreen() {
             </View>
           </View>
 
-          {/* 4. Minimalist 2-column FAQ (classic Upwork desktop pattern) */}
+          {/* 4. Minimalist 2-column FAQ */}
           <View
             style={[
               styles.faqSection,
@@ -514,12 +650,12 @@ export default function HowToHireScreen() {
           >
             <View style={styles.faqLeft}>
               <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
-                Frequently asked questions
+                {t.faqHeading}
               </Text>
             </View>
 
             <View style={styles.faqRight}>
-              {FAQS.map((item, idx) => {
+              {t.faqs.map((item, idx) => {
                 const isOpen = openFaq === idx;
                 return (
                   <View
@@ -554,15 +690,15 @@ export default function HowToHireScreen() {
           {/* 5. Bottom CTA Banner */}
           <View style={[styles.bottomCta, isTablet && styles.bottomCtaRow]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.bottomCtaTitle}>Ready to get started?</Text>
-              <Text style={styles.bottomCtaSub}>Post your first job in under 2 minutes.</Text>
+              <Text style={styles.bottomCtaTitle}>{t.ctaTitle}</Text>
+              <Text style={styles.bottomCtaSub}>{t.ctaSub}</Text>
             </View>
             <TouchableOpacity
               activeOpacity={0.88}
               style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
               onPress={() => router.push('/post-brief')}
             >
-              <Text style={styles.pillPrimaryTxt}>Post a job</Text>
+              <Text style={styles.pillPrimaryTxt}>{t.postJob}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -594,7 +730,6 @@ const styles = StyleSheet.create({
 
   scrollBody: { paddingTop: 40, paddingBottom: 96 },
 
-  // Hero
   heroWrap: { gap: 36, alignItems: 'stretch' },
   heroWrapDesktop: {
     flexDirection: 'row',
@@ -629,7 +764,6 @@ const styles = StyleSheet.create({
   },
   heroBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
 
-  // Upwork-style pill buttons
   pillPrimary: {
     backgroundColor: '#FDCB02',
     height: 46,
@@ -667,7 +801,6 @@ const styles = StyleSheet.create({
   },
   pillOutlineTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600' },
 
-  // Hero right visual
   heroVisualBox: {
     flex: 0.95,
     minHeight: 340,
@@ -726,7 +859,6 @@ const styles = StyleSheet.create({
   },
   floatingPillTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
 
-  // Sections & Typography
   section: { marginTop: 56 },
   sectionDesktop: { marginTop: 84 },
   h2: {
@@ -742,7 +874,6 @@ const styles = StyleSheet.create({
   bodyLead: { fontFamily: FONT_SANS, fontSize: 16, lineHeight: 24, marginTop: -16 },
   bodyMuted: { fontFamily: FONT_SANS, fontSize: 14.5, lineHeight: 21, marginTop: 4 },
 
-  // Steps
   stepCol: { minWidth: 0 },
   stepVisual: {
     width: '100%',
@@ -801,7 +932,6 @@ const styles = StyleSheet.create({
   },
   visConfirmTitle: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600' },
 
-  // Split Trust Banner
   splitBanner: {
     marginTop: 56,
     borderRadius: 20,
@@ -828,7 +958,6 @@ const styles = StyleSheet.create({
   },
   trustTitle: { fontFamily: FONT_SANS, fontSize: 17, fontWeight: '500', letterSpacing: -0.2 },
 
-  // FAQ
   faqSection: { marginTop: 56, paddingTop: 40, borderTopWidth: 1, gap: 24 },
   faqSectionDesktop: { marginTop: 84, paddingTop: 56, flexDirection: 'row', gap: 56 },
   faqLeft: { flex: 0.75, minWidth: 0 },
@@ -844,7 +973,6 @@ const styles = StyleSheet.create({
   faqQ: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '500', letterSpacing: -0.3, flex: 1 },
   faqA: { fontFamily: FONT_SANS, fontSize: 15, lineHeight: 22, paddingBottom: 20 },
 
-  // Bottom CTA
   bottomCta: {
     marginTop: 64,
     backgroundColor: '#18181B',

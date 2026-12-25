@@ -1,4 +1,4 @@
-// app/(for-clients)/talent-marketplace.tsx (Upwork Desktop UI/UX — Clean Light Hero, Thin-Line 5x3 Category Grid, Standard vs Pro Comparison, Standalone Page)
+// app/(for-clients)/talent-marketplace.tsx (Upwork Desktop UI/UX — EN/BM Support, Standalone Page)
 import { router } from 'expo-router';
 import { createElement, useState } from 'react';
 import {
@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { AppLanguage, HOME_TRANSLATIONS, useAppLanguage } from '../../lib/i18n';
 import { useTheme } from '../../theme';
 
 const FONT_SANS = Platform.select({
@@ -37,6 +38,7 @@ type CatIconKey =
   | 'shirt'
   | 'key';
 
+// Keep `name` in English so `/service-list?categoryName=...` stays exact
 const CATEGORIES: { name: string; iconKey: CatIconKey }[] = [
   { name: 'Home Services & Cleaning', iconKey: 'home' },
   { name: 'Construction & Renovation', iconKey: 'renovation' },
@@ -54,6 +56,142 @@ const CATEGORIES: { name: string; iconKey: CatIconKey }[] = [
   { name: 'Laundry & Garment Care', iconKey: 'shirt' },
   { name: 'Rental & Equipment Services', iconKey: 'key' },
 ];
+
+const COPY: Record<
+  AppLanguage,
+  {
+    back: string;
+    myJobs: string;
+    postJob: string;
+    heroLabel: string;
+    heroH1: string;
+    heroLead: string;
+    findPros: string;
+    openJobTag: string;
+    budgetLabel: string;
+    sampleJobTitle: string;
+    verifiedTag: string;
+    stats: { num: string; label: string }[];
+    howHeading: string;
+    steps: { num: string; title: string; desc: string }[];
+    browseCategory: string;
+    tiersHeading: string;
+    tiersSub: string;
+    standardTitle: string;
+    standardSub: string;
+    standardItems: string[];
+    proTitle: string;
+    proSub: string;
+    proItems: string[];
+    ctaTitle: string;
+    ctaSub: string;
+  }
+> = {
+  en: {
+    back: '← Back',
+    myJobs: 'My jobs',
+    postJob: 'Post a job',
+    heroLabel: 'Talent Marketplace',
+    heroH1: 'Post a job today, hire a local pro',
+    heroLead:
+      'Reach skilled workers across Malaysia & Singapore. Compare quotes and choose the best fit.',
+    findPros: 'Find pros',
+    openJobTag: 'OPEN JOB · SKUDAI, JB',
+    budgetLabel: 'Budget MYR 600',
+    sampleJobTitle: '3-Ton Lorry House Moving',
+    verifiedTag: 'Verified',
+    stats: [
+      { num: '15', label: 'Local service categories' },
+      { num: 'RM 0', label: 'To post a job brief' },
+      { num: 'MY & SG', label: 'Nearby pros ready to quote' },
+    ],
+    howHeading: 'How Talent Marketplace works',
+    steps: [
+      { num: '1', title: 'Post a job', desc: 'Pick your area, date, and fixed or hourly budget.' },
+      { num: '2', title: 'Compare offers', desc: 'Invite pros you like and review incoming quotes.' },
+      { num: '3', title: 'Chat & hire', desc: 'Confirm via in-app chat or WhatsApp Direct.' },
+    ],
+    browseCategory: 'Browse by category',
+    tiersHeading: 'Two provider tiers',
+    tiersSub: 'Spot verified Pro profiles at a glance.',
+    standardTitle: 'Standard',
+    standardSub: 'Free provider profile',
+    standardItems: [
+      'Profile & skills',
+      'Service areas & hours',
+      'Fixed-price packages',
+      'In-app messaging',
+    ],
+    proTitle: 'Pro Provider',
+    proSub: 'Everything in Standard, plus:',
+    proItems: [
+      'WhatsApp Direct & phone button',
+      'Verified SSM / ACRA / CIDB badge',
+      'Up to 6 approved work photos',
+      'Up to 5 video links & social links',
+    ],
+    ctaTitle: 'Have a job in mind?',
+    ctaSub: 'Post for free and hear from local pros.',
+  },
+  ms: {
+    back: '← Kembali',
+    myJobs: 'Permintaan saya',
+    postJob: 'Hantar permintaan',
+    heroLabel: 'Pasaran Penyedia',
+    heroH1: 'Hantar permintaan hari ini, upah penyedia tempatan',
+    heroLead:
+      'Dapatkan pekerja mahir di seluruh Malaysia & Singapura. Banding harga dan pilih yang paling sesuai.',
+    findPros: 'Cari penyedia',
+    openJobTag: 'KERJA DIBUKA · SKUDAI, JB',
+    budgetLabel: 'Bajet MYR 600',
+    sampleJobTitle: 'Lori 3 Tan Pindah Rumah',
+    verifiedTag: 'Disahkan',
+    stats: [
+      { num: '15', label: 'Kategori servis tempatan' },
+      { num: 'RM 0', label: 'Untuk hantar permintaan kerja' },
+      { num: 'MY & SG', label: 'Penyedia berdekatan sedia beri harga' },
+    ],
+    howHeading: 'Cara guna Pasaran Penyedia',
+    steps: [
+      {
+        num: '1',
+        title: 'Hantar permintaan',
+        desc: 'Pilih kawasan, tarikh, dan bajet tetap atau ikut jam.',
+      },
+      {
+        num: '2',
+        title: 'Banding tawaran',
+        desc: 'Jemput penyedia pilihan anda dan semak sebut harga yang masuk.',
+      },
+      {
+        num: '3',
+        title: 'Mesej & upah',
+        desc: 'Sahkan kerja melalui mesej aplikasi atau WhatsApp Terus.',
+      },
+    ],
+    browseCategory: 'Cari ikut kategori',
+    tiersHeading: 'Dua jenis profil penyedia',
+    tiersSub: 'Kenal pasti profil Pro yang disahkan dengan mudah.',
+    standardTitle: 'Standard',
+    standardSub: 'Profil penyedia percuma',
+    standardItems: [
+      'Profil & kemahiran',
+      'Kawasan servis & waktu kerja',
+      'Pakej harga tetap',
+      'Mesej dalam aplikasi',
+    ],
+    proTitle: 'Penyedia Pro',
+    proSub: 'Semua dalam Standard, ditambah:',
+    proItems: [
+      'Butang WhatsApp Terus & telefon',
+      'Lencana SSM / ACRA / CIDB disahkan',
+      'Sehingga 6 gambar kerja diluluskan',
+      'Sehingga 5 pautan video & media sosial',
+    ],
+    ctaTitle: 'Ada kerja perlu disiapkan?',
+    ctaSub: 'Hantar secara percuma dan terima jawapan daripada penyedia tempatan.',
+  },
+};
 
 function ThinCheck({ color, size = 15 }: { color: string; size?: number }) {
   if (Platform.OS !== 'web') {
@@ -131,6 +269,10 @@ function CategoryOutlineIcon({
 
 export default function TalentMarketplaceScreen() {
   const { colors, isDark } = useTheme();
+  const { lang } = useAppLanguage();
+  const t = COPY[lang];
+  const catLabels = HOME_TRANSLATIONS[lang].categories;
+
   const { width: rawWidth } = useWindowDimensions();
   const width = rawWidth > 0 ? rawWidth : 1200;
   const isDesktop = width >= 960;
@@ -152,7 +294,7 @@ export default function TalentMarketplaceScreen() {
 
   const quotes = [
     { init: 'AM', name: 'Apex Movers', rating: '4.9', price: 'MYR 580', tag: 'Pro' },
-    { init: 'SL', name: 'Swift Lorry JB', rating: '4.8', price: 'MYR 620', tag: 'Verified' },
+    { init: 'SL', name: 'Swift Lorry JB', rating: '4.8', price: 'MYR 620', tag: t.verifiedTag },
     { init: 'HM', name: 'HomeMove SG/MY', rating: '4.7', price: 'MYR 650', tag: 'Pro' },
   ];
 
@@ -206,7 +348,7 @@ export default function TalentMarketplaceScreen() {
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
               style={webStyle({ cursor: 'pointer' })}
             >
-              <Text style={[styles.backLink, { color: secondaryText }]}>← Back</Text>
+              <Text style={[styles.backLink, { color: secondaryText }]}>{t.back}</Text>
             </TouchableOpacity>
           </View>
 
@@ -219,7 +361,7 @@ export default function TalentMarketplaceScreen() {
                 }
                 style={[styles.topTextBtn, webStyle({ cursor: 'pointer' })]}
               >
-                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>My jobs</Text>
+                <Text style={[styles.topTextBtnTxt, { color: primaryText }]}>{t.myJobs}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -227,7 +369,7 @@ export default function TalentMarketplaceScreen() {
               style={[styles.pillPrimarySm, webStyle({ cursor: 'pointer' })]}
               onPress={() => router.push('/post-brief')}
             >
-              <Text style={styles.pillPrimarySmTxt}>Post a job</Text>
+              <Text style={styles.pillPrimarySmTxt}>{t.postJob}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -248,7 +390,7 @@ export default function TalentMarketplaceScreen() {
           >
             <View style={styles.heroLeft}>
               <Text style={[styles.heroLabel, { color: isDark ? '#FDCB02' : '#A16207' }]}>
-                Talent Marketplace
+                {t.heroLabel}
               </Text>
               <Text
                 style={[
@@ -257,18 +399,16 @@ export default function TalentMarketplaceScreen() {
                   { color: primaryText },
                 ]}
               >
-                Post a job today, hire a local pro
+                {t.heroH1}
               </Text>
-              <Text style={[styles.heroLead, { color: secondaryText }]}>
-                Reach skilled workers across Malaysia & Singapore. Compare quotes and choose the best fit.
-              </Text>
+              <Text style={[styles.heroLead, { color: secondaryText }]}>{t.heroLead}</Text>
               <View style={styles.heroBtnRow}>
                 <TouchableOpacity
                   activeOpacity={0.88}
                   style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
                   onPress={() => router.push('/post-brief')}
                 >
-                  <Text style={styles.pillPrimaryTxt}>Post a job</Text>
+                  <Text style={styles.pillPrimaryTxt}>{t.postJob}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -279,7 +419,7 @@ export default function TalentMarketplaceScreen() {
                   ]}
                   onPress={() => router.push('/(tabs)/search')}
                 >
-                  <Text style={[styles.pillOutlineTxt, { color: primaryText }]}>Find pros</Text>
+                  <Text style={[styles.pillOutlineTxt, { color: primaryText }]}>{t.findPros}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -294,11 +434,11 @@ export default function TalentMarketplaceScreen() {
                 ]}
               >
                 <View style={styles.rowBetween}>
-                  <Text style={[styles.metaMuted, { color: secondaryText }]}>OPEN JOB · SKUDAI, JB</Text>
-                  <Text style={[styles.budgetTxt, { color: primaryText }]}>Budget MYR 600</Text>
+                  <Text style={[styles.metaMuted, { color: secondaryText }]}>{t.openJobTag}</Text>
+                  <Text style={[styles.budgetTxt, { color: primaryText }]}>{t.budgetLabel}</Text>
                 </View>
                 <Text style={[styles.proposalTitle, { color: primaryText }]}>
-                  3-Ton Lorry House Moving
+                  {t.sampleJobTitle}
                 </Text>
 
                 <View style={[styles.hairlineDivider, { backgroundColor: hairline }]} />
@@ -354,7 +494,7 @@ export default function TalentMarketplaceScreen() {
             </View>
           </View>
 
-          {/* 2. Quick Stat Strip (hairline Upwork divider row) */}
+          {/* 2. Quick Stat Strip */}
           <View
             style={[
               styles.statsStrip,
@@ -362,11 +502,7 @@ export default function TalentMarketplaceScreen() {
               { borderBottomColor: hairline },
             ]}
           >
-            {[
-              { num: '15', label: 'Local service categories' },
-              { num: 'RM 0', label: 'To post a job brief' },
-              { num: 'MY & SG', label: 'Nearby pros ready to quote' },
-            ].map((s) => (
+            {t.stats.map((s) => (
               <View key={s.num} style={styles.statItem}>
                 <Text style={[styles.statNum, { color: primaryText }]}>{s.num}</Text>
                 <Text style={[styles.statLabel, { color: secondaryText }]}>{s.label}</Text>
@@ -377,14 +513,10 @@ export default function TalentMarketplaceScreen() {
           {/* 3. 3 Simple Steps */}
           <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
             <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
-              How Talent Marketplace works
+              {t.howHeading}
             </Text>
             {renderGrid(
-              [
-                { num: '1', title: 'Post a job', desc: 'Pick your area, date, and fixed or hourly budget.' },
-                { num: '2', title: 'Compare offers', desc: 'Invite pros you like and review incoming quotes.' },
-                { num: '3', title: 'Chat & hire', desc: 'Confirm via in-app chat or WhatsApp Direct.' },
-              ].map((s) => (
+              t.steps.map((s) => (
                 <View
                   key={s.num}
                   style={[styles.stepCard, { backgroundColor: softBg, borderColor: hairline }]}
@@ -401,10 +533,10 @@ export default function TalentMarketplaceScreen() {
             )}
           </View>
 
-          {/* 4. Upwork-style 5x3 Category Grid */}
+          {/* 4. 5x3 Category Grid */}
           <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
             <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText }]}>
-              Browse by category
+              {t.browseCategory}
             </Text>
             {renderGrid(
               CATEGORIES.map((cat) => {
@@ -435,16 +567,16 @@ export default function TalentMarketplaceScreen() {
                         transform: isHovered ? [{ translateY: -2 }] : [{ translateY: 0 }],
                       }),
                     ]}
-                    {...webStyle({
+                    {...(webStyle({
                       onMouseEnter: () => setHoveredCat(cat.name),
                       onMouseLeave: () => setHoveredCat((prev) => (prev === cat.name ? null : prev)),
-                    })}
+                    }) || {})}
                   >
                     <View style={{ marginBottom: 16 }}>
                       <CategoryOutlineIcon iconKey={cat.iconKey} color={accentText} size={24} />
                     </View>
                     <Text style={[styles.catName, { color: primaryText }]} numberOfLines={3}>
-                      {cat.name}
+                      {catLabels[cat.name] || cat.name}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -454,14 +586,20 @@ export default function TalentMarketplaceScreen() {
             )}
           </View>
 
-          {/* 5. Standard vs Pro Provider (Upwork centered 2-column comparison) */}
+          {/* 5. Standard vs Pro Provider */}
           <View style={[styles.section, isDesktop && styles.sectionDesktop]}>
             <View style={styles.centerHead}>
-              <Text style={[styles.h2, isDesktop && styles.h2Desktop, { color: primaryText, textAlign: 'center' }]}>
-                Two provider tiers
+              <Text
+                style={[
+                  styles.h2,
+                  isDesktop && styles.h2Desktop,
+                  { color: primaryText, textAlign: 'center' },
+                ]}
+              >
+                {t.tiersHeading}
               </Text>
               <Text style={[styles.bodyLead, { color: secondaryText, textAlign: 'center' }]}>
-                Spot verified Pro profiles at a glance.
+                {t.tiersSub}
               </Text>
             </View>
 
@@ -473,14 +611,14 @@ export default function TalentMarketplaceScreen() {
                   !isDark && styles.softShadow,
                 ]}
               >
-                <Text style={[styles.compareTitle, { color: primaryText }]}>Standard</Text>
-                <Text style={[styles.bodyMuted, { color: secondaryText }]}>Free provider profile</Text>
+                <Text style={[styles.compareTitle, { color: primaryText }]}>{t.standardTitle}</Text>
+                <Text style={[styles.bodyMuted, { color: secondaryText }]}>{t.standardSub}</Text>
                 <View style={[styles.hairlineDivider, { backgroundColor: hairline }]} />
                 <View style={styles.checkList}>
-                  {['Profile & skills', 'Service areas & hours', 'Fixed-price packages', 'In-app messaging'].map((t) => (
-                    <View key={t} style={styles.checkRow}>
+                  {t.standardItems.map((item) => (
+                    <View key={item} style={styles.checkRow}>
                       <ThinCheck color={secondaryText} />
-                      <Text style={[styles.checkTxt, { color: secondaryText }]}>{t}</Text>
+                      <Text style={[styles.checkTxt, { color: secondaryText }]}>{item}</Text>
                     </View>
                   ))}
                 </View>
@@ -496,19 +634,14 @@ export default function TalentMarketplaceScreen() {
                 <View style={styles.cornerBadge}>
                   <Text style={styles.cornerBadgeTxt}>PRO</Text>
                 </View>
-                <Text style={[styles.compareTitle, { color: primaryText }]}>Pro Provider</Text>
-                <Text style={[styles.bodyMuted, { color: secondaryText }]}>Everything in Standard, plus:</Text>
+                <Text style={[styles.compareTitle, { color: primaryText }]}>{t.proTitle}</Text>
+                <Text style={[styles.bodyMuted, { color: secondaryText }]}>{t.proSub}</Text>
                 <View style={[styles.hairlineDivider, { backgroundColor: hairline }]} />
                 <View style={styles.checkList}>
-                  {[
-                    'WhatsApp Direct & phone button',
-                    'Verified SSM / ACRA / CIDB badge',
-                    'Up to 6 approved work photos',
-                    'Up to 5 video links & social links',
-                  ].map((t) => (
-                    <View key={t} style={styles.checkRow}>
+                  {t.proItems.map((item) => (
+                    <View key={item} style={styles.checkRow}>
                       <ThinCheck color={primaryText} />
-                      <Text style={[styles.checkTxt, { color: primaryText }]}>{t}</Text>
+                      <Text style={[styles.checkTxt, { color: primaryText }]}>{item}</Text>
                     </View>
                   ))}
                 </View>
@@ -519,15 +652,15 @@ export default function TalentMarketplaceScreen() {
           {/* 6. Bottom CTA */}
           <View style={[styles.bottomCta, isTablet && styles.bottomCtaRow]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.bottomCtaTitle}>Have a job in mind?</Text>
-              <Text style={styles.bottomCtaSub}>Post for free and hear from local pros.</Text>
+              <Text style={styles.bottomCtaTitle}>{t.ctaTitle}</Text>
+              <Text style={styles.bottomCtaSub}>{t.ctaSub}</Text>
             </View>
             <TouchableOpacity
               activeOpacity={0.88}
               style={[styles.pillPrimary, webStyle({ cursor: 'pointer' })]}
               onPress={() => router.push('/post-brief')}
             >
-              <Text style={styles.pillPrimaryTxt}>Post a job</Text>
+              <Text style={styles.pillPrimaryTxt}>{t.postJob}</Text>
             </TouchableOpacity>
           </View>
         </View>
