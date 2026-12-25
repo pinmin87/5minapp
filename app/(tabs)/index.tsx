@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with Standalone For Clients Routes)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with Standalone For Clients & For Providers Routes)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -151,7 +151,7 @@ const PLAN_FEATURES = {
   ],
 };
 
-// Web-only footer column skeleton (independent routes for For Clients)
+// Web-only footer column skeleton (independent routes for For Clients & For Providers)
 const WEB_FOOTER_COLUMNS: {
   title: string;
   items: { label: string; route?: string; params?: Record<string, string> }[];
@@ -164,7 +164,14 @@ const WEB_FOOTER_COLUMNS: {
       { label: 'Project Catalog', route: '/project-catalog' },
     ],
   },
-  { title: 'For Providers', items: [] },
+  {
+    title: 'For Providers',
+    items: [
+      { label: 'How to find work', route: '/how-to-find-work' },
+      { label: 'Promote your services', route: '/promote-services' },
+      { label: 'Pro Plan benefits', route: '/pro-benefits' },
+    ],
+  },
   { title: 'Resources', items: [] },
   { title: 'Company', items: [] },
 ];
