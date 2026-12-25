@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Fiverr Web Typography + Upwork Web UI/UX — Web Header with Log in/Sign up -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+// app/(tabs)/index.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Web Header with Log in/Sign up -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -27,13 +27,7 @@ import {
   useAppLanguage,
 } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
-import { useResponsiveUI, useTheme } from '../../theme';
-
-// Fiverr Web typography stack (Plus Jakarta Sans matches proprietary Macan; Helvetica Neue is Fiverr's fallback)
-const FONT_FIVERR = Platform.select({
-  web: '"Plus Jakarta Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
-  default: undefined,
-});
+import { FONT_SANS, useResponsiveUI, useTheme } from '../../theme';
 
 // Both Log in and Sign up route to the existing `app/auth.tsx`
 const AUTH_ROUTES = {
@@ -166,7 +160,7 @@ const writeCache = (key: string, data: any) => {
 
 function ThinCheckIcon({ color, size = 15 }: { color: string; size?: number }) {
   if (Platform.OS !== 'web') {
-    return <Text style={{ color, fontSize: size - 1, fontWeight: '700', lineHeight: size + 3 }}>✓</Text>;
+    return <Text style={{ color, fontSize: size - 1, fontWeight: '600', lineHeight: size + 3 }}>✓</Text>;
   }
   return createElement(
     'svg' as any,
@@ -624,7 +618,7 @@ function HowItWorksSection({
   }, [isPlaying, isHovered]);
 
   const primaryText = isDark ? colors.text : '#18181B';
-  const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
 
   const cardNodes = stepsMeta.map((step, idx) => {
     const isActive = idx === activeIndex;
@@ -780,7 +774,7 @@ function HowItWorksSection({
                         ? '#A1A1AA'
                         : '#62646A',
                     },
-                    selected && { fontWeight: '700' },
+                    selected && { fontWeight: '600' },
                   ]}
                 >
                   {tab.label}
@@ -836,7 +830,7 @@ function SubscriptionPlansSection({
   const isTwoCol = viewportWidth >= 768;
   const isDesktop = viewportWidth >= 1024;
   const primaryText = isDark ? colors.text : '#18181B';
-  const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
   const dividerColor = isDark ? colors.border : '#EFEFEF';
   const checkColor = isDark ? '#FDCB02' : '#18181B';
   const p = t.plans;
@@ -1019,7 +1013,7 @@ function WebFooterSection({
   if (Platform.OS !== 'web') return null;
   const dividerColor = isDark ? colors.border : '#E5E7EB';
   const headingColor = isDark ? colors.text : '#18181B';
-  const linkColor = isDark ? colors.textSecondary : '#62646A';
+  const linkColor = isDark ? colors.textSecondary : '#5E5E5E';
   const mutedColor = isDark ? colors.textMuted : '#74767E';
 
   const columns = [
@@ -1342,7 +1336,7 @@ export default function HomeScreen() {
               style={[
                 styles.heroSlogan,
                 isDesktop && styles.heroSloganDesktop,
-                { color: isDark ? colors.headerSubtext : '#62646A' },
+                { color: isDark ? colors.headerSubtext : '#5E5E5E' },
               ]}
               numberOfLines={1}
             >
@@ -1424,7 +1418,7 @@ export default function HomeScreen() {
                                 style={[
                                   styles.langMenuItemTxt,
                                   { color: isDark ? colors.text : '#18181B' },
-                                  selected && { fontWeight: '700' },
+                                  selected && { fontWeight: '600' },
                                 ]}
                               >
                                 {opt.label}
@@ -1564,7 +1558,7 @@ export default function HomeScreen() {
                 >
                   {t.proSectionTitle}
                 </Text>
-                <Text style={[styles.proCountHint, { color: isDark ? colors.textSecondary : '#62646A' }]}>
+                <Text style={[styles.proCountHint, { color: isDark ? colors.textSecondary : '#5E5E5E' }]}>
                   {t.proSectionHint}
                 </Text>
               </View>
@@ -1615,17 +1609,17 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   brandTitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 25,
-    fontWeight: '900',
-    letterSpacing: -0.7,
+    fontWeight: '700',
+    letterSpacing: -0.9,
     textAlign: 'center',
   },
   brandTitleDesktop: {
     fontSize: 28,
   },
   heroSlogan: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     marginTop: 4,
@@ -1664,9 +1658,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   langTriggerTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     letterSpacing: 0.1,
   },
   langMenu: {
@@ -1696,7 +1690,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   langMenuItemTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '500',
   },
@@ -1706,9 +1700,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   headerLoginTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   headerSignUpBtn: {
     backgroundColor: '#FDCB02',
@@ -1724,26 +1718,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   headerSignUpTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#18181B',
   },
 
   innerContent: { paddingHorizontal: 16, paddingTop: 22 },
 
-  // Unified Fiverr Web H2 Section Heading (24px mobile / 32px desktop, bold 700)
+  // Unified H2 Section Heading (Upwork Web weight 500 + tight tracking, 24px mobile / 32px desktop)
   sectionHeading: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    fontWeight: '500',
+    letterSpacing: -0.6,
     lineHeight: 30,
     marginBottom: 18,
   },
   sectionHeadingDesktop: {
     fontSize: 32,
-    letterSpacing: -0.5,
+    letterSpacing: -0.9,
     lineHeight: 38,
     marginBottom: 24,
   },
@@ -1793,14 +1787,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   upworkCatTitle: {
-    fontFamily: FONT_FIVERR,
-    fontWeight: '600',
+    fontFamily: FONT_SANS,
+    fontWeight: '500',
     textAlign: 'left',
   },
   upworkCatTitleDesktop: {
     fontSize: 16,
     lineHeight: 22,
-    letterSpacing: -0.1,
+    letterSpacing: -0.2,
   },
   upworkCatTitleTablet: {
     fontSize: 15,
@@ -1851,7 +1845,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   hiwToggleTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '500',
   },
@@ -1899,9 +1893,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   hiwPauseTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 10,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#18181B',
     letterSpacing: -0.5,
   },
@@ -1910,21 +1904,22 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   hiwCardTitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontWeight: '500',
+    letterSpacing: -0.3,
     lineHeight: 24,
   },
   hiwCardTitleDesktop: {
     fontSize: 20,
+    letterSpacing: -0.4,
     lineHeight: 26,
   },
   hiwRevealBody: {
     marginTop: 6,
   },
   hiwCardDesc: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 21,
@@ -1941,9 +1936,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   hiwCtaTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#18181B',
   },
 
@@ -1961,16 +1956,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hiwBrandWord: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 34,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#18181B',
     letterSpacing: -1.1,
   },
   hiwBrandCaption: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#27272A',
     marginTop: 4,
   },
@@ -1982,9 +1977,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   hiwProBadgeTopTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 9,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#18181B',
     letterSpacing: 0.5,
   },
@@ -2023,11 +2018,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  hiwMockAvatarTxtDark: { fontFamily: FONT_FIVERR, fontSize: 11, fontWeight: '900', color: '#18181B' },
-  hiwMockAvatarTxtGold: { fontFamily: FONT_FIVERR, fontSize: 11, fontWeight: '900', color: '#FDCB02' },
-  hiwMockTitleDark: { fontFamily: FONT_FIVERR, fontSize: 12.5, fontWeight: '700', color: '#18181B' },
-  hiwMockSubDark: { fontFamily: FONT_FIVERR, fontSize: 11, fontWeight: '500', color: '#64748B', marginTop: 1 },
-  hiwMockPriceDark: { fontFamily: FONT_FIVERR, fontSize: 12, fontWeight: '800', color: '#15803D' },
+  hiwMockAvatarTxtDark: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '700', color: '#18181B' },
+  hiwMockAvatarTxtGold: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '700', color: '#FDCB02' },
+  hiwMockTitleDark: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '600', color: '#18181B' },
+  hiwMockSubDark: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '400', color: '#64748B', marginTop: 1 },
+  hiwMockPriceDark: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#15803D' },
 
   hiwStatusCard: {
     width: '100%',
@@ -2056,7 +2051,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  hiwCheckMark: { fontFamily: FONT_FIVERR, fontSize: 16, fontWeight: '900', color: '#15803D' },
+  hiwCheckMark: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '700', color: '#15803D' },
   hiwStatusBadgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2070,14 +2065,14 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
   },
-  hiwWaPillTxt: { fontFamily: FONT_FIVERR, fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
+  hiwWaPillTxt: { fontFamily: FONT_SANS, fontSize: 10, fontWeight: '600', color: '#FFFFFF' },
   hiwNeutralPill: {
     backgroundColor: '#F4F4F5',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
-  hiwNeutralPillTxt: { fontFamily: FONT_FIVERR, fontSize: 10, fontWeight: '600', color: '#3F3F46' },
+  hiwNeutralPillTxt: { fontFamily: FONT_SANS, fontSize: 10, fontWeight: '500', color: '#3F3F46' },
 
   hiwLeadTagRow: {
     flexDirection: 'row',
@@ -2092,7 +2087,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 999,
   },
-  hiwLeadPillTxt: { fontFamily: FONT_FIVERR, fontSize: 8.5, fontWeight: '800', color: '#854D0E', letterSpacing: 0.3 },
+  hiwLeadPillTxt: { fontFamily: FONT_SANS, fontSize: 8.5, fontWeight: '700', color: '#854D0E', letterSpacing: 0.3 },
 
   hiwGrowCard: {
     width: '100%',
@@ -2103,7 +2098,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.14)',
     padding: 14,
   },
-  hiwGrowBadgeTxt: { fontFamily: FONT_FIVERR, fontSize: 10.5, fontWeight: '700', color: '#86EFAC' },
+  hiwGrowBadgeTxt: { fontFamily: FONT_SANS, fontSize: 10.5, fontWeight: '600', color: '#86EFAC' },
   hiwBarsRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -2119,9 +2114,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4F4F5',
   },
   hiwGrowCaption: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '400',
     color: '#A1A1AA',
   },
 
@@ -2151,7 +2146,7 @@ const styles = StyleSheet.create({
     marginBottom: 0,
   },
   subSubtitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 16,
     fontWeight: '400',
     textAlign: 'center',
@@ -2214,21 +2209,21 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 10,
   },
   subPopularBadgeTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     color: '#FDCB02',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.6,
   },
   subPlanName: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontWeight: '600',
+    letterSpacing: -0.3,
     lineHeight: 26,
   },
   subPlanTagline: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     marginTop: 4,
@@ -2241,29 +2236,29 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   subPriceNum: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -0.5,
+    fontWeight: '600',
+    letterSpacing: -0.8,
     lineHeight: 38,
     fontVariant: ['tabular-nums'],
   },
   subPriceUnit: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
   },
   subPlanDesc: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 21,
     marginTop: 8,
   },
   subYearlyNote: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     marginTop: 6,
   },
   subDivider: {
@@ -2272,9 +2267,9 @@ const styles = StyleSheet.create({
     marginVertical: 20,
   },
   subListHeading: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     marginBottom: 14,
   },
   subFeatureList: {
@@ -2287,14 +2282,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   subFeatureTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     flex: 1,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 21,
   },
   subFeatureLead: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontWeight: '600',
   },
   subBtnOutline: {
@@ -2308,9 +2303,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   subBtnOutlineTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   subBtnSolid: {
     width: '100%',
@@ -2323,9 +2318,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   subBtnSolidTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#18181B',
   },
 
@@ -2338,7 +2333,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   proCountHint: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
   },
@@ -2356,10 +2351,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   webFooterHeading: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.1,
+    fontWeight: '600',
+    letterSpacing: -0.2,
     lineHeight: 22,
   },
   webFooterList: {
@@ -2371,7 +2366,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   webFooterLinkTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 21,
@@ -2387,7 +2382,7 @@ const styles = StyleSheet.create({
     gap: 28,
   },
   webFooterCopy: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
     fontWeight: '500',
   },
@@ -2398,7 +2393,7 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   webFooterLegalTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
     fontWeight: '400',
   },

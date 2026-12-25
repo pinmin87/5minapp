@@ -1,4 +1,4 @@
-// components/ads/AdPlacements.tsx (Fiverr Web Typography + Upwork Web UI/UX — Fixed 5-Slide Sellable Hero Banner Carousel + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
+// components/ads/AdPlacements.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Fixed 5-Slide Sellable Hero Banner Carousel + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -15,13 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useResponsiveUI, useTheme } from '../../theme';
-
-// Fiverr Web typography stack (Plus Jakarta Sans matches proprietary Macan; Helvetica Neue is Fiverr's fallback)
-const FONT_FIVERR = Platform.select({
-  web: '"Plus Jakarta Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
-  default: undefined,
-});
+import { FONT_SANS, useResponsiveUI, useTheme } from '../../theme';
 
 export const MAX_HERO_SLIDES = 5;
 const AUTO_PLAY_MS = 5500;
@@ -139,7 +133,7 @@ const PLATFORM_DEFAULT_HERO_SLIDES = [
   },
 ];
 
-// Decorative subtle grid overlay for Web to give Fiverr-style editorial depth
+// Decorative subtle grid overlay for Web editorial depth
 const webGridOverlayStyle =
   Platform.OS === 'web'
     ? ({
@@ -181,7 +175,7 @@ const getSlideWebGradient = (variant: SlideVariant) => {
   } as any;
 };
 
-// Matches Fiverr's classic Domaine Display italic accent on hero headlines
+// Serif italic accent on hero headline keywords (preserved from existing hero design)
 const serifAccentFont = Platform.select({
   web: { fontFamily: 'Georgia, "Times New Roman", serif' } as any,
   ios: { fontFamily: 'Georgia' },
@@ -390,7 +384,7 @@ function GoProShowcaseVisual() {
   );
 }
 
-// 1. Regional Home Hero Banner (Fiverr-inspired centered rounded 5-slide carousel, no arrows)
+// 1. Regional Home Hero Banner (centered rounded 5-slide carousel, no arrows)
 export function RegionalHeroBannerCarousel({
   ads,
   selectedState,
@@ -843,7 +837,7 @@ export function RegionalHeroBannerCarousel({
   );
 }
 
-// 3. Local Featured Providers Carousel (Fiverr Web H2 + Upwork Card Spacing, Light/Dark Adaptive)
+// 3. Local Featured Providers Carousel (Aligned H2 + Upwork Card Spacing, Light/Dark Adaptive)
 export function LocalFeaturedProvidersCarousel({
   ads,
   selectedState,
@@ -883,7 +877,7 @@ export function LocalFeaturedProvidersCarousel({
           style={[
             styles.sectionTag,
             {
-              color: isDark ? colors.textSecondary : '#62646A',
+              color: isDark ? colors.textSecondary : '#5E5E5E',
               backgroundColor: isDark ? colors.surfaceMuted : '#F3F4F6',
             },
           ]}
@@ -939,7 +933,7 @@ export function LocalFeaturedProvidersCarousel({
                     {ad.seller_name}
                   </Text>
                   <Text
-                    style={[styles.featState, { color: isDark ? colors.textSecondary : '#62646A' }]}
+                    style={[styles.featState, { color: isDark ? colors.textSecondary : '#5E5E5E' }]}
                     numberOfLines={1}
                   >
                     📍 {ad.target_state || 'Verified'}
@@ -949,7 +943,7 @@ export function LocalFeaturedProvidersCarousel({
               </TouchableOpacity>
 
               <Text
-                style={[styles.featHeadline, { color: isDark ? colors.textSecondary : '#62646A' }]}
+                style={[styles.featHeadline, { color: isDark ? colors.textSecondary : '#5E5E5E' }]}
                 numberOfLines={2}
               >
                 {ad.headline}
@@ -994,7 +988,7 @@ export function LocalFeaturedProvidersCarousel({
             <Text style={[styles.slotCardTitle, { color: isDark ? colors.text : '#18181B' }]}>
               Feature Your Brand Here
             </Text>
-            <Text style={[styles.slotCardDesc, { color: isDark ? colors.textSecondary : '#62646A' }]}>
+            <Text style={[styles.slotCardDesc, { color: isDark ? colors.textSecondary : '#5E5E5E' }]}>
               Show your logo, coverage area & WhatsApp button to local buyers.
             </Text>
           </View>
@@ -1007,7 +1001,7 @@ export function LocalFeaturedProvidersCarousel({
   );
 }
 
-// 4. Urgent Job Lead Direct Push Banner (Fiverr Web Typography, Light/Dark Adaptive)
+// 4. Urgent Job Lead Direct Push Banner (Upwork Web Typography, Light/Dark Adaptive)
 export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
   const { colors, isDark } = useTheme();
 
@@ -1028,7 +1022,7 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
           marginBottom: 10,
         }}
       >
-        <Text style={[styles.urgentHeader, { color: isDark ? colors.textSecondary : '#62646A' }]}>
+        <Text style={[styles.urgentHeader, { color: isDark ? colors.textSecondary : '#5E5E5E' }]}>
           Priority Urgent-Response Providers
         </Text>
         <TouchableOpacity activeOpacity={0.75} onPress={navigateToAdsBoost}>
@@ -1083,7 +1077,7 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
                 </View>
               </View>
               <Text
-                style={[styles.urgentSub, { color: isDark ? colors.textSecondary : '#62646A' }]}
+                style={[styles.urgentSub, { color: isDark ? colors.textSecondary : '#5E5E5E' }]}
                 numberOfLines={1}
               >
                 📍 {ad.target_state} · {ad.headline}
@@ -1192,42 +1186,42 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDCB02',
   },
   eyebrowTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#E4E4E7',
     letterSpacing: 0.6,
   },
 
   editorialHeading: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: '500',
     color: '#FFFFFF',
     lineHeight: 30,
-    letterSpacing: -0.5,
+    letterSpacing: -0.7,
     marginBottom: 8,
   },
   editorialHeadingMedium: {
     fontSize: 34,
     lineHeight: 40,
-    letterSpacing: -0.7,
+    letterSpacing: -1.0,
     marginBottom: 10,
   },
   editorialHeadingWide: {
     fontSize: 44,
     lineHeight: 50,
-    letterSpacing: -1.0,
+    letterSpacing: -1.4,
     marginBottom: 12,
   },
   editorialHeadingAccent: {
     color: '#FDCB02',
     fontStyle: 'italic',
-    fontWeight: '700',
+    fontWeight: '600',
   },
 
   editorialSub: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     color: '#D4D4D8',
     fontWeight: '400',
@@ -1257,9 +1251,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   primaryCtaTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#18181B',
     letterSpacing: -0.1,
   },
@@ -1269,9 +1263,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   secondaryLinkTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#E4E4E7',
   },
 
@@ -1328,16 +1322,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#22C55E',
   },
   liveChipTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 9.5,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#86EFAC',
     letterSpacing: 0.4,
   },
   showcaseMetaMuted: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '400',
     color: '#A1A1AA',
   },
   miniBannerPreview: {
@@ -1349,17 +1343,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   miniBannerTag: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FDCB02',
     letterSpacing: 0.5,
     marginBottom: 2,
   },
   miniBannerTitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
     marginBottom: 7,
   },
@@ -1381,16 +1375,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   showcasePriceLabel: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#A1A1AA',
     letterSpacing: 0.5,
   },
   showcasePriceVal: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
     marginTop: 1,
   },
@@ -1401,9 +1395,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   showcasePillStaticTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#F4F4F5',
   },
 
@@ -1422,15 +1416,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   mockAvatarTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#18181B',
   },
   mockProName: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
   mockProSubRow: {
@@ -1440,13 +1434,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   mockProRating: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FDCB02',
   },
   mockProLoc: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
     fontWeight: '400',
     color: '#A1A1AA',
@@ -1460,9 +1454,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   mockVerifiedTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#86EFAC',
   },
   mockTagsRow: {
@@ -1480,9 +1474,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   mockTagTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 10.5,
-    fontWeight: '500',
+    fontWeight: '400',
     color: '#E4E4E7',
   },
   mockFooterDivider: {
@@ -1497,21 +1491,21 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   mockWaPillTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
 
   mockJobTitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
     marginBottom: 4,
   },
   mockJobMeta: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11.5,
     fontWeight: '400',
     color: '#A1A1AA',
@@ -1538,9 +1532,9 @@ const styles = StyleSheet.create({
     borderColor: '#1E1E23',
   },
   mockQuotesTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#E4E4E7',
   },
 
@@ -1551,9 +1545,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   proCrownChipTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#18181B',
     letterSpacing: 0.4,
   },
@@ -1562,9 +1556,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   proPerkItemMini: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '400',
     color: '#E4E4E7',
   },
 
@@ -1583,9 +1577,9 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   floatingChipTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#F4F4F5',
   },
   floatingChipTopLeft: {
@@ -1633,9 +1627,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sponsorPhotoInitial: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 58,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FDCB02',
   },
   sponsorFloatingTag: {
@@ -1667,9 +1661,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.16)',
   },
   topLeftSponsoredTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#F4F4F5',
     letterSpacing: 0.2,
   },
@@ -1688,9 +1682,9 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   bottomRightFloatingCtaTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#18181B',
   },
 
@@ -1732,7 +1726,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.55)',
   },
 
-  // 3. Featured Local Providers (Aligned to Fiverr Web H2 + Upwork spacing)
+  // 3. Featured Local Providers (Aligned H2 + Upwork spacing)
   featuredSection: {
     marginTop: 8,
     marginBottom: 40,
@@ -1748,21 +1742,21 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   sectionTitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    fontWeight: '500',
+    letterSpacing: -0.6,
     lineHeight: 30,
   },
   sectionTitleDesktop: {
     fontSize: 32,
-    letterSpacing: -0.5,
+    letterSpacing: -0.9,
     lineHeight: 38,
   },
   sectionTag: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     letterSpacing: 0.4,
     lineHeight: 16,
     paddingHorizontal: 10,
@@ -1797,9 +1791,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     backgroundColor: '#18181B',
     color: '#FDCB02',
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 0.4,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1808,15 +1802,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   slotCardTitle: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
     lineHeight: 22,
-    letterSpacing: -0.1,
+    letterSpacing: -0.2,
     marginBottom: 6,
   },
   slotCardDesc: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 20,
@@ -1829,9 +1823,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   slotCardBtnTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#18181B',
   },
   featTop: {
@@ -1851,34 +1845,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   featInitial: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   featName: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     lineHeight: 20,
     letterSpacing: -0.1,
   },
   featState: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
     fontWeight: '400',
     lineHeight: 16,
     marginTop: 1,
   },
   featRating: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     lineHeight: 16,
     color: '#D97706',
     marginTop: 2,
   },
   featHeadline: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 20,
@@ -1893,10 +1887,10 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   waBtnTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   profileBtn: {
     backgroundColor: '#FDCB02',
@@ -1906,25 +1900,25 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   profileBtnTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     color: '#18181B',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 
   // 4. Urgent Lead Direct Push
   urgentWrap: { marginBottom: 20 },
   urgentHeader: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   pushLinkTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     textDecorationLine: 'underline',
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
@@ -1939,9 +1933,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   urgentSlotTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     lineHeight: 20,
     flex: 1,
     paddingRight: 8,
@@ -1956,9 +1950,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   urgentName: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
     lineHeight: 22,
   },
   urgentBadge: {
@@ -1968,21 +1962,21 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   urgentBadgeTxt: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FDCB02',
     letterSpacing: 0.3,
   },
   urgentSub: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 20,
   },
   urgentArrow: {
-    fontFamily: FONT_FIVERR,
+    fontFamily: FONT_SANS,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 });
