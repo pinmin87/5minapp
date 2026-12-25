@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers | Removed Filter Pills & Service Packages)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -150,6 +150,14 @@ const PLAN_FEATURES = {
     { lead: 'Pro badge & visibility', detail: 'stand out in search results and featured sections' },
   ],
 };
+
+// Web-only footer column skeleton (add links into `items` later when ready)
+const WEB_FOOTER_COLUMNS: { title: string; items: { label: string; route?: string }[] }[] = [
+  { title: 'For Clients', items: [] },
+  { title: 'For Providers', items: [] },
+  { title: 'Resources', items: [] },
+  { title: 'Company', items: [] },
+];
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
 const CACHE_KEY_PRO_PROVIDERS = '5min_cache_pro_providers_v1';
@@ -1023,6 +1031,43 @@ function SubscriptionPlansSection({
   );
 }
 
+// Upwork-style minimal 4-column footer (Web desktop/tablet only, headings only for now)
+function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) {
+  if (Platform.OS !== 'web') return null;
+  const dividerColor = isDark ? colors.border : '#E5E7EB';
+  const headingColor = isDark ? colors.textSecondary : '#52525B';
+  const mutedColor = isDark ? colors.textMuted : '#71717A';
+
+  return (
+    <View style={[styles.webFooter, { borderTopColor: dividerColor }]}>
+      {createElement(
+        'div' as any,
+        {
+          style: {
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            columnGap: '24px',
+            width: '100%',
+            boxSizing: 'border-box',
+            alignItems: 'start',
+          },
+        },
+        WEB_FOOTER_COLUMNS.map((col) => (
+          <View key={col.title} style={styles.webFooterCol}>
+            <Text style={[styles.webFooterHeading, { color: headingColor }]}>{col.title}</Text>
+          </View>
+        ))
+      )}
+
+      <View style={[styles.webFooterBottom, { borderTopColor: dividerColor }]}>
+        <Text style={[styles.webFooterCopy, { color: mutedColor }]}>
+          © {new Date().getFullYear()} 5minute.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
@@ -1296,6 +1341,11 @@ export default function HomeScreen() {
                 ))}
               </View>
             </View>
+          )}
+
+          {/* 7. Web-Only Footer (4 empty columns: For Clients, For Providers, Resources, Company) */}
+          {Platform.OS === 'web' && viewportWidth >= 768 && (
+            <WebFooterSection isDark={isDark} colors={colors} />
           )}
         </View>
       </ScrollView>
@@ -1926,6 +1976,36 @@ const styles = StyleSheet.create({
     ...TYPO.sectionTitle,
   },
   proCountHint: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+
+  // Upwork-style Web-Only Footer
+  webFooter: {
+    marginTop: 28,
+    paddingTop: 42,
+    paddingBottom: 12,
+    borderTopWidth: 1,
+    width: '100%',
+  },
+  webFooterCol: {
+    minHeight: 72,
+    alignItems: 'flex-start',
+  },
+  webFooterHeading: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+  },
+  webFooterBottom: {
+    marginTop: 28,
+    paddingTop: 20,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  webFooterCopy: {
     fontSize: 12,
     fontWeight: '500',
   },
