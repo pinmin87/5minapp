@@ -1,17 +1,16 @@
-// lib/i18n.ts (Shared Lightweight Language Store & Home Translations: EN / BM / ZH)
+// lib/i18n.ts (Shared Lightweight Language Store & Home Translations: EN / BM Only)
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-export type AppLanguage = 'en' | 'ms' | 'zh';
+export type AppLanguage = 'en' | 'ms';
 
 export const LANGUAGE_OPTIONS: { key: AppLanguage; code: string; label: string }[] = [
   { key: 'en', code: 'EN', label: 'English' },
   { key: 'ms', code: 'BM', label: 'Bahasa Melayu' },
-  { key: 'zh', code: '中文', label: '中文' },
 ];
 
 const STORAGE_KEY_LANG = '5min_app_lang_v1';
-const VALID_LANGS: AppLanguage[] = ['en', 'ms', 'zh'];
+const VALID_LANGS: AppLanguage[] = ['en', 'ms'];
 
 const langListeners = new Set<(lang: AppLanguage) => void>();
 
@@ -46,7 +45,7 @@ export const setAppLanguage = (next: AppLanguage) => {
     try {
       window.localStorage.setItem(STORAGE_KEY_LANG, next);
       if (typeof document !== 'undefined' && document.documentElement) {
-        document.documentElement.lang = next === 'zh' ? 'zh-Hans' : next;
+        document.documentElement.lang = next;
       }
     } catch {}
   }
@@ -63,7 +62,6 @@ export const useAppLanguage = () => {
   useEffect(() => {
     const sync = (next: AppLanguage) => setLang(next);
     langListeners.add(sync);
-    // Sync on mount in case storage was hydrated after module load
     const latest = getInitialLanguage();
     if (latest !== currentLang) {
       currentLang = latest;
@@ -302,135 +300,135 @@ export const HOME_TRANSLATIONS: Record<AppLanguage, HomeTranslation> = {
   },
 
   ms: {
-    slogan: 'Cari Pekerja Mahir Tempatan Dipercayai Berdekatan Anda',
+    slogan: 'Cari pekerja mahir yang dipercayai berdekatan anda',
     login: 'Log masuk',
     signup: 'Daftar',
     myAccount: 'Akaun Saya',
-    categoriesHeading: 'Perkhidmatan tempatan, semuanya di satu tempat',
+    categoriesHeading: 'Semua servis tempatan di satu tempat',
     categories: {
-      'Home Services & Cleaning': 'Perkhidmatan Rumah & Pembersihan',
-      'Construction & Renovation': 'Pembinaan & Pengubahsuaian',
-      'Automotive Services': 'Perkhidmatan Automotif',
-      'Moving & Logistics': 'Pemindahan & Logistik',
-      'Business & Professional Services': 'Perkhidmatan Perniagaan & Profesional',
+      'Home Services & Cleaning': 'Servis Rumah & Pembersihan',
+      'Construction & Renovation': 'Pembinaan & Ubah Suai',
+      'Automotive Services': 'Servis Automotif',
+      'Moving & Logistics': 'Pindah Barang & Logistik',
+      'Business & Professional Services': 'Servis Perniagaan & Profesional',
       'IT & Digital Technology': 'IT & Teknologi Digital',
       'Design, Marketing & Creative': 'Reka Bentuk, Pemasaran & Kreatif',
       'Events & Entertainment': 'Acara & Hiburan',
       'Education & Coaching': 'Pendidikan & Bimbingan',
-      'Beauty & Personal Wellness': 'Kecantikan & Kesejahteraan Diri',
-      'Healthcare & Caregiving': 'Penjagaan Kesihatan & Kebajikan',
-      'Pet Services': 'Perkhidmatan Haiwan Peliharaan',
-      'Gardening & Outdoor Services': 'Berkebun & Perkhidmatan Luar',
+      'Beauty & Personal Wellness': 'Kecantikan & Penjagaan Diri',
+      'Healthcare & Caregiving': 'Kesihatan & Penjagaan',
+      'Pet Services': 'Servis Haiwan Peliharaan',
+      'Gardening & Outdoor Services': 'Berkebun & Kerja Luar',
       'Laundry & Garment Care': 'Dobi & Penjagaan Pakaian',
       'Rental & Equipment Services': 'Sewaan & Peralatan',
     },
-    howItWorksHeading: 'Cara ia berfungsi',
-    forBuyers: 'Untuk pembeli',
+    howItWorksHeading: 'Cara guna',
+    forBuyers: 'Untuk pelanggan',
     forProviders: 'Untuk penyedia',
     steps: {
       buyers: {
         buyer_1: {
-          title: 'Siar kerja sentiasa percuma',
+          title: 'Hantar permintaan kerja percuma',
           description:
-            'Terangkan keperluan anda dalam beberapa langkah, atau layari servis tempatan berdekatan tanpa bayaran.',
-          ctaLabel: 'Siar kerja',
+            'Terangkan kerja yang anda perlukan dalam beberapa langkah, atau cari penyedia servis berdekatan secara percuma.',
+          ctaLabel: 'Hantar permintaan',
         },
         buyer_2: {
-          title: 'Banding profil dan sebut harga',
+          title: 'Banding profil dan harga',
           description:
-            'Semak lesen disahkan, gambar kerja terdahulu, dan harga pakej tetap secara sebelah-menyebelah.',
-          ctaLabel: 'Layari servis',
+            'Semak lesen yang disahkan, gambar kerja lama, dan harga pakej tetap dengan mudah.',
+          ctaLabel: 'Cari servis',
         },
         buyer_3: {
           title: 'Tempah dan bayar dengan selamat',
           description:
-            'Sembang dalam aplikasi atau WhatsApp terus penyedia Pro, dengan tahanan bayaran 7 hari untuk pakej.',
-          ctaLabel: 'Terokai pakej',
+            'Mesej dalam aplikasi atau WhatsApp terus penyedia Pro. Bayaran pakej dilindungi selama 7 hari.',
+          ctaLabel: 'Lihat pakej',
         },
       },
       providers: {
         provider_1: {
-          title: 'Cipta profil percuma anda',
+          title: 'Daftar profil secara percuma',
           description:
-            'Senaraikan kemahiran, kawasan liputan, dan waktu operasi supaya pelanggan mudah mencari anda.',
-          ctaLabel: 'Cipta profil',
+            'Masukkan kemahiran, kawasan servis, dan waktu kerja supaya pelanggan berdekatan mudah jumpa anda.',
+          ctaLabel: 'Buat profil',
         },
         provider_2: {
-          title: 'Terima pertanyaan kerja terus',
+          title: 'Terima pertanyaan terus',
           description:
-            'Balas kerja yang disiarkan dan mesej pembeli, atau naik taraf ke Pro untuk butang WhatsApp terus.',
+            'Balas permintaan kerja dan mesej pelanggan, atau naik taraf ke Pro untuk paparkan butang WhatsApp terus.',
           ctaLabel: 'Lihat pelan Pro',
         },
         provider_3: {
-          title: 'Tampil menonjol & berkembang pantas',
+          title: 'Lebih menonjol, lebih banyak kerja',
           description:
-            'Pamerkan foto kerja diluluskan, dapatkan lencana disahkan, atau naikkan sepanduk anda di halaman Utama.',
-          ctaLabel: 'Buka Pengurus Iklan',
+            'Tunjukkan gambar kerja yang diluluskan, dapatkan lencana disahkan, atau letak banner di halaman utama.',
+          ctaLabel: 'Buka Urus Iklan',
         },
       },
     },
     visuals: {
       getStarted: 'Mula sekarang',
       forProvidersBadge: 'UNTUK PENYEDIA',
-      freeToList: 'Percuma disenaraikan',
+      freeToList: 'Percuma untuk daftar',
       verifiedPro: '★ 4.9 · ✓ Pro Disahkan',
       bookingConfirmed: 'Tempahan disahkan',
       paymentProtection: 'Perlindungan bayaran 7 hari',
       whatsappDirect: 'WhatsApp Terus',
-      inAppChat: 'Sembang aplikasi',
-      newJobLead: 'TUGAS BAHARU',
+      inAppChat: 'Mesej aplikasi',
+      newJobLead: 'KERJA BAHARU',
       justNow: 'Baru sahaja',
       sampleJobMeta: '📍 Johor Bahru · Bajet tetap',
       replyWhatsApp: 'Balas di WhatsApp',
-      topBanner: 'SEPANDUK UTAMA',
+      topBanner: 'BANNER UTAMA',
       verified: '✓ Disahkan',
-      fiveBannerSlots: '5 slot sepanduk utama',
+      fiveBannerSlots: '5 slot banner utama',
     },
     plans: {
       heading: 'Pilih pelan penyedia anda',
-      subtitle: 'Percuma untuk pembeli. Pelan fleksibel dibina untuk penyedia tempatan.',
+      subtitle: 'Percuma untuk pelanggan. Pelan fleksibel untuk penyedia servis.',
       freeName: 'Percuma',
-      freeTagline: 'Untuk bermula dan menyenaraikan servis anda',
+      freeTagline: 'Sesuai untuk mula dan tunjukkan servis anda',
       forever: 'selamanya',
       freeDesc:
-        'Cipta profil kemas dan berhubung dengan pelanggan tempatan — tiada komitmen diperlukan.',
-      freeIncludes: 'Percuma termasuk:',
-      freeCta: 'Mula secara percuma',
+        'Buat profil kemas dan berhubung dengan pelanggan tempatan — tiada kontrak.',
+      freeIncludes: 'Pelan Percuma termasuk:',
+      freeCta: 'Mula percuma',
       proName: 'Pelan Pro',
-      proTagline: 'Untuk penyedia aktif yang mahu pelanggan terus & keyakinan',
+      proTagline: 'Untuk penyedia aktif yang mahu lebih banyak pelanggan',
       perMonth: '/ bulan',
       yearlyNote: 'Atau MYR 468 / tahun — jimat 20%',
       proIncludes: 'Semua dalam Percuma, ditambah:',
       proCta: 'Naik taraf ke Pro',
       popular: 'POPULAR',
       freeFeatures: [
-        { lead: 'Profil penyedia', detail: 'senaraikan kemahiran, kawasan servis, dan waktu operasi' },
-        { lead: 'Pakej servis', detail: 'terbitkan tawaran harga tetap untuk ditempah pembeli' },
+        { lead: 'Profil penyedia', detail: 'paparkan kemahiran, kawasan servis, dan waktu kerja' },
+        { lead: 'Pakej servis', detail: 'letak harga tetap supaya pelanggan mudah tempah' },
         { lead: 'Mesej dalam aplikasi', detail: 'berbual dengan pelanggan dan balas permintaan kerja' },
-        { lead: 'Akses papan kerja', detail: 'layari kerja masuk di seluruh Malaysia & Singapura' },
-        { lead: 'Pilihan iklan tambahan', detail: 'promosikan penyenaraian anda bila-bila masa' },
+        { lead: 'Senarai kerja', detail: 'lihat permintaan kerja di seluruh Malaysia & Singapura' },
+        { lead: 'Iklan tambahan', detail: 'promosikan servis anda bila-bila masa di Urus Iklan' },
       ],
       proFeatures: [
-        { lead: 'WhatsApp Terus', detail: 'paparkan butang WhatsApp dan nombor telefon di halaman anda' },
-        { lead: 'Galeri portfolio', detail: 'pamerkan hingga 6 foto kerja diluluskan dan 5 pautan video' },
-        { lead: 'Pautan sosial & web', detail: 'sambungkan Laman Web, Facebook, Instagram, dan TikTok' },
+        { lead: 'WhatsApp Terus', detail: 'paparkan butang WhatsApp dan nombor telefon di profil anda' },
+        { lead: 'Galeri kerja', detail: 'tunjukkan sehingga 6 gambar kerja diluluskan dan 5 pautan video' },
+        { lead: 'Pautan web & sosial', detail: 'letak pautan laman web, Facebook, Instagram, dan TikTok' },
         { lead: 'Lencana lesen disahkan', detail: 'hantar dokumen SSM, ACRA, atau CIDB untuk semakan' },
-        { lead: 'Lencana Pro & keterlihatan', detail: 'lebih menonjol dalam carian dan bahagian pilihan' },
+        { lead: 'Lencana Pro', detail: 'lebih mudah dilihat dalam carian dan ruangan pilihan' },
       ],
     },
-    proSectionTitle: 'Penyedia Perkhidmatan Pro',
-    proSectionHint: 'Ketik kad untuk profil penuh & WhatsApp',
+    proSectionTitle: 'Penyedia Servis Pro',
+    proSectionHint: 'Tekan kad untuk profil penuh & WhatsApp',
     footer: {
       forClients: 'Untuk Pelanggan',
       forProviders: 'Untuk Penyedia',
       resources: 'Sumber',
       company: 'Syarikat',
       links: {
-        howToHire: 'Cara mengupah',
-        talentMarketplace: 'Pasaran Bakat',
-        projectCatalog: 'Katalog Projek',
-        howToFindWork: 'Cara mencari kerja',
-        promoteServices: 'Promosikan servis anda',
+        howToHire: 'Cara upah pekerja',
+        talentMarketplace: 'Pasaran Penyedia',
+        projectCatalog: 'Katalog Pakej',
+        howToFindWork: 'Cara cari kerja',
+        promoteServices: 'Promosi servis anda',
         proBenefits: 'Kelebihan Pelan Pro',
         helpAndSupport: 'Bantuan & sokongan',
         aboutUs: 'Tentang kami',
@@ -438,140 +436,6 @@ export const HOME_TRANSLATIONS: Record<AppLanguage, HomeTranslation> = {
         trustSafety: 'Kepercayaan & keselamatan',
         termsOfService: 'Terma Perkhidmatan',
         privacyPolicy: 'Dasar Privasi',
-      },
-    },
-  },
-
-  zh: {
-    slogan: '寻找您身边值得信赖的本地专业技工',
-    login: '登录',
-    signup: '注册',
-    myAccount: '我的账号',
-    categoriesHeading: '本地服务，一站式搞定',
-    categories: {
-      'Home Services & Cleaning': '家居服务与清洁',
-      'Construction & Renovation': '建筑与装修',
-      'Automotive Services': '汽车维修与服务',
-      'Moving & Logistics': '搬家与物流',
-      'Business & Professional Services': '商业与专业服务',
-      'IT & Digital Technology': 'IT 与数字科技',
-      'Design, Marketing & Creative': '设计、行销与创意',
-      'Events & Entertainment': '活动与娱乐',
-      'Education & Coaching': '教育与辅导',
-      'Beauty & Personal Wellness': '美容与个人护理',
-      'Healthcare & Caregiving': '医疗与看护',
-      'Pet Services': '宠物服务',
-      'Gardening & Outdoor Services': '园艺与户外服务',
-      'Laundry & Garment Care': '洗衣与衣物护理',
-      'Rental & Equipment Services': '租赁与设备服务',
-    },
-    howItWorksHeading: '如何使用',
-    forBuyers: '给买家',
-    forProviders: '给服务商',
-    steps: {
-      buyers: {
-        buyer_1: {
-          title: '发布需求永远免费',
-          description: '只需几步说明您的需求，或免费浏览附近值得信赖的本地服务商。',
-          ctaLabel: '发布需求',
-        },
-        buyer_2: {
-          title: '对比资料与报价',
-          description: '一站式查看认证执照、过往作品实拍，以及透明的固定套餐价格。',
-          ctaLabel: '浏览服务',
-        },
-        buyer_3: {
-          title: '安心预约与付款',
-          description: '可在 App 内沟通或通过 WhatsApp 直连 Pro 服务商，固定套餐享 7 天资金托管保障。',
-          ctaLabel: '查看套餐',
-        },
-      },
-      providers: {
-        provider_1: {
-          title: '免费创建您的档案',
-          description: '填写您的专业技能、服务地区与营业时间，让附近客户轻松找到您。',
-          ctaLabel: '创建档案',
-        },
-        provider_2: {
-          title: '直接获取客户询单',
-          description: '回复买家发布的需求与消息，或升级 Pro 解锁 WhatsApp 一键直连按钮。',
-          ctaLabel: '查看 Pro 方案',
-        },
-        provider_3: {
-          title: '脱颖而出，加速成长',
-          description: '展示审核通过的作品照片、获取认证徽章，或在首页投放黄金横幅广告。',
-          ctaLabel: '打开广告管理',
-        },
-      },
-    },
-    visuals: {
-      getStarted: '立即开始',
-      forProvidersBadge: '服务商专区',
-      freeToList: '免费入驻',
-      verifiedPro: '★ 4.9 · ✓ 认证 Pro',
-      bookingConfirmed: '预约已确认',
-      paymentProtection: '7 天资金托管保障',
-      whatsappDirect: 'WhatsApp 直连',
-      inAppChat: 'App 内聊天',
-      newJobLead: '新工作需求',
-      justNow: '刚刚',
-      sampleJobMeta: '📍 新山 · 固定预算',
-      replyWhatsApp: 'WhatsApp 回复',
-      topBanner: '首页顶栏',
-      verified: '✓ 已认证',
-      fiveBannerSlots: '首页 5 个黄金横幅位',
-    },
-    plans: {
-      heading: '选择您的服务商方案',
-      subtitle: '买家全程免费。为本地服务商打造的灵活方案。',
-      freeName: '免费版',
-      freeTagline: '适合刚起步并上线展示您的服务',
-      forever: '永久免费',
-      freeDesc: '创建简洁专业的档案并与本地客户建立联系 — 无需任何绑定承诺。',
-      freeIncludes: '免费版包含：',
-      freeCta: '免费开始',
-      proName: 'Pro 方案',
-      proTagline: '适合希望获得直接客源与更高信任度的活跃服务商',
-      perMonth: '/ 月',
-      yearlyNote: '或年付 MYR 468 — 立省 20%',
-      proIncludes: '包含免费版全部功能，另加：',
-      proCta: '升级到 Pro',
-      popular: '热门',
-      freeFeatures: [
-        { lead: '服务商档案', detail: '展示您的技能、服务地区与营业时间' },
-        { lead: '服务套餐', detail: '发布固定价格套餐，方便本地买家直接下单' },
-        { lead: 'App 内消息', detail: '与客户沟通并回复工作需求' },
-        { lead: '需求大厅', detail: '浏览来自马来西亚与新加坡的本地工作需求' },
-        { lead: '可选广告推广', detail: '随时在广告管理中购买额外曝光位' },
-      ],
-      proFeatures: [
-        { lead: 'WhatsApp 直连', detail: '在主页显示您的 WhatsApp 按钮与联系电话' },
-        { lead: '作品集展示', detail: '展示最多 6 张审核通过的作品图与 5 个视频链接' },
-        { lead: '官网与社媒链接', detail: '绑定您的网站、Facebook、Instagram 与 TikTok' },
-        { lead: '认证执照徽章', detail: '提交 SSM、ACRA 或 CIDB 文件供审核认证' },
-        { lead: 'Pro 标识与曝光', detail: '在搜索结果与推荐专区中更加醒目' },
-      ],
-    },
-    proSectionTitle: 'Pro 认证服务商',
-    proSectionHint: '点击卡片查看完整资料与 WhatsApp',
-    footer: {
-      forClients: '买家专区',
-      forProviders: '服务商专区',
-      resources: '资源中心',
-      company: '关于公司',
-      links: {
-        howToHire: '如何雇佣',
-        talentMarketplace: '人才市场',
-        projectCatalog: '服务套餐库',
-        howToFindWork: '如何接单',
-        promoteServices: '推广您的服务',
-        proBenefits: 'Pro 方案权益',
-        helpAndSupport: '帮助与支持',
-        aboutUs: '关于我们',
-        contactUs: '联系我们',
-        trustSafety: '信任与安全',
-        termsOfService: '服务条款',
-        privacyPolicy: '隐私政策',
       },
     },
   },
