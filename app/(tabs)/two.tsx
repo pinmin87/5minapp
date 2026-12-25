@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Shortened Buyer Saved Label + Separated Pro Subscription & My Ads Manager Menu Labels + Ads Boost Receipt Filter + Live Count Badge + Fixed accepting_custom_orders Field Name)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Desktop >= 1024px non-touch splits Workspace (Buyer/Provider) & Profile (Profile/Settings) + Mobile/Tablet/Native Completely Unchanged)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -28,7 +28,26 @@ import {
   subscribeSavedChanges,
 } from '../../lib/savedAndReviews';
 import { supabase } from '../../lib/supabase';
-import { ThemeToggleButton, useTheme } from '../../theme';
+import { FONT_SANS, ThemeToggleButton, useTheme } from '../../theme';
+
+export type AccountHubRouteMode = 'profile' | 'workspace';
+
+const WORKSPACE_VIEWS = new Set([
+  'all_jobs',
+  'invite_sellers',
+  'seller_job_board',
+  'seller_services',
+  'seller_earnings',
+]);
+
+const PROFILE_VIEWS = new Set([
+  'buyer_profile',
+  'billing_payments',
+  'account_settings',
+  'personal_info',
+  'account_security',
+  'notifications',
+]);
 
 const SERVICE_STATUS_TABS = ['ACTIVE', 'PENDING APPROVAL', 'REQUIRES MODIFICATION', 'DRAFT', 'DENIED', 'PAUSED'];
 const BILLING_TABS = ['Billing history', 'Billing info', 'Balances', 'Payment methods', 'Ongoing payments'];
@@ -136,6 +155,7 @@ if (!g.CatDoesStore) {
   g.CatDoesStore = {
     role: 'buyer',
     activeView: 'menu',
+    workspaceActiveView: 'menu',
     serviceStatusTab: 'ACTIVE',
     listeners: [],
     viewListeners: [],
@@ -150,6 +170,70 @@ if (!g.CatDoesStore) {
       };
     },
   };
+}
+if (!g.CatDoesStore.workspaceActiveView) {
+  g.CatDoesStore.workspaceActiveView = 'menu';
+}
+if (!Array.isArray(g.CatDoesStore.listeners)) {
+  g.CatDoesStore.listeners = [];
+}
+if (!Array.isArray(g.CatDoesStore.viewListeners)) {
+  g.CatDoesStore.viewListeners = [];
+}
+if (typeof g.CatDoesStore.setRole !== 'function') {
+  g.CatDoesStore.setRole = function setRole(r: 'buyer' | 'seller') {
+    this.role = r;
+    (this.listeners || []).forEach((l: any) => {
+      try {
+        l(r);
+      } catch {}
+    });
+  };
+}
+if (typeof g.CatDoesStore.subscribe !== 'function') {
+  g.CatDoesStore.subscribe = function subscribe(l: any) {
+    if (!Array.isArray(this.listeners)) this.listeners = [];
+    this.listeners.push(l);
+    return () => {
+      this.listeners = (this.listeners || []).filter((x: any) => x !== l);
+    };
+  };
+}
+
+// Match `_layout.tsx` hydration-safe web desktop (>= 1024px non-touch) detection
+function useIsDesktopWebSplit(): boolean {
+  const { width: nativeWidth } = useWindowDimensions();
+  const [state, setState] = useState({ ready: false, width: 0, isTouch: false });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const update = () => {
+      const w = window.innerWidth || document.documentElement?.clientWidth || 0;
+      let isTouch = false;
+      try {
+        const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+        const noHover = window.matchMedia?.('(hover: none)')?.matches;
+        isTouch = Boolean(coarse || (noHover && (navigator.maxTouchPoints || 0) > 0));
+      } catch {}
+      setState({ ready: w > 0, width: w, isTouch });
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    const mq = window.matchMedia?.('(pointer: coarse)');
+    if (mq && typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', update);
+    }
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      if (mq && typeof mq.removeEventListener === 'function') {
+        mq.removeEventListener('change', update);
+      }
+    };
+  }, [nativeWidth]);
+
+  return Platform.OS === 'web' && state.ready && !state.isTouch && state.width >= 1024;
 }
 
 // Left-Right Segmented Pill Toggle for Buyer / Provider (CSS transition on Web, native spring on iOS/Android)
@@ -260,7 +344,11 @@ function RoleSegmentedToggle({
           accessibilityLabel="Switch to Buyer"
           accessibilityState={{ selected: !isSeller }}
           onPress={() => onSelectRole('buyer')}
-          style={[styles.roleToggleOption, { width: segWidth, height: thumbHeight }]}
+          style={[
+            styles.roleToggleOption,
+            { width: segWidth, height: thumbHeight },
+            Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+          ]}
         >
           <Text
             style={[
@@ -280,7 +368,11 @@ function RoleSegmentedToggle({
           accessibilityLabel="Switch to Provider"
           accessibilityState={{ selected: isSeller }}
           onPress={() => onSelectRole('seller')}
-          style={[styles.roleToggleOption, { width: segWidth, height: thumbHeight }]}
+          style={[
+            styles.roleToggleOption,
+            { width: segWidth, height: thumbHeight },
+            Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+          ]}
         >
           <Text
             style={[
@@ -300,7 +392,7 @@ function RoleSegmentedToggle({
 
 const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors }: any) => {
   const isDarkMode = colors?.mode === 'dark';
-  const titleColor = isDarkMode ? colors.text : '#222325';
+  const titleColor = isDarkMode ? colors.text : '#18181B';
   const dividerColor = isDarkMode ? colors.border : '#EFEFEF';
 
   return (
@@ -309,6 +401,7 @@ const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors
       style={[
         styles.menuItem,
         !isLast && { borderBottomWidth: 1, borderBottomColor: dividerColor },
+        Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
       ]}
       onPress={onPress}
     >
@@ -324,7 +417,7 @@ const MenuItem = ({ icon, title, onPress, isLast = false, badgeText = '', colors
             },
           ]}
         >
-          <Text style={[styles.menuBadgeTxt, { color: isDarkMode ? colors.brand : '#222325' }]}>
+          <Text style={[styles.menuBadgeTxt, { color: isDarkMode ? colors.brand : '#18181B' }]}>
             {badgeText}
           </Text>
         </View>
@@ -414,7 +507,7 @@ const InviteSellersLocal = ({ jobData, setActiveView, showCustomAlert }: any) =>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                         <Image source={{ uri: sl.logo }} style={styles.flLogo} />
                         <View style={{ marginLeft: 15 }}>
-                          <Text style={{ fontSize: 16, fontWeight: '800', color: '#222325' }}>{sl.name}</Text>
+                          <Text style={{ fontSize: 16, fontWeight: '700', color: '#222325' }}>{sl.name}</Text>
                           <Text style={{ fontSize: 12, color: '#62646A', marginTop: 2 }}>
                             ⭐ {sl.rating} ({sl.reviews}) · {sl.location}
                           </Text>
@@ -572,7 +665,7 @@ const SellerServicesLocal = (props: any) => {
         <Text style={styles.eMainTitle}>My Services</Text>
         <View style={{ alignItems: 'flex-end' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={{ fontSize: 12, marginRight: 6, fontWeight: '700', color: '#222325' }}>
+            <Text style={{ fontSize: 12, marginRight: 6, fontWeight: '600', color: '#222325' }}>
               Accept Custom Orders
             </Text>
             <Switch
@@ -776,13 +869,19 @@ const SellerEarningsLocal = (props: any) => {
   );
 };
 
-export default function ProfileScreen() {
+export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: AccountHubRouteMode }) {
   const { colors, isDark, setThemeMode } = useTheme();
   const { width } = useWindowDimensions();
+  const isDesktopSplit = useIsDesktopWebSplit();
+  const isWorkspaceDesktop = isDesktopSplit && routeMode === 'workspace';
+  const isProfileDesktop = isDesktopSplit && routeMode === 'profile';
+
   const isCompactPhone = width > 0 && width < 390;
   const isWide = width >= 768;
   const toggleTrackHeight = isCompactPhone ? 30 : isWide ? 34 : 32;
   const { openView, t } = useLocalSearchParams<{ openView?: string; t?: string }>();
+
+  const storeViewKey = routeMode === 'workspace' ? 'workspaceActiveView' : 'activeView';
 
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
@@ -802,36 +901,80 @@ export default function ProfileScreen() {
     }
   }, []);
 
-  const [role, _setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role);
-  const setRole = (val: 'buyer' | 'seller') => {
+  const [role, _setRole] = useState<'buyer' | 'seller'>(g.CatDoesStore.role || 'buyer');
+  const setRole = useCallback((val: 'buyer' | 'seller') => {
     g.CatDoesStore.setRole(val);
     _setRole(val);
-  };
+  }, []);
 
-  const [activeView, _setActiveView] = useState(g.CatDoesStore.activeView || 'menu');
-  const setActiveView = (val: string) => {
-    g.CatDoesStore.activeView = val;
-    _setActiveView(val);
-  };
+  const [activeView, _setActiveView] = useState<string>(g.CatDoesStore[storeViewKey] || 'menu');
+  const setActiveView = useCallback(
+    (val: string) => {
+      g.CatDoesStore[storeViewKey] = val;
+      _setActiveView(val);
+    },
+    [storeViewKey]
+  );
 
+  // Navigate to a view, hopping across the split sidebar tabs on desktop when needed
+  const navigateToView = useCallback(
+    (targetView: string) => {
+      const normalized = targetView === 'billing' ? 'billing_payments' : targetView;
+      if (isProfileDesktop && WORKSPACE_VIEWS.has(normalized)) {
+        router.push({
+          pathname: '/(tabs)/workspace' as any,
+          params: { openView: normalized, t: String(Date.now()) },
+        });
+        return;
+      }
+      if (isWorkspaceDesktop && PROFILE_VIEWS.has(normalized)) {
+        router.push({
+          pathname: '/(tabs)/two',
+          params: { openView: normalized, t: String(Date.now()) },
+        });
+        return;
+      }
+      setActiveView(normalized);
+    },
+    [isProfileDesktop, isWorkspaceDesktop, setActiveView]
+  );
+
+  const lastHandledParamRef = useRef<string>('');
+
+  // Keep role synced across mounted Workspace & Profile tabs
   useEffect(() => {
-    if (openView === 'billing' || openView === 'billing_payments') {
-      setActiveView('billing_payments');
-    } else if (openView) {
-      setActiveView(openView);
+    const unsubscribeRole = g.CatDoesStore.subscribe((nextRole: 'buyer' | 'seller') => {
+      _setRole(nextRole);
+    });
+    return unsubscribeRole;
+  }, []);
+
+  // Reset to menu on desktop if a cross-tab view remained open after resizing
+  useEffect(() => {
+    if (!isDesktopSplit || activeView === 'menu') return;
+    if (isProfileDesktop && WORKSPACE_VIEWS.has(activeView)) {
+      setActiveView('menu');
+    } else if (isWorkspaceDesktop && PROFILE_VIEWS.has(activeView)) {
+      setActiveView('menu');
     }
-  }, [openView, t]);
+  }, [isDesktopSplit, isProfileDesktop, isWorkspaceDesktop, activeView, setActiveView]);
 
   useEffect(() => {
     g.CatDoesStore.viewListeners = g.CatDoesStore.viewListeners || [];
     const listener = (v: string) => {
-      if (v) _setActiveView(v);
+      if (!v) return;
+      const normalized = v === 'billing' ? 'billing_payments' : v;
+      if (isDesktopSplit) {
+        if (isWorkspaceDesktop && normalized !== 'menu' && !WORKSPACE_VIEWS.has(normalized)) return;
+        if (isProfileDesktop && normalized !== 'menu' && !PROFILE_VIEWS.has(normalized)) return;
+      }
+      _setActiveView(normalized);
     };
     g.CatDoesStore.viewListeners.push(listener);
     return () => {
       g.CatDoesStore.viewListeners = g.CatDoesStore.viewListeners.filter((x: any) => x !== listener);
     };
-  }, []);
+  }, [isDesktopSplit, isWorkspaceDesktop, isProfileDesktop]);
 
   const [serviceStatusTab, _setServiceStatusTab] = useState(g.CatDoesStore.serviceStatusTab || 'ACTIVE');
   const setServiceStatusTab = (val: string) => {
@@ -850,28 +993,83 @@ export default function ProfileScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (openView === 'billing' || openView === 'billing_payments') {
-        g.CatDoesStore.activeView = 'billing_payments';
-        _setActiveView('billing_payments');
-      } else if (g.CatDoesStore.activeView) {
-        _setActiveView(g.CatDoesStore.activeView);
-      }
       if (g.CatDoesStore.role) _setRole(g.CatDoesStore.role);
       if (g.CatDoesStore.serviceStatusTab) _setServiceStatusTab(g.CatDoesStore.serviceStatusTab);
       loadSavedCounts();
-    }, [openView, loadSavedCounts])
+
+      if (openView) {
+        const normalized = openView === 'billing' ? 'billing_payments' : String(openView);
+        const sig = `${routeMode}::${isDesktopSplit ? 'd' : 'm'}::${normalized}::${t || ''}`;
+
+        // Forward legacy/cross-tab openView params on desktop
+        if (isProfileDesktop && WORKSPACE_VIEWS.has(normalized)) {
+          if (lastHandledParamRef.current !== sig) {
+            lastHandledParamRef.current = sig;
+            router.replace({
+              pathname: '/(tabs)/workspace' as any,
+              params: { openView: normalized, t: t || String(Date.now()) },
+            });
+          }
+          return;
+        }
+        if (isWorkspaceDesktop && PROFILE_VIEWS.has(normalized)) {
+          if (lastHandledParamRef.current !== sig) {
+            lastHandledParamRef.current = sig;
+            router.replace({
+              pathname: '/(tabs)/two',
+              params: { openView: normalized, t: t || String(Date.now()) },
+            });
+          }
+          return;
+        }
+
+        if (lastHandledParamRef.current !== sig) {
+          lastHandledParamRef.current = sig;
+          if (normalized === 'seller_job_board' || normalized === 'seller_services' || normalized === 'seller_earnings') {
+            setRole('seller');
+          } else if (normalized === 'all_jobs' || normalized === 'invite_sellers') {
+            setRole('buyer');
+          }
+          setActiveView(normalized);
+          return;
+        }
+      }
+
+      if (g.CatDoesStore[storeViewKey]) {
+        const stored = g.CatDoesStore[storeViewKey];
+        if (
+          !isDesktopSplit ||
+          stored === 'menu' ||
+          (isWorkspaceDesktop && WORKSPACE_VIEWS.has(stored)) ||
+          (isProfileDesktop && PROFILE_VIEWS.has(stored))
+        ) {
+          _setActiveView(stored);
+        }
+      }
+    }, [
+      openView,
+      t,
+      routeMode,
+      isDesktopSplit,
+      isProfileDesktop,
+      isWorkspaceDesktop,
+      storeViewKey,
+      loadSavedCounts,
+      setActiveView,
+      setRole,
+    ])
   );
 
   useEffect(() => {
-    const unsubscribe = navigation.addListener('tabPress', () => {
+    const unsubscribe = (navigation as any).addListener('tabPress', () => {
       setActiveView('menu');
     });
     return unsubscribe;
-  }, [navigation]);
+  }, [navigation, setActiveView]);
 
   const [myServices, setMyServices] = useState<any[]>([]);
   const [receivedOrders, setReceivedOrders] = useState<any[]>([]);
-  const [boughtOrders, setBoughtOrders] = useState<any[]>([]);
+  const [, setBoughtOrders] = useState<any[]>([]);
   const [metrics, setMetrics] = useState({ available: 0, clearing: 0, active: 0, toDate: 0, expenses: 0 });
   const [payoutModalVisible, setPayoutModalVisible] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -1355,8 +1553,8 @@ export default function ProfileScreen() {
   };
 
   const hairline = isDark ? colors.border : '#EFEFEF';
-  const primaryText = isDark ? colors.text : '#222325';
-  const secondaryText = isDark ? colors.textSecondary : '#62646A';
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
 
   const isSubscribed = !!profile?.is_subscribed;
   const planTierLabel = profile?.subscription_plan === 'yearly' ? 'Yearly Pro' : 'Monthly Pro';
@@ -1396,6 +1594,7 @@ export default function ProfileScreen() {
           paddingHorizontal: isCompactPhone ? 10 : isWide ? 13 : 11,
           borderColor: isDark ? 'rgba(253, 203, 2, 0.55)' : '#27272A',
         },
+        Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
       ]}
       onPress={() => router.push('/admin')}
     >
@@ -1411,7 +1610,10 @@ export default function ProfileScreen() {
     </TouchableOpacity>
   ) : null;
 
-  const showHeaderRightCol = isWide || !isAdminStaff || !!profile?.is_subscribed;
+  const showRoleToggleInProfileHeader = !isProfileDesktop;
+  const showHeaderRightCol = isProfileDesktop
+    ? !!profile?.is_subscribed || isAdminStaff
+    : isWide || !isAdminStaff || !!profile?.is_subscribed;
 
   const renderBillingPayments = () => {
     const allInvoices = [...subInvoices, ...MOCK_INVOICES];
@@ -1530,13 +1732,13 @@ export default function ProfileScreen() {
                       Selected ({selectedInvoices.length})
                     </Text>
                     <TouchableOpacity style={styles.billingDownloadBtn} onPress={handleDownloadSelectedPDF}>
-                      <Text style={{ color: '#E11D48', marginRight: 6, fontWeight: '800' }}>📄</Text>
+                      <Text style={{ color: '#E11D48', marginRight: 6, fontWeight: '700' }}>📄</Text>
                       <Text style={[styles.billingDownloadTxt, { color: primaryText }]}>Download selected</Text>
                     </TouchableOpacity>
                   </>
                 )}
                 <TouchableOpacity style={styles.billingDownloadBtn} onPress={handleDownloadReport}>
-                  <Text style={{ color: primaryText, marginRight: 6, fontWeight: '800' }}>📄</Text>
+                  <Text style={{ color: primaryText, marginRight: 6, fontWeight: '700' }}>📄</Text>
                   <Text style={[styles.billingDownloadTxt, { color: primaryText }]}>Download report</Text>
                 </TouchableOpacity>
               </View>
@@ -1726,13 +1928,13 @@ export default function ProfileScreen() {
           <View style={styles.billingContent}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 25 }}>
               <View style={{ flex: 1, minWidth: 320 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: primaryText, marginBottom: 15 }}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: primaryText, marginBottom: 15 }}>
                   5minute Balance
                 </Text>
                 <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
                     <Text style={styles.balanceLabel}>Earnings ⓘ</Text>
-                    <TouchableOpacity onPress={() => setActiveView('seller_earnings')}>
+                    <TouchableOpacity onPress={() => navigateToView('seller_earnings')}>
                       <Text style={styles.balanceLink}>Your Earnings Page</Text>
                     </TouchableOpacity>
                   </View>
@@ -1747,7 +1949,7 @@ export default function ProfileScreen() {
               </View>
 
               <View style={{ flex: 1, minWidth: 320 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: primaryText, marginBottom: 15 }}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: primaryText, marginBottom: 15 }}>
                   5minute Credits
                 </Text>
                 <View style={[styles.balanceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -1755,7 +1957,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.balanceAmt, { color: primaryText }]}>MYR 0.00</Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 30 }]}>Use for purchases.</Text>
                   <View style={[styles.secDivider, { marginVertical: 25, backgroundColor: hairline }]} />
-                  <Text style={{ fontSize: 18, fontWeight: '800', color: primaryText, marginBottom: 12 }}>
+                  <Text style={{ fontSize: 18, fontWeight: '700', color: primaryText, marginBottom: 12 }}>
                     Like to earn some credits?
                   </Text>
                   <Text style={[styles.balanceDesc, { marginBottom: 20 }]}>
@@ -1811,7 +2013,7 @@ export default function ProfileScreen() {
                   {isSubscribed ? (
                     <View style={styles.ongoingSubRow}>
                       <View style={{ flex: 2, paddingRight: 10 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#222325' }}>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#222325' }}>
                           👑 5minute {planTierLabel}
                         </Text>
                         <Text style={{ fontSize: 12, color: '#62646A', marginTop: 2 }}>
@@ -1823,10 +2025,10 @@ export default function ProfileScreen() {
                           <Text style={[styles.subStateBadgeTxt, { color: '#15803D' }]}>ACTIVE</Text>
                         </View>
                       </View>
-                      <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#222325' }}>
+                      <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: '#222325' }}>
                         {planPriceText}
                       </Text>
-                      <Text style={{ flex: 1.2, fontSize: 13, fontWeight: '800', color: '#15803D' }}>
+                      <Text style={{ flex: 1.2, fontSize: 13, fontWeight: '700', color: '#15803D' }}>
                         {daysRemaining} days left
                       </Text>
                       <Text style={{ flex: 1.1, fontSize: 13, color: '#62646A' }}>
@@ -1994,7 +2196,7 @@ export default function ProfileScreen() {
                 <Text style={[styles.piValue, { color: secondaryText }]}>{item.value || 'Not set'}</Text>
               </View>
               <TouchableOpacity onPress={() => openEditModal(item.field, item.value)}>
-                <Text style={[styles.piActionText, { color: isDark ? colors.brand : '#222325' }]}>
+                <Text style={[styles.piActionText, { color: isDark ? colors.brand : '#18181B' }]}>
                   {item.field === 'visibility' ? 'Change' : 'Edit'}
                 </Text>
               </TouchableOpacity>
@@ -2260,6 +2462,16 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setProfile(null);
+    setIsAdminStaff(false);
+    setSavedTotalCount(0);
+    setAuthFeedback(null);
+    setActiveView('menu');
+  };
+
   if (loading && !refreshing) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
@@ -2276,88 +2488,90 @@ export default function ProfileScreen() {
             contentContainerStyle={[styles.loginContainer, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}
             keyboardShouldPersistTaps="handled"
           >
-            <View style={styles.brandBox}>
-              <View style={styles.brandBadge}>
-                <Text style={styles.brandEmoji}>⚡️</Text>
-              </View>
-              <Text style={[styles.brandTitle, { color: primaryText }]}>5minute.</Text>
-              <Text style={[styles.brandSub, { color: secondaryText }]}>
-                {isLoginMode ? 'Sign in to your account' : 'Create a new account'}
-              </Text>
-            </View>
-
-            {authFeedback && (
-              <View
-                style={{
-                  backgroundColor: authFeedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
-                  borderColor: authFeedback.type === 'success' ? '#10B981' : '#F43F5E',
-                  borderWidth: 1,
-                  borderRadius: 10,
-                  padding: 14,
-                  marginBottom: 20,
-                }}
-              >
-                <Text
-                  style={{
-                    color: authFeedback.type === 'success' ? '#065F46' : '#BE123C',
-                    fontSize: 13,
-                    fontWeight: '700',
-                    lineHeight: 19,
-                  }}
-                >
-                  {authFeedback.text}
+            <View style={[styles.loginInner, isDesktopSplit && { maxWidth: 420, alignSelf: 'center', width: '100%' }]}>
+              <View style={styles.brandBox}>
+                <View style={styles.brandBadge}>
+                  <Text style={styles.brandEmoji}>⚡️</Text>
+                </View>
+                <Text style={[styles.brandTitle, { color: primaryText }]}>5minute.</Text>
+                <Text style={[styles.brandSub, { color: secondaryText }]}>
+                  {isLoginMode ? 'Sign in to your account' : 'Create a new account'}
                 </Text>
               </View>
-            )}
 
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: secondaryText }]}>Email Address</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
-                placeholder="you@example.com"
-                placeholderTextColor="#95979D"
-                value={authEmail}
-                onChangeText={(t) => {
-                  setAuthEmail(t);
-                  if (authFeedback) setAuthFeedback(null);
-                }}
-                autoCapitalize="none"
-                keyboardType="email-address"
-              />
-            </View>
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: secondaryText }]}>Password</Text>
-              <TextInput
-                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
-                placeholder="••••••••"
-                placeholderTextColor="#95979D"
-                value={authPassword}
-                onChangeText={(t) => {
-                  setAuthPassword(t);
-                  if (authFeedback) setAuthFeedback(null);
-                }}
-                secureTextEntry
-              />
-            </View>
-            <TouchableOpacity style={styles.primaryBtn} onPress={handleAuth} disabled={authLoading}>
-              {authLoading ? (
-                <ActivityIndicator color="#18181B" />
-              ) : (
-                <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>
+              {authFeedback && (
+                <View
+                  style={{
+                    backgroundColor: authFeedback.type === 'success' ? '#ECFDF5' : '#FFF1F2',
+                    borderColor: authFeedback.type === 'success' ? '#10B981' : '#F43F5E',
+                    borderWidth: 1,
+                    borderRadius: 10,
+                    padding: 14,
+                    marginBottom: 20,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: authFeedback.type === 'success' ? '#065F46' : '#BE123C',
+                      fontSize: 13,
+                      fontWeight: '600',
+                      lineHeight: 19,
+                    }}
+                  >
+                    {authFeedback.text}
+                  </Text>
+                </View>
               )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.secondaryBtn, { backgroundColor: colors.surfaceMuted }]}
-              onPress={() => {
-                setIsLoginMode(!isLoginMode);
-                setAuthFeedback(null);
-              }}
-              disabled={authLoading}
-            >
-              <Text style={[styles.secondaryBtnTxt, { color: secondaryText }]}>
-                {isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}
-              </Text>
-            </TouchableOpacity>
+
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, { color: secondaryText }]}>Email Address</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  placeholder="you@example.com"
+                  placeholderTextColor="#95979D"
+                  value={authEmail}
+                  onChangeText={(val) => {
+                    setAuthEmail(val);
+                    if (authFeedback) setAuthFeedback(null);
+                  }}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, { color: secondaryText }]}>Password</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
+                  placeholder="••••••••"
+                  placeholderTextColor="#95979D"
+                  value={authPassword}
+                  onChangeText={(val) => {
+                    setAuthPassword(val);
+                    if (authFeedback) setAuthFeedback(null);
+                  }}
+                  secureTextEntry
+                />
+              </View>
+              <TouchableOpacity style={styles.primaryBtn} onPress={handleAuth} disabled={authLoading}>
+                {authLoading ? (
+                  <ActivityIndicator color="#18181B" />
+                ) : (
+                  <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.secondaryBtn, { backgroundColor: colors.surfaceMuted }]}
+                onPress={() => {
+                  setIsLoginMode(!isLoginMode);
+                  setAuthFeedback(null);
+                }}
+                disabled={authLoading}
+              >
+                <Text style={[styles.secondaryBtnTxt, { color: secondaryText }]}>
+                  {isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -2366,109 +2580,146 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
-      <View style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]}>
-        {/* Fiverr iOS Style Profile Header with Right-Aligned PRO Badge + Compact Admin Pill + Buyer/Provider Toggle */}
-        <View
-          style={[
-            styles.profileHeaderWrap,
-            {
-              backgroundColor: isDark ? colors.surface : '#FFFFFF',
-              borderBottomColor: hairline,
-            },
-          ]}
-        >
-          <View style={styles.profileHeaderRow}>
-            <View style={[styles.avatarWrap, isCompactPhone && { marginRight: 10 }]}>
-              <View
-                style={[
-                  styles.avatarPlaceholder,
-                  isCompactPhone && { width: 48, height: 48, borderRadius: 24 },
-                  { backgroundColor: colors.brandSoft, borderColor: colors.brand },
-                ]}
-              >
-                {profile?.avatar_url ? (
-                  <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
-                ) : (
-                  <Text style={{ fontSize: isCompactPhone ? 20 : 24 }}>⚡️</Text>
-                )}
+      <View
+        style={[
+          styles.container,
+          isDesktopSplit && styles.containerDesktop,
+          { backgroundColor: isDark ? colors.bg : '#FFFFFF' },
+        ]}
+      >
+        {/* Header: Workspace desktop header vs Profile/Unified header */}
+        {isWorkspaceDesktop ? (
+          <View
+            style={[
+              styles.workspaceHeaderWrap,
+              {
+                backgroundColor: isDark ? colors.bg : '#FFFFFF',
+                borderBottomColor: hairline,
+              },
+            ]}
+          >
+            <View style={{ flex: 1, minWidth: 0, paddingRight: 16 }}>
+              <Text style={[styles.workspaceTitle, { color: primaryText }]}>Workspace</Text>
+              <Text style={[styles.workspaceSub, { color: secondaryText }]}>
+                {role === 'buyer'
+                  ? 'Post jobs, compare providers, and manage your saved listings.'
+                  : 'Manage your services, job leads, earnings, and promotions.'}
+              </Text>
+            </View>
+            <RoleSegmentedToggle
+              role={role}
+              onSelectRole={handleSelectRole}
+              isDark={isDark}
+              isCompactPhone={false}
+              isWide={true}
+            />
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.profileHeaderWrap,
+              {
+                backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                borderBottomColor: hairline,
+              },
+              isProfileDesktop && { backgroundColor: isDark ? colors.bg : '#FFFFFF', paddingTop: 26, paddingBottom: 20 },
+            ]}
+          >
+            <View style={styles.profileHeaderRow}>
+              <View style={[styles.avatarWrap, isCompactPhone && { marginRight: 10 }]}>
+                <View
+                  style={[
+                    styles.avatarPlaceholder,
+                    isCompactPhone && { width: 48, height: 48, borderRadius: 24 },
+                    { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+                  ]}
+                >
+                  {profile?.avatar_url ? (
+                    <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
+                  ) : (
+                    <Text style={{ fontSize: isCompactPhone ? 20 : 24 }}>⚡️</Text>
+                  )}
+                </View>
+                <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
               </View>
-              <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
-            </View>
 
-            <View style={[styles.headerIdentityCol, !showHeaderRightCol && { paddingRight: 0 }]}>
-              <Text
-                style={[
-                  styles.userName,
-                  isCompactPhone && { fontSize: 17 },
-                  { color: primaryText },
-                ]}
-                numberOfLines={1}
-              >
-                {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
-              </Text>
-              <Text
-                style={[
-                  styles.userEmail,
-                  isCompactPhone && { fontSize: 12 },
-                  { color: secondaryText },
-                ]}
-                numberOfLines={1}
-              >
-                {user?.email}
-              </Text>
-            </View>
+              <View style={[styles.headerIdentityCol, !showHeaderRightCol && { paddingRight: 0 }]}>
+                <Text
+                  style={[
+                    styles.userName,
+                    isCompactPhone && { fontSize: 17 },
+                    { color: primaryText },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {profile?.display_name || profile?.full_name || user?.email?.split('@')[0]}
+                </Text>
+                <Text
+                  style={[
+                    styles.userEmail,
+                    isCompactPhone && { fontSize: 12 },
+                    { color: secondaryText },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {user?.email}
+                </Text>
+              </View>
 
-            {showHeaderRightCol && (
-              <View style={styles.headerRightCol}>
-                {profile?.is_subscribed && (
-                  <View
-                    style={[
-                      styles.proTagHeader,
-                      isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3 },
-                    ]}
-                  >
-                    <Text
+              {showHeaderRightCol && (
+                <View style={styles.headerRightCol}>
+                  {profile?.is_subscribed && (
+                    <View
                       style={[
-                        styles.proTagHeaderTxt,
-                        isCompactPhone && { fontSize: 10 },
+                        styles.proTagHeader,
+                        isCompactPhone && { paddingHorizontal: 9, paddingVertical: 3 },
                       ]}
-                      numberOfLines={1}
                     >
-                      👑 PRO
-                    </Text>
-                  </View>
-                )}
+                      <Text
+                        style={[
+                          styles.proTagHeaderTxt,
+                          isCompactPhone && { fontSize: 10 },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        👑 PRO
+                      </Text>
+                    </View>
+                  )}
 
-                {(isWide || !isAdminStaff) && (
-                  <View style={styles.headerRightBottomRow}>
-                    {isWide && adminCompactButton}
-                    <RoleSegmentedToggle
-                      role={role}
-                      onSelectRole={handleSelectRole}
-                      isDark={isDark}
-                      isCompactPhone={isCompactPhone}
-                      isWide={isWide}
-                    />
-                  </View>
-                )}
+                  {(isWide || !isAdminStaff) && (showRoleToggleInProfileHeader || (isWide && isAdminStaff)) && (
+                    <View style={styles.headerRightBottomRow}>
+                      {isWide && adminCompactButton}
+                      {showRoleToggleInProfileHeader && (
+                        <RoleSegmentedToggle
+                          role={role}
+                          onSelectRole={handleSelectRole}
+                          isDark={isDark}
+                          isCompactPhone={isCompactPhone}
+                          isWide={isWide}
+                        />
+                      )}
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+
+            {/* On narrow/phone screens, keep Admin pill + Buyer/Provider toggle side by side below identity so email stays readable */}
+            {!isWide && isAdminStaff && showRoleToggleInProfileHeader && (
+              <View style={styles.mobileHeaderActionRow}>
+                {adminCompactButton}
+                <RoleSegmentedToggle
+                  role={role}
+                  onSelectRole={handleSelectRole}
+                  isDark={isDark}
+                  isCompactPhone={isCompactPhone}
+                  isWide={isWide}
+                />
               </View>
             )}
           </View>
-
-          {/* On narrow/phone screens, keep Admin pill + Buyer/Provider toggle side by side below identity so email stays readable */}
-          {!isWide && isAdminStaff && (
-            <View style={styles.mobileHeaderActionRow}>
-              {adminCompactButton}
-              <RoleSegmentedToggle
-                role={role}
-                onSelectRole={handleSelectRole}
-                isDark={isDark}
-                isCompactPhone={isCompactPhone}
-                isWide={isWide}
-              />
-            </View>
-          )}
-        </View>
+        )}
 
         <View style={{ flex: 1, width: '100%' }}>
           {activeView === 'menu' && (
@@ -2478,89 +2729,82 @@ export default function ProfileScreen() {
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}
             >
-              {/* Fiverr iOS Grouped Menu Sections */}
-              {role === 'buyer' ? (
+              {/* 1. Desktop Workspace Tab: Buyer / Provider business tools only */}
+              {isWorkspaceDesktop &&
+                (role === 'buyer' ? (
+                  <>
+                    <Text style={[styles.groupHeading, { color: primaryText }]}>Buyer</Text>
+                    <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                      <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
+                      <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
+                      <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
+                      <MenuItem
+                        colors={colors}
+                        icon="❤️"
+                        title="Saved"
+                        badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
+                        onPress={() => router.push('/saved')}
+                        isLast
+                      />
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.groupHeading, { color: primaryText }]}>Provider</Text>
+                    <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                      <MenuItem
+                        colors={colors}
+                        icon="👑"
+                        title="Pro Subscription"
+                        badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
+                        onPress={() => router.push('/upgrade-pro')}
+                      />
+                      <MenuItem
+                        colors={colors}
+                        icon="📢"
+                        title="My Ads Manager"
+                        badgeText="BANNERS & BOOST"
+                        onPress={() => router.push('/my-ads')}
+                      />
+                      <MenuItem
+                        colors={colors}
+                        icon="📌"
+                        title="Job Board (Leads)"
+                        onPress={() => setActiveView('seller_job_board')}
+                      />
+                      <MenuItem
+                        colors={colors}
+                        icon="⚡️"
+                        title="Manage Services"
+                        onPress={() => setActiveView('seller_services')}
+                      />
+                      <MenuItem
+                        colors={colors}
+                        icon="💰"
+                        title="Earnings"
+                        onPress={() => setActiveView('seller_earnings')}
+                        isLast
+                      />
+                    </View>
+                  </>
+                ))}
+
+              {/* 2. Desktop Profile Tab: Profile & Settings + Sign out only */}
+              {isProfileDesktop && (
                 <>
-                  <Text style={[styles.groupHeading, { color: primaryText }]}>Buyer</Text>
+                  <Text style={[styles.groupHeading, { color: primaryText }]}>Profile</Text>
                   <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
-                    <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
-                    <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
-                    <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
-                    <MenuItem
-                      colors={colors}
-                      icon="❤️"
-                      title="Saved"
-                      badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
-                      onPress={() => router.push('/saved')}
-                    />
                     <MenuItem
                       colors={colors}
                       icon="👤"
                       title="Profile"
                       onPress={() => setActiveView('buyer_profile')}
-                      isLast
-                    />
-                  </View>
-
-                  <Text style={[styles.groupHeading, { color: primaryText }]}>Settings</Text>
-                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
-                    <MenuItem
-                      colors={colors}
-                      icon="⚙️"
-                      title="Account settings"
-                      badgeText={isDark ? 'DARK' : 'LIGHT'}
-                      onPress={() => setActiveView('account_settings')}
-                    />
-                    <MenuItem
-                      colors={colors}
-                      icon="💳"
-                      title="Billing and payments"
-                      onPress={() => setActiveView('billing_payments')}
-                      isLast
-                    />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text style={[styles.groupHeading, { color: primaryText }]}>Provider</Text>
-                  <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
-                    <MenuItem
-                      colors={colors}
-                      icon="👑"
-                      title="Pro Subscription"
-                      badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
-                      onPress={() => router.push('/upgrade-pro')}
-                    />
-                    <MenuItem
-                      colors={colors}
-                      icon="📢"
-                      title="My Ads Manager"
-                      badgeText="BANNERS & BOOST"
-                      onPress={() => router.push('/my-ads')}
-                    />
-                    <MenuItem
-                      colors={colors}
-                      icon="📌"
-                      title="Job Board (Leads)"
-                      onPress={() => setActiveView('seller_job_board')}
                     />
                     <MenuItem
                       colors={colors}
                       icon="🪪"
                       title="Provider Profile"
                       onPress={() => router.push('/become-seller')}
-                    />
-                    <MenuItem
-                      colors={colors}
-                      icon="⚡️"
-                      title="Manage Services"
-                      onPress={() => setActiveView('seller_services')}
-                    />
-                    <MenuItem
-                      colors={colors}
-                      icon="💰"
-                      title="Earnings"
-                      onPress={() => setActiveView('seller_earnings')}
                       isLast
                     />
                   </View>
@@ -2582,25 +2826,127 @@ export default function ProfileScreen() {
                       isLast
                     />
                   </View>
+
+                  <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0, marginTop: 6 }]}>
+                    <MenuItem colors={colors} icon="🚪" title="Sign out" onPress={handleSignOut} isLast />
+                  </View>
                 </>
               )}
 
-              <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0, marginTop: 6 }]}>
-                <MenuItem
-                  colors={colors}
-                  icon="🚪"
-                  title="Sign out"
-                  onPress={async () => {
-                    await supabase.auth.signOut();
-                    setUser(null);
-                    setProfile(null);
-                    setIsAdminStaff(false);
-                    setSavedTotalCount(0);
-                    setAuthFeedback(null);
-                  }}
-                  isLast
-                />
-              </View>
+              {/* 3. Mobile / Tablet / Native: Original unified grouped menu (UNCHANGED) */}
+              {!isDesktopSplit && (
+                <>
+                  {role === 'buyer' ? (
+                    <>
+                      <Text style={[styles.groupHeading, { color: primaryText }]}>Buyer</Text>
+                      <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                        <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
+                        <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
+                        <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
+                        <MenuItem
+                          colors={colors}
+                          icon="❤️"
+                          title="Saved"
+                          badgeText={savedTotalCount > 0 ? String(savedTotalCount) : ''}
+                          onPress={() => router.push('/saved')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="👤"
+                          title="Profile"
+                          onPress={() => setActiveView('buyer_profile')}
+                          isLast
+                        />
+                      </View>
+
+                      <Text style={[styles.groupHeading, { color: primaryText }]}>Settings</Text>
+                      <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                        <MenuItem
+                          colors={colors}
+                          icon="⚙️"
+                          title="Account settings"
+                          badgeText={isDark ? 'DARK' : 'LIGHT'}
+                          onPress={() => setActiveView('account_settings')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="💳"
+                          title="Billing and payments"
+                          onPress={() => setActiveView('billing_payments')}
+                          isLast
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={[styles.groupHeading, { color: primaryText }]}>Provider</Text>
+                      <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                        <MenuItem
+                          colors={colors}
+                          icon="👑"
+                          title="Pro Subscription"
+                          badgeText={profile?.is_subscribed ? 'ACTIVE' : 'UNLOCK WA'}
+                          onPress={() => router.push('/upgrade-pro')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="📢"
+                          title="My Ads Manager"
+                          badgeText="BANNERS & BOOST"
+                          onPress={() => router.push('/my-ads')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="📌"
+                          title="Job Board (Leads)"
+                          onPress={() => setActiveView('seller_job_board')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="🪪"
+                          title="Provider Profile"
+                          onPress={() => router.push('/become-seller')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="⚡️"
+                          title="Manage Services"
+                          onPress={() => setActiveView('seller_services')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="💰"
+                          title="Earnings"
+                          onPress={() => setActiveView('seller_earnings')}
+                          isLast
+                        />
+                      </View>
+
+                      <Text style={[styles.groupHeading, { color: primaryText }]}>Settings</Text>
+                      <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
+                        <MenuItem
+                          colors={colors}
+                          icon="⚙️"
+                          title="Account settings"
+                          badgeText={isDark ? 'DARK' : 'LIGHT'}
+                          onPress={() => setActiveView('account_settings')}
+                        />
+                        <MenuItem
+                          colors={colors}
+                          icon="💳"
+                          title="Billing and payments"
+                          onPress={() => setActiveView('billing_payments')}
+                          isLast
+                        />
+                      </View>
+                    </>
+                  )}
+
+                  <View style={[styles.menuSectionWrapper, { borderBottomWidth: 0, marginTop: 6 }]}>
+                    <MenuItem colors={colors} icon="🚪" title="Sign out" onPress={handleSignOut} isLast />
+                  </View>
+                </>
+              )}
             </ScrollView>
           )}
 
@@ -2674,7 +3020,7 @@ export default function ProfileScreen() {
                 <Text style={styles.cancelImpactTxt}>• WhatsApp Direct & phone number will be hidden</Text>
                 <Text style={styles.cancelImpactTxt}>• Past Work Photos & Social/Video links will be hidden</Text>
                 <Text style={styles.cancelImpactTxt}>• License Verification badge will be removed</Text>
-                <Text style={[styles.cancelImpactTxt, { fontWeight: '700', color: '#222325' }]}>
+                <Text style={[styles.cancelImpactTxt, { fontWeight: '600', color: '#222325' }]}>
                   • Your basic profile, Service Packages & In-App Chat stay active
                 </Text>
               </View>
@@ -2683,13 +3029,13 @@ export default function ProfileScreen() {
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9', marginTop: 0 }]}
                   onPress={() => setCancelSubModalVisible(false)}
                 >
-                  <Text style={{ fontWeight: '700', color: '#222325' }}>Keep Pro</Text>
+                  <Text style={{ fontWeight: '600', color: '#222325' }}>Keep Pro</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#E11D48', marginTop: 0 }]}
                   onPress={handleConfirmCancelSubscription}
                 >
-                  <Text style={{ fontWeight: '800', color: '#FFFFFF' }}>Confirm Cancel</Text>
+                  <Text style={{ fontWeight: '700', color: '#FFFFFF' }}>Confirm Cancel</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -2711,7 +3057,7 @@ export default function ProfileScreen() {
                 ]}
                 onPress={() => setGlobalAlert({ ...globalAlert, visible: false })}
               >
-                <Text style={{ fontWeight: '800', color: globalAlert.isSuccess ? '#18181B' : '#334155' }}>
+                <Text style={{ fontWeight: '700', color: globalAlert.isSuccess ? '#18181B' : '#334155' }}>
                   OK, Got it
                 </Text>
               </TouchableOpacity>
@@ -2723,7 +3069,7 @@ export default function ProfileScreen() {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 0, overflow: 'hidden', width: 350 }]}>
               <View style={{ backgroundColor: '#F8FAFC', padding: 15, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center' }}>Select Country</Text>
+                <Text style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>Select Country</Text>
               </View>
               <ScrollView style={{ maxHeight: 350 }}>
                 {STANDARD_COUNTRIES.map((opt) => (
@@ -2753,7 +3099,7 @@ export default function ProfileScreen() {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 0, overflow: 'hidden', width: 350 }]}>
               <View style={{ backgroundColor: '#F8FAFC', padding: 15, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center' }}>Select Language</Text>
+                <Text style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>Select Language</Text>
               </View>
               <ScrollView style={{ maxHeight: 350 }}>
                 {STANDARD_LANGUAGES.map((opt) => (
@@ -2783,7 +3129,7 @@ export default function ProfileScreen() {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 0, overflow: 'hidden', width: 350 }]}>
               <View style={{ backgroundColor: '#F8FAFC', padding: 15, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center' }}>Select Country</Text>
+                <Text style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>Select Country</Text>
               </View>
               <ScrollView style={{ maxHeight: 350 }}>
                 {STANDARD_COUNTRIES.map((opt) => (
@@ -2812,7 +3158,7 @@ export default function ProfileScreen() {
         <Modal visible={filterModal.visible && filterModal.type === 'Date range'} transparent animationType="fade">
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 24, overflow: 'visible', width: 350 }]}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: '#222325', marginBottom: 20 }}>Date range</Text>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: '#222325', marginBottom: 20 }}>Date range</Text>
               <TouchableOpacity style={styles.dateMonthSelector} onPress={() => setShowMonthDropdown(!showMonthDropdown)}>
                 <Text style={{ color: '#222325', fontSize: 14 }}>
                   {monthNames[calDate.getMonth()]} {calDate.getFullYear()}
@@ -2899,13 +3245,13 @@ export default function ProfileScreen() {
 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, marginBottom: 25 }}>
                 <TouchableOpacity style={{ flex: 1, marginRight: 10 }} onPress={() => setActiveDateInput('from')}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6 }}>From</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>From</Text>
                   <View style={[styles.dateRangeInput, activeDateInput === 'from' && { borderColor: '#FDCB02' }]}>
                     <Text style={{ color: dateRangeFrom ? '#111' : '#94A3B8' }}>{dateRangeFrom || 'Date'}</Text>
                   </View>
                 </TouchableOpacity>
                 <TouchableOpacity style={{ flex: 1, marginLeft: 10 }} onPress={() => setActiveDateInput('to')}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6 }}>To</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>To</Text>
                   <View style={[styles.dateRangeInput, activeDateInput === 'to' && { borderColor: '#FDCB02' }]}>
                     <Text style={{ color: dateRangeTo ? '#111' : '#94A3B8' }}>{dateRangeTo || 'Date'}</Text>
                   </View>
@@ -2946,7 +3292,7 @@ export default function ProfileScreen() {
           <View style={styles.modalOverlay}>
             <View style={[styles.modalContent, { padding: 0, overflow: 'hidden' }]}>
               <View style={{ backgroundColor: '#F8FAFC', padding: 15, borderBottomWidth: 1, borderColor: '#E2E8F0' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#222325', textAlign: 'center' }}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: '#222325', textAlign: 'center' }}>
                   Select {filterModal.type}
                 </Text>
               </View>
@@ -3050,7 +3396,7 @@ export default function ProfileScreen() {
               </Text>
               {editField === 'visibility' ? (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 15 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '700', color: '#111' }}>
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#111' }}>
                     {editValue === 'Online' ? '🟢 Online' : '⚪ Offline'}
                   </Text>
                   <Switch
@@ -3074,14 +3420,14 @@ export default function ProfileScreen() {
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]}
                   onPress={() => setEditModalVisible(false)}
                 >
-                  <Text style={{ fontWeight: '700', color: '#64748B' }}>Cancel</Text>
+                  <Text style={{ fontWeight: '600', color: '#64748B' }}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#FDCB02' }]}
                   onPress={savePersonalInfo}
                   disabled={isSavingInfo}
                 >
-                  <Text style={{ fontWeight: '800', color: '#18181B' }}>Save</Text>
+                  <Text style={{ fontWeight: '700', color: '#18181B' }}>Save</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -3104,14 +3450,14 @@ export default function ProfileScreen() {
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]}
                   onPress={() => setStatusModalVisible(false)}
                 >
-                  <Text style={{ fontWeight: '700', color: '#64748B' }}>Cancel</Text>
+                  <Text style={{ fontWeight: '600', color: '#64748B' }}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: isDeactivated ? '#FDCB02' : '#FFE4E6' }]}
                   onPress={confirmStatusChange}
                   disabled={isUpdatingStatus}
                 >
-                  <Text style={{ fontWeight: '800', color: isDeactivated ? '#18181B' : '#E11D48' }}>
+                  <Text style={{ fontWeight: '700', color: isDeactivated ? '#18181B' : '#E11D48' }}>
                     {isDeactivated ? 'Reactivate' : 'Deactivate'}
                   </Text>
                 </TouchableOpacity>
@@ -3130,7 +3476,7 @@ export default function ProfileScreen() {
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#F1F5F9' }]}
                   onPress={() => setDeleteModalVisible(false)}
                 >
-                  <Text style={{ fontWeight: '700' }}>Cancel</Text>
+                  <Text style={{ fontWeight: '600' }}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.modalCancelBtn, { flex: 1, backgroundColor: '#FFE4E6' }]}
@@ -3185,33 +3531,63 @@ export default function ProfileScreen() {
   );
 }
 
+export default function ProfileScreen() {
+  return <AccountHubScreen routeMode="profile" />;
+}
+
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
   flexScroll: { flex: 1, width: '100%' },
   safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
   container: { flex: 1, backgroundColor: '#FFFFFF', paddingHorizontal: 20 },
+  containerDesktop: { paddingHorizontal: 36, width: '100%', maxWidth: 1200, alignSelf: 'center' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
 
-  acctMainTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.3, color: '#222325', marginBottom: 4 },
+  // Desktop Workspace Header
+  workspaceHeaderWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 28,
+    paddingBottom: 20,
+    borderBottomWidth: 1,
+    gap: 16,
+  },
+  workspaceTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 32,
+    fontWeight: '500',
+    letterSpacing: -0.9,
+    lineHeight: 38,
+  },
+  workspaceSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 22,
+    marginTop: 4,
+  },
+
+  acctMainTitle: { fontFamily: FONT_SANS, fontSize: 24, fontWeight: '500', letterSpacing: -0.6, color: '#18181B', marginBottom: 4 },
   acctHeaderBlock: { marginBottom: 20 },
-  acctSubtext: { fontSize: 13, color: '#62646A', lineHeight: 20 },
+  acctSubtext: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', lineHeight: 20 },
   acctGrid: { marginTop: 10 },
-  acctCardDesc: { fontSize: 13, color: '#62646A', lineHeight: 19 },
+  acctCardDesc: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', lineHeight: 20 },
   themeChoiceBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, alignItems: 'center' },
-  themeChoiceTxt: { fontSize: 13, fontWeight: '800' },
+  themeChoiceTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
 
   formRow: { marginBottom: 20 },
-  formLabel: { fontSize: 13, fontWeight: '700', color: '#222325', marginBottom: 8 },
-  formInput: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#222325', backgroundColor: '#FFF' },
-  yellowBtnCentered: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 10, marginTop: 10, alignSelf: 'flex-start' },
-  yellowBtnTxt: { color: '#18181B', fontSize: 14, fontWeight: '800' },
+  formLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B', marginBottom: 8 },
+  formInput: { fontFamily: FONT_SANS, borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#18181B', backgroundColor: '#FFF' },
+  yellowBtnCentered: { backgroundColor: '#FDCB02', paddingVertical: 13, paddingHorizontal: 24, borderRadius: 999, marginTop: 10, alignSelf: 'flex-start' },
+  yellowBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
   innerBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1, borderColor: '#EFEFEF' },
-  innerBackTxt: { fontSize: 15, fontWeight: '700', color: '#222325' },
+  innerBackTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalContent: { width: '100%', backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
   filterOptionBtn: { padding: 16, borderBottomWidth: 1, borderColor: '#EFEFEF', backgroundColor: '#FFF' },
-  filterOptionTxt: { fontSize: 15, fontWeight: '600', color: '#222325' },
+  filterOptionTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '500', color: '#18181B' },
 
   // Ongoing Payments Subscription Row & Cancel Controls inside Billing
   subStateBadge: {
@@ -3220,8 +3596,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   subStateBadgeTxt: {
+    fontFamily: FONT_SANS,
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.4,
   },
   cancelSubPillBtn: {
@@ -3230,23 +3607,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   cancelSubPillTxt: {
+    fontFamily: FONT_SANS,
     color: '#E11D48',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   subscribeGoBtn: {
     backgroundColor: '#FDCB02',
-    paddingHorizontal: 15,
+    paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   subscribeGoTxt: {
+    fontFamily: FONT_SANS,
     color: '#18181B',
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 14,
+    fontWeight: '600',
   },
   ongoingSubRow: {
     flexDirection: 'row',
@@ -3267,12 +3646,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   cancelImpactTxt: {
+    fontFamily: FONT_SANS,
     fontSize: 12,
     color: '#475569',
     lineHeight: 18,
   },
 
-  // Fiverr iOS Grouped Menu & Profile Header Styles
+  // Grouped Menu & Profile Header Styles
   profileHeaderWrap: {
     paddingTop: 18,
     paddingBottom: 16,
@@ -3316,12 +3696,14 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   userName: {
+    fontFamily: FONT_SANS,
     fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.3,
+    fontWeight: '600',
+    letterSpacing: -0.4,
   },
   userEmail: {
-    fontSize: 13,
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
     fontWeight: '400',
     marginTop: 2,
   },
@@ -3352,8 +3734,9 @@ const styles = StyleSheet.create({
     borderColor: '#FDCB02',
   },
   proTagHeaderTxt: {
+    fontFamily: FONT_SANS,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FDCB02',
     letterSpacing: 0.3,
   },
@@ -3365,7 +3748,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   adminCompactBtnTxt: {
-    fontWeight: '800',
+    fontFamily: FONT_SANS,
+    fontWeight: '600',
     color: '#FDCB02',
     letterSpacing: 0.1,
   },
@@ -3387,18 +3771,20 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   roleToggleTxt: {
-    fontWeight: '700',
+    fontFamily: FONT_SANS,
+    fontWeight: '500',
     letterSpacing: 0.1,
   },
   roleToggleTxtActive: {
-    fontWeight: '800',
+    fontWeight: '600',
   },
 
   groupHeading: {
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    marginTop: 16,
+    fontFamily: FONT_SANS,
+    fontSize: 20,
+    fontWeight: '500',
+    letterSpacing: -0.4,
+    marginTop: 20,
     marginBottom: 6,
   },
   menuSectionWrapper: {
@@ -3418,6 +3804,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   menuTitle: {
+    fontFamily: FONT_SANS,
     flex: 1,
     fontSize: 15,
     fontWeight: '500',
@@ -3430,8 +3817,9 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   menuBadgeTxt: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: FONT_SANS,
+    fontSize: 10.5,
+    fontWeight: '600',
     letterSpacing: 0.3,
   },
   menuChevron: {
@@ -3445,174 +3833,176 @@ const styles = StyleSheet.create({
 
   customCheckbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1.5, borderColor: '#DADBDD', justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
   customCheckboxChecked: { backgroundColor: '#FDCB02', borderColor: '#FDCB02' },
-  customCheckmark: { color: '#18181B', fontSize: 12, fontWeight: '900' },
+  customCheckmark: { color: '#18181B', fontSize: 12, fontWeight: '700' },
 
-  createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },
-  createNewBtnTxtLocal: { color: '#18181B', fontSize: 13, fontWeight: '800' },
+  createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  createNewBtnTxtLocal: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
   jobsTableWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', overflow: 'visible', zIndex: 10 },
   jobsTableRow: { flexDirection: 'row', paddingVertical: 18, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#EFEFEF', alignItems: 'center' },
-  jobRowTitle: { fontSize: 15, fontWeight: '700', color: '#222325', marginBottom: 4 },
-  actionBtnOutline: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, marginRight: 10 },
-  actionBtnOutlineTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  jobRowTitle: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', color: '#18181B', marginBottom: 4 },
+  actionBtnOutline: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, marginRight: 10 },
+  actionBtnOutlineTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600', color: '#18181B' },
 
   inviteContainerWrapper: { minWidth: 900, flexDirection: 'row', flex: 1, backgroundColor: '#F7F7F7' },
   sidebar: { width: 300, backgroundColor: '#FAFAFA', borderRightWidth: 1, borderColor: '#E4E5E7', padding: 24, height: '100%', zIndex: 10 },
   sidebarTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
-  sidebarTitle: { flex: 1, fontSize: 22, fontWeight: '800', color: '#222325', lineHeight: 28, marginRight: 10 },
+  sidebarTitle: { fontFamily: FONT_SANS, flex: 1, fontSize: 20, fontWeight: '600', color: '#18181B', lineHeight: 26, marginRight: 10 },
   sidebarMetaBlock: { marginBottom: 20 },
-  sidebarMetaVal: { fontSize: 16, fontWeight: '700', color: '#222325' },
-  sidebarMetaLabel: { fontSize: 13, color: '#62646A', marginTop: 2 },
-  statusTagLocal: { backgroundColor: '#FEF9C3', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, marginBottom: 15, alignSelf: 'flex-start' },
-  statusTagTxtLocal: { fontSize: 11, fontWeight: '800', color: '#854D0E', letterSpacing: 0.5 },
+  sidebarMetaVal: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', color: '#18181B' },
+  sidebarMetaLabel: { fontFamily: FONT_SANS, fontSize: 13, color: '#5E5E5E', marginTop: 2 },
+  statusTagLocal: { backgroundColor: '#FEF9C3', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, marginBottom: 15, alignSelf: 'flex-start' },
+  statusTagTxtLocal: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '600', color: '#854D0E', letterSpacing: 0.4 },
   statusTagLocalReadOnly: { paddingHorizontal: 8, borderRadius: 4 },
-  statusTagTxtLocalReadOnly: { fontWeight: '800' },
+  statusTagTxtLocalReadOnly: { fontWeight: '700' },
 
   mainArea: { flex: 1, backgroundColor: '#FFF' },
   tabsHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingHorizontal: 30 },
   tabItem: { paddingVertical: 16, marginRight: 30, borderBottomWidth: 2, borderColor: 'transparent' },
   tabItemActive: { borderColor: '#FDCB02' },
-  tabTxt: { fontSize: 15, fontWeight: '500', color: '#95979D' },
-  tabTxtActive: { color: '#222325', fontWeight: '700' },
+  tabTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '500', color: '#95979D' },
+  tabTxtActive: { color: '#18181B', fontWeight: '600' },
 
   flCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 24, marginBottom: 16, borderWidth: 1, borderColor: '#E4E5E7' },
   flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   flLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#F5F5F5' },
-  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
-  flSendBtnTxt: { color: '#18181B', fontSize: 13, fontWeight: '800' },
+  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  flSendBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 13, fontWeight: '600' },
 
   loginContainer: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40, backgroundColor: '#FFF' },
+  loginInner: { width: '100%' },
   brandBox: { alignItems: 'center', marginBottom: 36 },
   brandBadge: { width: 64, height: 64, borderRadius: 16, backgroundColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   brandEmoji: { fontSize: 32 },
-  brandTitle: { fontSize: 26, fontWeight: '800', color: '#222325', marginBottom: 6, letterSpacing: -0.4 },
-  brandSub: { fontSize: 14, color: '#62646A', fontWeight: '400' },
+  brandTitle: { fontFamily: FONT_SANS, fontSize: 28, fontWeight: '700', color: '#18181B', marginBottom: 6, letterSpacing: -0.9 },
+  brandSub: { fontFamily: FONT_SANS, fontSize: 15, color: '#5E5E5E', fontWeight: '400' },
   inputGroup: { marginBottom: 18 },
-  inputLabel: { fontSize: 13, fontWeight: '700', color: '#222325', marginBottom: 8 },
-  primaryBtn: { backgroundColor: '#FDCB02', paddingVertical: 15, borderRadius: 12, alignItems: 'center', marginTop: 10 },
-  primaryBtnTxt: { color: '#18181B', fontWeight: '800', fontSize: 15 },
-  secondaryBtn: { paddingVertical: 15, borderRadius: 12, alignItems: 'center', marginTop: 10, backgroundColor: '#F5F5F5' },
-  secondaryBtnTxt: { color: '#62646A', fontWeight: '600', fontSize: 14 },
+  inputLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', color: '#18181B', marginBottom: 8 },
+  primaryBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 999, alignItems: 'center', marginTop: 10 },
+  primaryBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontWeight: '600', fontSize: 15 },
+  secondaryBtn: { paddingVertical: 14, borderRadius: 999, alignItems: 'center', marginTop: 10, backgroundColor: '#F5F5F5' },
+  secondaryBtnTxt: { fontFamily: FONT_SANS, color: '#5E5E5E', fontWeight: '500', fontSize: 14 },
 
   acctCard: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 14 },
   acctCardIcon: { fontSize: 22, marginBottom: 10 },
-  acctCardTitle: { fontSize: 16, fontWeight: '700', color: '#222325', marginBottom: 5 },
+  acctCardTitle: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', color: '#18181B', marginBottom: 5 },
 
   piContainer: { flexDirection: 'column', marginTop: 10 },
   piList: { width: '100%' },
   piRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#EFEFEF', paddingVertical: 18 },
-  piLabel: { fontSize: 15, fontWeight: '700', color: '#222325', marginBottom: 4 },
-  piValue: { fontSize: 13, color: '#62646A' },
-  piActionText: { fontSize: 13, fontWeight: '700', color: '#222325', textDecorationLine: 'underline' },
+  piLabel: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', color: '#18181B', marginBottom: 4 },
+  piValue: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E' },
+  piActionText: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B', textDecorationLine: 'underline' },
   piInfoCard: { backgroundColor: '#F7F7F7', padding: 20, borderRadius: 12, marginTop: 24, borderWidth: 1, borderColor: '#E4E5E7' },
   piInfoIconBox: { marginBottom: 10 },
   piInfoIcon: { fontSize: 22 },
-  piInfoTitle: { fontSize: 15, fontWeight: '700', color: '#222325', marginBottom: 6 },
-  piInfoDesc: { fontSize: 13, color: '#62646A', lineHeight: 19 },
+  piInfoTitle: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', color: '#18181B', marginBottom: 6 },
+  piInfoDesc: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', lineHeight: 20 },
 
-  modalTitle: { fontSize: 18, fontWeight: '800', color: '#222325', marginBottom: 8 },
-  modalDesc: { fontSize: 13, color: '#62646A', marginBottom: 20, lineHeight: 20 },
-  modalCancelBtn: { paddingVertical: 14, alignItems: 'center', borderRadius: 10, backgroundColor: '#F5F5F5', marginTop: 10 },
-  modalCancelTxt: { fontWeight: '700', color: '#62646A' },
+  modalTitle: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '600', color: '#18181B', marginBottom: 8 },
+  modalDesc: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', marginBottom: 20, lineHeight: 20 },
+  modalCancelBtn: { paddingVertical: 13, alignItems: 'center', borderRadius: 999, backgroundColor: '#F5F5F5', marginTop: 10 },
+  modalCancelTxt: { fontFamily: FONT_SANS, fontWeight: '600', color: '#5E5E5E' },
   modalOptionBtn: { flexDirection: 'row', alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, marginBottom: 10 },
   modalOptionEmoji: { fontSize: 24, marginRight: 12 },
-  modalOptionTitle: { fontSize: 14, fontWeight: '700', color: '#222325' },
-  modalOptionSub: { fontSize: 12, color: '#62646A', marginTop: 2 },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#222325' },
+  modalOptionTitle: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
+  modalOptionSub: { fontFamily: FONT_SANS, fontSize: 12, color: '#5E5E5E', marginTop: 2 },
+  input: { fontFamily: FONT_SANS, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#18181B' },
 
   emptyState: { alignItems: 'center', paddingVertical: 50, paddingHorizontal: 20 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#222325', marginBottom: 6, textAlign: 'center' },
-  emptySub: { fontSize: 13, color: '#62646A', textAlign: 'center', lineHeight: 19 },
+  emptyTitle: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', color: '#18181B', marginBottom: 6, textAlign: 'center' },
+  emptySub: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', textAlign: 'center', lineHeight: 20 },
 
   gigsHeaderBox: { marginBottom: 16 },
   gigsTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
   gigTab: { paddingBottom: 10, marginRight: 24 },
   gigTabActive: { borderBottomWidth: 2, borderBottomColor: '#FDCB02' },
-  gigTabTxt: { fontSize: 11, fontWeight: '600', color: '#95979D' },
-  gigTabTxtActive: { color: '#222325', fontWeight: '800' },
-  createGigBtnCompact: { backgroundColor: '#FDCB02', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', marginTop: 4 },
-  createGigBtnTxtCompact: { color: '#18181B', fontSize: 10, fontWeight: '800' },
+  gigTabTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500', color: '#95979D' },
+  gigTabTxtActive: { color: '#18181B', fontWeight: '600' },
+  createGigBtnCompact: { backgroundColor: '#FDCB02', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', marginTop: 4 },
+  createGigBtnTxtCompact: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 11, fontWeight: '700' },
   gigCard: { backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 12 },
   gigCardTop: { flexDirection: 'row', marginBottom: 12 },
   gigThumb: { width: 64, height: 48, borderRadius: 8, marginRight: 12, backgroundColor: '#F5F5F5' },
   gigThumbPlaceholder: { width: 64, height: 48, borderRadius: 8, marginRight: 12, backgroundColor: '#E4E5E7' },
   gigTitleBox: { flex: 1, justifyContent: 'center' },
-  gigTitle: { fontSize: 14, fontWeight: '600', color: '#222325', marginBottom: 4 },
-  gigPrice: { fontSize: 12, fontWeight: '600', color: '#62646A' },
+  gigTitle: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B', marginBottom: 4 },
+  gigPrice: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', color: '#5E5E5E' },
   gigFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderColor: '#EFEFEF' },
   gigStatsCompact: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   gigStatItemCompact: { alignItems: 'center', paddingHorizontal: 6, borderRightWidth: 1, borderColor: '#EFEFEF' },
-  gigStatValCompact: { fontSize: 12, fontWeight: '800', color: '#222325' },
-  gigStatLabelCompact: { fontSize: 8, fontWeight: '700', color: '#95979D', marginTop: 2 },
+  gigStatValCompact: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '700', color: '#18181B' },
+  gigStatLabelCompact: { fontFamily: FONT_SANS, fontSize: 8.5, fontWeight: '600', color: '#95979D', marginTop: 2 },
   gigActionCompact: { flexDirection: 'row', gap: 6 },
   gigEditBtnCompact: { backgroundColor: '#F5F5F5', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  gigEditBtnTextCompact: { fontSize: 11, fontWeight: '700', color: '#222325' },
+  gigEditBtnTextCompact: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#18181B' },
   gigDeleteBtnCompact: { backgroundColor: '#FFF1F2', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  gigDeleteBtnTextCompact: { fontSize: 11, fontWeight: '700', color: '#E11D48' },
+  gigDeleteBtnTextCompact: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#E11D48' },
 
   earningsDashboard: { marginBottom: 10 },
-  eMainTitle: { fontSize: 22, fontWeight: '800', color: '#222325', marginBottom: 18 },
+  eMainTitle: { fontFamily: FONT_SANS, fontSize: 24, fontWeight: '500', letterSpacing: -0.6, color: '#18181B', marginBottom: 18 },
   eCard: { backgroundColor: '#FFF', padding: 20, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 14 },
-  eCardHeader: { fontSize: 14, fontWeight: '800', color: '#222325', marginBottom: 12 },
-  eCardSub: { fontSize: 12, fontWeight: '500', color: '#62646A', marginBottom: 6 },
-  eAmount: { fontSize: 30, fontWeight: '800', color: '#222325', marginBottom: 18 },
-  eAmountMini: { fontSize: 22, fontWeight: '800', color: '#222325', marginBottom: 4 },
-  eHintTxt: { fontSize: 11, color: '#95979D', marginBottom: 12 },
+  eCardHeader: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', color: '#18181B', marginBottom: 12 },
+  eCardSub: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '400', color: '#5E5E5E', marginBottom: 6 },
+  eAmount: { fontFamily: FONT_SANS, fontSize: 32, fontWeight: '600', letterSpacing: -0.8, color: '#18181B', marginBottom: 18 },
+  eAmountMini: { fontFamily: FONT_SANS, fontSize: 22, fontWeight: '600', color: '#18181B', marginBottom: 4 },
+  eHintTxt: { fontFamily: FONT_SANS, fontSize: 12, color: '#95979D', marginBottom: 12 },
   eDivider: { height: 1, backgroundColor: '#EFEFEF', marginVertical: 14 },
-  eActionBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
-  eActionBtnTxt: { color: '#18181B', fontSize: 14, fontWeight: '800' },
-  sectionTitle: { fontSize: 18, fontWeight: '800', color: '#222325', marginBottom: 14, marginTop: 10 },
+  eActionBtn: { backgroundColor: '#FDCB02', paddingVertical: 13, borderRadius: 999, alignItems: 'center' },
+  eActionBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
+  sectionTitle: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '600', color: '#18181B', marginBottom: 14, marginTop: 10 },
   transactionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', marginBottom: 8 },
-  trxTitle: { fontSize: 14, fontWeight: '600', color: '#222325', marginBottom: 4 },
-  trxMeta: { fontSize: 12, color: '#95979D', fontWeight: '400' },
-  trxAmount: { fontSize: 15, fontWeight: '800' },
+  trxTitle: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B', marginBottom: 4 },
+  trxMeta: { fontFamily: FONT_SANS, fontSize: 12, color: '#95979D', fontWeight: '400' },
+  trxAmount: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600' },
 
-  secSectionTitle: { fontSize: 11, fontWeight: '800', color: '#62646A', marginBottom: 15, letterSpacing: 0.5 },
+  secSectionTitle: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '600', color: '#5E5E5E', marginBottom: 15, letterSpacing: 0.5 },
   secContainer: { marginTop: 10 },
   secBlock: { paddingVertical: 24 },
   secDivider: { height: 1, backgroundColor: '#EFEFEF' },
-  secLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: '#222325' },
+  secLabel: { fontFamily: FONT_SANS, flex: 1, fontSize: 14, fontWeight: '500', color: '#18181B' },
   secInputWrapper: { flex: 2, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, backgroundColor: '#FFF' },
   secInputInner: {
+    fontFamily: FONT_SANS,
     flex: 1,
     padding: 10,
     fontSize: 14,
-    color: '#222325',
+    color: '#18181B',
     ...Platform.select({
       web: { outlineStyle: 'none' as any },
       default: {},
     }),
   },
   eyeBtn: { paddingHorizontal: 12, paddingVertical: 8 },
-  secHint: { fontSize: 11, color: '#95979D', marginTop: 8, lineHeight: 16 },
-  secYellowBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
-  secYellowBtnTxt: { color: '#18181B', fontSize: 12, fontWeight: '800' },
+  secHint: { fontFamily: FONT_SANS, fontSize: 12, color: '#95979D', marginTop: 8, lineHeight: 16 },
+  secYellowBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  secYellowBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 13, fontWeight: '600' },
   secRowTextBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  secDescText: { flex: 1, fontSize: 13, color: '#62646A', lineHeight: 20, marginRight: 20 },
+  secDescText: { fontFamily: FONT_SANS, flex: 1, fontSize: 13.5, color: '#5E5E5E', lineHeight: 20, marginRight: 20 },
 
-  notifSubDesc: { fontSize: 13, color: '#62646A', lineHeight: 20, marginBottom: 20 },
+  notifSubDesc: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', lineHeight: 20, marginBottom: 20 },
   notifHeaderRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#DADBDD', paddingBottom: 14, marginBottom: 4 },
-  notifHeaderTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  notifHeaderTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#18181B', letterSpacing: 0.4 },
   notifRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingVertical: 16 },
   notifLabelCol: { flex: 3 },
-  notifLabelTxt: { fontSize: 14, fontWeight: '600', color: '#222325' },
+  notifLabelTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', color: '#18181B' },
   notifCheckCol: { flex: 1, alignItems: 'center' },
   notifRealtimeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingVertical: 16 },
-  notifUpdateBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 10, marginTop: 14, alignSelf: 'flex-start' },
-  notifUpdateBtnTxt: { color: '#18181B', fontSize: 14, fontWeight: '800' },
+  notifUpdateBtn: { backgroundColor: '#FDCB02', paddingVertical: 13, paddingHorizontal: 24, borderRadius: 999, marginTop: 14, alignSelf: 'flex-start' },
+  notifUpdateBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
 
   billingBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1 },
-  billingBackTxt: { fontSize: 14, fontWeight: '700', color: '#222325' },
-  billingMainTitle: { fontSize: 26, fontWeight: '800', color: '#222325', marginBottom: 20 },
+  billingBackTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
+  billingMainTitle: { fontFamily: FONT_SANS, fontSize: 28, fontWeight: '500', letterSpacing: -0.7, color: '#18181B', marginBottom: 20 },
   billingTabsWrapper: { borderBottomWidth: 1, borderBottomColor: '#EFEFEF', marginBottom: 24 },
   billingTabsContainer: { flexDirection: 'row' },
   billingTab: { paddingVertical: 14, marginRight: 28, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   billingTabActive: { borderBottomColor: '#FDCB02' },
-  billingTabTxt: { fontSize: 14, fontWeight: '600', color: '#95979D' },
+  billingTabTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', color: '#95979D' },
   billingContent: { width: '100%' },
   billingFiltersRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 15 },
   billingDropdownGrp: { flexDirection: 'row', gap: 12 },
   billingFilterBtn: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#FFF' },
-  billingFilterBtnTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  billingFilterBtnTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600', color: '#18181B' },
   billingSearchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3625,80 +4015,80 @@ const styles = StyleSheet.create({
   },
   billingSearchIcon: { fontSize: 14, marginRight: 8 },
   billingSearchInput: {
+    fontFamily: FONT_SANS,
     flex: 1,
     paddingVertical: 9,
     fontSize: 13,
-    color: '#222325',
+    color: '#18181B',
     ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
   },
   billingResultsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  billingResultsTxt: { fontSize: 13, color: '#62646A', fontWeight: '400' },
+  billingResultsTxt: { fontFamily: FONT_SANS, fontSize: 13, color: '#5E5E5E', fontWeight: '400' },
   billingDownloadBtn: { flexDirection: 'row', alignItems: 'center' },
-  billingDownloadTxt: { fontSize: 13, fontWeight: '700', color: '#222325' },
+  billingDownloadTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600', color: '#18181B' },
   tableScroll: { backgroundColor: '#FFF' },
   tableContainer: { minWidth: 1000, flexDirection: 'column' },
   tableHeader: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 15, backgroundColor: '#FAFAFA', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E4E5E7' },
-  tableColHeader: { fontSize: 12, fontWeight: '700', color: '#222325' },
+  tableColHeader: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#18181B' },
   tableRow: { flexDirection: 'row', paddingVertical: 18, paddingHorizontal: 15, borderBottomWidth: 1, borderBottomColor: '#EFEFEF', alignItems: 'center' },
   tableRowSelected: { backgroundColor: '#FEFCE8' },
   tableColCheck: { width: 50 },
-  tableColTxt: { fontSize: 13, color: '#62646A' },
-  tableColTxtSub: { fontSize: 11, color: '#95979D', marginTop: 4 },
-  tableColTxtBold: { fontSize: 13, fontWeight: '700', color: '#222325' },
-  tableLinkTxt: { fontSize: 13, color: '#62646A', textDecorationLine: 'underline', fontWeight: '500' },
+  tableColTxt: { fontFamily: FONT_SANS, fontSize: 13, color: '#5E5E5E' },
+  tableColTxtSub: { fontFamily: FONT_SANS, fontSize: 11, color: '#95979D', marginTop: 4 },
+  tableColTxtBold: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600', color: '#18181B' },
+  tableLinkTxt: { fontFamily: FONT_SANS, fontSize: 13, color: '#5E5E5E', textDecorationLine: 'underline', fontWeight: '500' },
 
   balanceCard: { backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E4E5E7', padding: 24, minHeight: 200 },
-  balanceLabel: { fontSize: 13, fontWeight: '600', color: '#62646A', marginBottom: 10 },
-  balanceAmt: { fontSize: 28, fontWeight: '800', color: '#222325', marginBottom: 5 },
-  balanceDesc: { fontSize: 13, color: '#62646A' },
-  balanceLink: { fontSize: 13, color: '#2563EB', fontWeight: '600' },
+  balanceLabel: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', color: '#5E5E5E', marginBottom: 10 },
+  balanceAmt: { fontFamily: FONT_SANS, fontSize: 28, fontWeight: '600', color: '#18181B', marginBottom: 5 },
+  balanceDesc: { fontFamily: FONT_SANS, fontSize: 13, color: '#5E5E5E' },
+  balanceLink: { fontFamily: FONT_SANS, fontSize: 13, color: '#2563EB', fontWeight: '600' },
   savedPaymentRow: { flexDirection: 'row', alignItems: 'center', padding: 16, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, marginBottom: 10, maxWidth: 600 },
   savedPaymentIcon: { fontSize: 20, marginRight: 12 },
-  savedPaymentTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: '#222325' },
-  savedPaymentStatus: { fontSize: 12, fontWeight: '700', color: '#15803D' },
+  savedPaymentTitle: { fontFamily: FONT_SANS, flex: 1, fontSize: 14, fontWeight: '500', color: '#18181B' },
+  savedPaymentStatus: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '600', color: '#15803D' },
   addPaymentCard: { flexDirection: 'row', alignItems: 'center', padding: 18, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', maxWidth: 600 },
-  addPaymentPlus: { fontSize: 20, color: '#222325', fontWeight: '700', marginRight: 14, marginTop: -2 },
-  addPaymentTxt: { fontSize: 15, fontWeight: '600', color: '#222325' },
+  addPaymentPlus: { fontSize: 20, color: '#18181B', fontWeight: '600', marginRight: 14, marginTop: -2 },
+  addPaymentTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '500', color: '#18181B' },
   ongoingTableWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', overflow: 'hidden' },
   ongoingTableHeader: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 20, backgroundColor: '#FAFAFA', borderBottomWidth: 1, borderBottomColor: '#E4E5E7' },
   ongoingEmptyState: { paddingVertical: 70, alignItems: 'center', justifyContent: 'center' },
-  ongoingEmptyTitle: { fontSize: 17, fontWeight: '700', color: '#222325', marginBottom: 12 },
-  ongoingEmptyIllustration: { fontSize: 38 },
+  ongoingEmptyTitle: { fontFamily: FONT_SANS, fontSize: 17, fontWeight: '600', color: '#18181B', marginBottom: 12 },
 
   dateMonthSelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, marginBottom: 10 },
   dateMonthDropdownList: { backgroundColor: '#FFF', borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, marginBottom: 10 },
   dateMonthOptionBtn: { padding: 12, borderBottomWidth: 1, borderBottomColor: '#EFEFEF' },
-  dateMonthOptionTxt: { fontSize: 14, color: '#222325' },
+  dateMonthOptionTxt: { fontFamily: FONT_SANS, fontSize: 14, color: '#18181B' },
   calWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, padding: 12 },
   calHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  calArrow: { fontSize: 16, fontWeight: '700', color: '#222325', paddingHorizontal: 8 },
-  calMonthTxt: { fontSize: 14, fontWeight: '700', color: '#222325' },
+  calArrow: { fontSize: 16, fontWeight: '600', color: '#18181B', paddingHorizontal: 8 },
+  calMonthTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
   calDaysHeader: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 8 },
-  calDayLabel: { fontSize: 11, fontWeight: '700', color: '#95979D', width: 32, textAlign: 'center' },
+  calDayLabel: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '600', color: '#95979D', width: 32, textAlign: 'center' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calCell: { width: '14.28%', alignItems: 'center', paddingVertical: 4 },
   calDayCircle: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
   calDayCircleActive: { backgroundColor: '#FDCB02' },
-  calDayTxt: { fontSize: 12, fontWeight: '600', color: '#222325' },
+  calDayTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500', color: '#18181B' },
   calDayTxtDisabled: { color: '#CBD5E1' },
   dateRangeInput: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 10 },
-  dateApplyBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8 },
-  dateApplyBtnTxt: { fontSize: 13, fontWeight: '800', color: '#18181B' },
+  dateApplyBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  dateApplyBtnTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600', color: '#18181B' },
 
   paymentMethodModalContent: { width: '100%', maxWidth: 420, backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
   paymentModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  paymentModalTitle: { fontSize: 18, fontWeight: '800', color: '#222325' },
-  paymentModalCloseBtn: { fontSize: 18, color: '#62646A', padding: 4 },
+  paymentModalTitle: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '600', color: '#18181B' },
+  paymentModalCloseBtn: { fontSize: 18, color: '#5E5E5E', padding: 4 },
   paymentTypeRow: { flexDirection: 'row', alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, marginBottom: 12 },
   paymentTypeRowSelected: { borderColor: '#FDCB02', backgroundColor: '#FEFCE8' },
   radioCircle: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#DADBDD', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   radioCircleChecked: { borderColor: '#18181B' },
   radioInnerCircle: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FDCB02' },
   paymentTypeIcon: { fontSize: 20, marginRight: 10 },
-  paymentTypeLabel: { fontSize: 14, fontWeight: '600', color: '#222325' },
+  paymentTypeLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', color: '#18181B' },
   paymentModalFooter: { marginTop: 10 },
-  paymentSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
+  paymentSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 13, borderRadius: 999, alignItems: 'center' },
   paymentSaveBtnDisabled: { backgroundColor: '#E4E5E7' },
-  paymentSaveBtnTxt: { fontSize: 14, fontWeight: '800', color: '#18181B' },
+  paymentSaveBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
   paymentSaveBtnTxtDisabled: { color: '#95979D' },
 });

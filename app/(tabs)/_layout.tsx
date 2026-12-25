@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: Upwork-Style Left Sidebar Rail + Mobile/Tablet/Native Completely Unchanged)
+// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: 6-Tab Upwork-Style Left Sidebar Rail with Workspace between Search & Orders + Mobile/Tablet/Native 5-Tab Bar Completely Unchanged)
 import { Tabs } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -46,7 +46,7 @@ export function notifyTabBarScroll(offsetY: number) {
 const SIDEBAR_WIDTH = 80;
 const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
 
-type GlyphKind = 'home' | 'inbox' | 'search' | 'orders' | 'profile';
+type GlyphKind = 'home' | 'inbox' | 'search' | 'workspace' | 'orders' | 'profile';
 
 type DeviceTier =
   | 'small_phone'
@@ -86,6 +86,7 @@ interface DeviceTabProfile {
   expandSpringSpeed: number;
 }
 
+// Mobile / Tablet / Native: keep original 5 tabs
 const VISIBLE_TABS: Array<{
   name: string;
   kind: GlyphKind;
@@ -95,6 +96,21 @@ const VISIBLE_TABS: Array<{
   { name: 'index', kind: 'home', label: 'Home' },
   { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
   { name: 'search', kind: 'search', label: 'Search' },
+  { name: 'orders', kind: 'orders', label: 'Orders' },
+  { name: 'two', kind: 'profile', label: 'Profile' },
+];
+
+// Web Desktop (>= 1024px non-touch): 6 tabs with Workspace (Buyer & Provider) between Search and Orders
+const DESKTOP_VISIBLE_TABS: Array<{
+  name: string;
+  kind: GlyphKind;
+  label: string;
+  showBadge?: boolean;
+}> = [
+  { name: 'index', kind: 'home', label: 'Home' },
+  { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
+  { name: 'search', kind: 'search', label: 'Search' },
+  { name: 'workspace', kind: 'workspace', label: 'Workspace' },
   { name: 'orders', kind: 'orders', label: 'Orders' },
   { name: 'two', kind: 'profile', label: 'Profile' },
 ];
@@ -412,6 +428,11 @@ function SidebarSvgIcon({
       c(11, 11, 7, '1'),
       p('M20 20l-3.5-3.5', '2'),
     ],
+    workspace: [
+      rect(2.5, 7, 19, 13.5, 2.2, '1'),
+      p('M8.5 7V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2', '2'),
+      p('M2.5 12h19', '3'),
+    ],
     orders: [
       rect(4, 3, 16, 18, 2.2, '1'),
       p('M8 8.5h8', '2'),
@@ -487,6 +508,7 @@ function DesktopSidebarRail({ state, navigation }: any) {
           bottom: 0,
           boxSizing: 'border-box',
           userSelect: 'none',
+          overflowY: 'auto',
         }),
       ]}
     >
@@ -512,9 +534,9 @@ function DesktopSidebarRail({ state, navigation }: any) {
         <Text style={styles.sidebarLogoTxt}>5</Text>
       </TouchableOpacity>
 
-      {/* 5 Stacked Navigation Items */}
+      {/* 6 Stacked Navigation Items */}
       <View style={styles.sidebarNavList}>
-        {VISIBLE_TABS.map((tab) => {
+        {DESKTOP_VISIBLE_TABS.map((tab) => {
           const route = state.routes.find((r: any) => r.name === tab.name);
           if (!route) return null;
           const routeIndex = state.routes.indexOf(route);
@@ -930,7 +952,7 @@ function FloatingTabBar({
     };
   }, [isWeb, viewport.ready, profile.canMinimize, showDesktopSidebar, minimizeBar]);
 
-  // WEB DESKTOP: Render Upwork-style fixed left sidebar rail
+  // WEB DESKTOP: Render Upwork-style fixed left sidebar rail (6 tabs)
   if (showDesktopSidebar) {
     return <DesktopSidebarRail state={state} navigation={navigation} />;
   }
@@ -1313,6 +1335,7 @@ function TabsInner() {
         <Tabs.Screen name="index" />
         <Tabs.Screen name="inbox" />
         <Tabs.Screen name="search" />
+        <Tabs.Screen name="workspace" />
         <Tabs.Screen name="orders" />
         <Tabs.Screen name="two" />
         <Tabs.Screen name="explore" options={{ href: null }} />
