@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Web Header with Log in/Sign up, Language Switcher Gated by LANGUAGE_SWITCHER_ENABLED -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+// app/(tabs)/index.tsx (Fiverr Web Typography + Upwork Web UI/UX — Web Header with Log in/Sign up -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -27,7 +27,13 @@ import {
   useAppLanguage,
 } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
-import { TYPO, useResponsiveUI, useTheme } from '../../theme';
+import { useResponsiveUI, useTheme } from '../../theme';
+
+// Fiverr Web typography stack (Plus Jakarta Sans matches proprietary Macan; Helvetica Neue is Fiverr's fallback)
+const FONT_FIVERR = Platform.select({
+  web: '"Plus Jakarta Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  default: undefined,
+});
 
 // Both Log in and Sign up route to the existing `app/auth.tsx`
 const AUTH_ROUTES = {
@@ -173,7 +179,7 @@ function ThinCheckIcon({ color, size = 15 }: { color: string; size?: number }) {
       strokeWidth: 2,
       strokeLinecap: 'round',
       strokeLinejoin: 'round',
-      style: { display: 'block', flexShrink: 0, marginTop: 2 },
+      style: { display: 'block', flexShrink: 0, marginTop: 3 },
     },
     createElement('path' as any, { d: 'M20 6L9 17l-5-5' })
   );
@@ -361,7 +367,7 @@ function CategoryOutlineIcon({
       viewBox: '0 0 24 24',
       fill: 'none',
       stroke: color,
-      strokeWidth: 1.6,
+      strokeWidth: 1.5,
       strokeLinecap: 'round',
       strokeLinejoin: 'round',
       style: { display: 'block', flexShrink: 0 },
@@ -618,7 +624,7 @@ function HowItWorksSection({
   }, [isPlaying, isHovered]);
 
   const primaryText = isDark ? colors.text : '#18181B';
-  const secondaryText = isDark ? colors.textSecondary : '#52525B';
+  const secondaryText = isDark ? colors.textSecondary : '#62646A';
 
   const cardNodes = stepsMeta.map((step, idx) => {
     const isActive = idx === activeIndex;
@@ -723,8 +729,8 @@ function HowItWorksSection({
       <View style={[styles.hiwHeaderRow, isNarrow && styles.hiwHeaderRowNarrow]}>
         <Text
           style={[
-            styles.upworkSectionHeading,
-            viewportWidth >= 1024 && styles.upworkSectionHeadingDesktop,
+            styles.sectionHeading,
+            viewportWidth >= 1024 && styles.sectionHeadingDesktop,
             { color: primaryText, marginBottom: 0 },
           ]}
         >
@@ -830,7 +836,7 @@ function SubscriptionPlansSection({
   const isTwoCol = viewportWidth >= 768;
   const isDesktop = viewportWidth >= 1024;
   const primaryText = isDark ? colors.text : '#18181B';
-  const secondaryText = isDark ? colors.textSecondary : '#52525B';
+  const secondaryText = isDark ? colors.textSecondary : '#62646A';
   const dividerColor = isDark ? colors.border : '#EFEFEF';
   const checkColor = isDark ? '#FDCB02' : '#18181B';
   const p = t.plans;
@@ -866,8 +872,9 @@ function SubscriptionPlansSection({
       <View style={styles.subContentInner}>
         <Text
           style={[
-            styles.subHeading,
-            isDesktop && styles.subHeadingDesktop,
+            styles.sectionHeading,
+            isDesktop && styles.sectionHeadingDesktop,
+            styles.subHeadingAlign,
             { color: primaryText },
           ]}
         >
@@ -1011,9 +1018,9 @@ function WebFooterSection({
 }) {
   if (Platform.OS !== 'web') return null;
   const dividerColor = isDark ? colors.border : '#E5E7EB';
-  const headingColor = isDark ? colors.textSecondary : '#52525B';
-  const linkColor = isDark ? colors.text : '#27272A';
-  const mutedColor = isDark ? colors.textMuted : '#71717A';
+  const headingColor = isDark ? colors.text : '#18181B';
+  const linkColor = isDark ? colors.textSecondary : '#62646A';
+  const mutedColor = isDark ? colors.textMuted : '#74767E';
 
   const columns = [
     {
@@ -1212,10 +1219,11 @@ export default function HomeScreen() {
   );
 
   // Upwork-style category grid: 5x3 on desktop, 3x5 on tablet, 2 cols on mobile
-  const catCols = viewportWidth >= 1024 ? 5 : viewportWidth >= 680 ? 3 : 2;
-  const catGap = viewportWidth >= 1024 ? 18 : viewportWidth >= 680 ? 14 : 12;
+  const isWideDesktop = viewportWidth >= 1024;
+  const catCols = isWideDesktop ? 5 : viewportWidth >= 680 ? 3 : 2;
+  const catGap = isWideDesktop ? 18 : viewportWidth >= 680 ? 14 : 12;
   const catIconColor = isDark ? '#FDCB02' : '#CA8A04';
-  const catIconSize = viewportWidth >= 1024 ? 25 : viewportWidth >= 680 ? 23 : 21;
+  const catIconSize = isWideDesktop ? 25 : viewportWidth >= 680 ? 23 : 21;
 
   const headerTextColor = isDark ? colors.text : '#18181B';
   const isCompactWebHeader = viewportWidth < 980;
@@ -1236,7 +1244,7 @@ export default function HomeScreen() {
         activeOpacity={0.85}
         style={[
           styles.upworkCatCard,
-          viewportWidth >= 1024
+          isWideDesktop
             ? styles.upworkCatCardDesktop
             : viewportWidth >= 680
             ? styles.upworkCatCardTablet
@@ -1287,7 +1295,7 @@ export default function HomeScreen() {
         <Text
           style={[
             styles.upworkCatTitle,
-            viewportWidth >= 1024
+            isWideDesktop
               ? styles.upworkCatTitleDesktop
               : viewportWidth >= 680
               ? styles.upworkCatTitleTablet
@@ -1497,15 +1505,15 @@ export default function HomeScreen() {
             { maxWidth: containerMaxWidth, alignSelf: 'center', width: '100%' },
           ]}
         >
-          {/* 2. Featured Local Providers (right below Hero Banner) */}
+          {/* 2. Featured Local Providers (heading lives inside components/ads/AdPlacements.tsx) */}
           <LocalFeaturedProvidersCarousel ads={activeAds} selectedState="All" />
 
           {/* 3. All 15 Categories (Upwork-style clean rounded card grid) */}
           <View style={styles.allCategoriesSection}>
             <Text
               style={[
-                styles.upworkSectionHeading,
-                isDesktop && styles.upworkSectionHeadingDesktop,
+                styles.sectionHeading,
+                isWideDesktop && styles.sectionHeadingDesktop,
                 { color: isDark ? colors.text : '#18181B' },
               ]}
             >
@@ -1545,12 +1553,18 @@ export default function HomeScreen() {
 
           {/* 6. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
           {activeProProviders.length > 0 && (
-            <View style={{ marginTop: 6, marginBottom: 18 }}>
+            <View style={{ marginTop: 8, marginBottom: 24 }}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
+                <Text
+                  style={[
+                    styles.sectionHeading,
+                    isWideDesktop && styles.sectionHeadingDesktop,
+                    { color: isDark ? colors.text : '#18181B', marginBottom: 0 },
+                  ]}
+                >
                   {t.proSectionTitle}
                 </Text>
-                <Text style={[styles.proCountHint, { color: colors.textSecondary }]}>
+                <Text style={[styles.proCountHint, { color: isDark ? colors.textSecondary : '#62646A' }]}>
                   {t.proSectionHint}
                 </Text>
               </View>
@@ -1601,24 +1615,26 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   brandTitle: {
+    fontFamily: FONT_FIVERR,
     fontSize: 25,
     fontWeight: '900',
-    letterSpacing: -0.6,
+    letterSpacing: -0.7,
     textAlign: 'center',
   },
   brandTitleDesktop: {
     fontSize: 28,
   },
   heroSlogan: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
     marginTop: 4,
-    lineHeight: 19,
+    lineHeight: 20,
     textAlign: 'center',
   },
   heroSloganDesktop: {
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 24,
   },
 
   // Web-Only Top-Right Controls (Upwork style)
@@ -1648,6 +1664,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   langTriggerTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 14,
     fontWeight: '600',
     letterSpacing: 0.1,
@@ -1679,7 +1696,8 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   langMenuItemTxt: {
-    fontSize: 13.5,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
     fontWeight: '500',
   },
   headerLoginBtn: {
@@ -1688,8 +1706,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   headerLoginTxt: {
-    fontSize: 14.5,
-    fontWeight: '500',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '600',
   },
   headerSignUpBtn: {
     backgroundColor: '#FDCB02',
@@ -1705,6 +1724,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   headerSignUpTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 14,
     fontWeight: '700',
     color: '#18181B',
@@ -1712,23 +1732,26 @@ const styles = StyleSheet.create({
 
   innerContent: { paddingHorizontal: 16, paddingTop: 22 },
 
+  // Unified Fiverr Web H2 Section Heading (24px mobile / 32px desktop, bold 700)
+  sectionHeading: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    lineHeight: 30,
+    marginBottom: 18,
+  },
+  sectionHeadingDesktop: {
+    fontSize: 32,
+    letterSpacing: -0.5,
+    lineHeight: 38,
+    marginBottom: 24,
+  },
+
   // Upwork-style All Categories Grid
   allCategoriesSection: {
-    marginTop: 12,
-    marginBottom: 42,
-  },
-  upworkSectionHeading: {
-    fontSize: 22,
-    fontWeight: '600',
-    letterSpacing: -0.5,
-    marginBottom: 18,
-    lineHeight: 28,
-  },
-  upworkSectionHeadingDesktop: {
-    fontSize: 32,
-    letterSpacing: -0.8,
-    marginBottom: 24,
-    lineHeight: 38,
+    marginTop: 16,
+    marginBottom: 48,
   },
   nativeCatGrid: {
     flexDirection: 'row',
@@ -1770,33 +1793,34 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   upworkCatTitle: {
-    fontWeight: '500',
+    fontFamily: FONT_FIVERR,
+    fontWeight: '600',
     textAlign: 'left',
   },
   upworkCatTitleDesktop: {
-    fontSize: 17,
-    lineHeight: 23,
-    letterSpacing: -0.2,
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: -0.1,
   },
   upworkCatTitleTablet: {
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 21,
   },
   upworkCatTitleMobile: {
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
   },
 
   // Upwork-style How It Works Section
   hiwSection: {
-    marginBottom: 44,
+    marginBottom: 48,
   },
   hiwHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
-    marginBottom: 22,
+    marginBottom: 24,
   },
   hiwHeaderRowNarrow: {
     flexDirection: 'column',
@@ -1827,7 +1851,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   hiwToggleTxt: {
-    fontSize: 13.5,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
     fontWeight: '500',
   },
 
@@ -1874,6 +1899,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   hiwPauseTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 10,
     fontWeight: '900',
     color: '#18181B',
@@ -1884,21 +1910,24 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   hiwCardTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    letterSpacing: -0.3,
-    lineHeight: 23,
+    fontFamily: FONT_FIVERR,
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    lineHeight: 24,
   },
   hiwCardTitleDesktop: {
-    fontSize: 19,
-    lineHeight: 25,
+    fontSize: 20,
+    lineHeight: 26,
   },
   hiwRevealBody: {
     marginTop: 6,
   },
   hiwCardDesc: {
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 21,
     marginBottom: 14,
   },
   hiwCtaBtn: {
@@ -1912,8 +1941,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   hiwCtaTxt: {
-    fontSize: 13.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
     color: '#18181B',
   },
 
@@ -1931,12 +1961,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hiwBrandWord: {
+    fontFamily: FONT_FIVERR,
     fontSize: 34,
     fontWeight: '900',
     color: '#18181B',
     letterSpacing: -1.1,
   },
   hiwBrandCaption: {
+    fontFamily: FONT_FIVERR,
     fontSize: 14,
     fontWeight: '600',
     color: '#27272A',
@@ -1950,6 +1982,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   hiwProBadgeTopTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 9,
     fontWeight: '900',
     color: '#18181B',
@@ -1990,11 +2023,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  hiwMockAvatarTxtDark: { fontSize: 11, fontWeight: '900', color: '#18181B' },
-  hiwMockAvatarTxtGold: { fontSize: 11, fontWeight: '900', color: '#FDCB02' },
-  hiwMockTitleDark: { fontSize: 12.5, fontWeight: '800', color: '#18181B' },
-  hiwMockSubDark: { fontSize: 10.5, fontWeight: '600', color: '#64748B', marginTop: 1 },
-  hiwMockPriceDark: { fontSize: 11.5, fontWeight: '900', color: '#15803D' },
+  hiwMockAvatarTxtDark: { fontFamily: FONT_FIVERR, fontSize: 11, fontWeight: '900', color: '#18181B' },
+  hiwMockAvatarTxtGold: { fontFamily: FONT_FIVERR, fontSize: 11, fontWeight: '900', color: '#FDCB02' },
+  hiwMockTitleDark: { fontFamily: FONT_FIVERR, fontSize: 12.5, fontWeight: '700', color: '#18181B' },
+  hiwMockSubDark: { fontFamily: FONT_FIVERR, fontSize: 11, fontWeight: '500', color: '#64748B', marginTop: 1 },
+  hiwMockPriceDark: { fontFamily: FONT_FIVERR, fontSize: 12, fontWeight: '800', color: '#15803D' },
 
   hiwStatusCard: {
     width: '100%',
@@ -2023,7 +2056,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  hiwCheckMark: { fontSize: 16, fontWeight: '900', color: '#15803D' },
+  hiwCheckMark: { fontFamily: FONT_FIVERR, fontSize: 16, fontWeight: '900', color: '#15803D' },
   hiwStatusBadgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2037,14 +2070,14 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
   },
-  hiwWaPillTxt: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
+  hiwWaPillTxt: { fontFamily: FONT_FIVERR, fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
   hiwNeutralPill: {
     backgroundColor: '#F4F4F5',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
-  hiwNeutralPillTxt: { fontSize: 10, fontWeight: '700', color: '#3F3F46' },
+  hiwNeutralPillTxt: { fontFamily: FONT_FIVERR, fontSize: 10, fontWeight: '600', color: '#3F3F46' },
 
   hiwLeadTagRow: {
     flexDirection: 'row',
@@ -2059,7 +2092,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 999,
   },
-  hiwLeadPillTxt: { fontSize: 8.5, fontWeight: '900', color: '#854D0E', letterSpacing: 0.3 },
+  hiwLeadPillTxt: { fontFamily: FONT_FIVERR, fontSize: 8.5, fontWeight: '800', color: '#854D0E', letterSpacing: 0.3 },
 
   hiwGrowCard: {
     width: '100%',
@@ -2070,7 +2103,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.14)',
     padding: 14,
   },
-  hiwGrowBadgeTxt: { fontSize: 10.5, fontWeight: '800', color: '#86EFAC' },
+  hiwGrowBadgeTxt: { fontFamily: FONT_FIVERR, fontSize: 10.5, fontWeight: '700', color: '#86EFAC' },
   hiwBarsRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -2086,16 +2119,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4F4F5',
   },
   hiwGrowCaption: {
-    fontSize: 10.5,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '500',
     color: '#A1A1AA',
   },
 
   // Upwork-style Subscription Plans Section
   subSection: {
     position: 'relative',
-    marginBottom: 42,
-    paddingTop: 34,
+    marginBottom: 48,
+    paddingTop: 36,
     paddingBottom: 6,
   },
   subBackdrop: {
@@ -2112,25 +2146,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     zIndex: 2,
   },
-  subHeading: {
-    fontSize: 24,
-    fontWeight: '600',
-    letterSpacing: -0.6,
+  subHeadingAlign: {
     textAlign: 'center',
-    lineHeight: 30,
-  },
-  subHeadingDesktop: {
-    fontSize: 34,
-    letterSpacing: -0.9,
-    lineHeight: 40,
+    marginBottom: 0,
   },
   subSubtitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 16,
+    fontWeight: '400',
     textAlign: 'center',
     marginTop: 10,
     marginBottom: 28,
-    lineHeight: 20,
+    lineHeight: 24,
   },
   subCardsGrid: {
     width: '100%',
@@ -2187,20 +2214,25 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 10,
   },
   subPopularBadgeTxt: {
+    fontFamily: FONT_FIVERR,
     color: '#FDCB02',
     fontSize: 10,
-    fontWeight: '900',
+    fontWeight: '800',
     letterSpacing: 0.6,
   },
   subPlanName: {
-    fontSize: 21,
+    fontFamily: FONT_FIVERR,
+    fontSize: 20,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
+    lineHeight: 26,
   },
   subPlanTagline: {
-    fontSize: 13,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
     marginTop: 4,
-    lineHeight: 18,
+    lineHeight: 20,
   },
   subPriceRow: {
     flexDirection: 'row',
@@ -2209,23 +2241,29 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   subPriceNum: {
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: -0.6,
+    fontFamily: FONT_FIVERR,
+    fontSize: 32,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    lineHeight: 38,
     fontVariant: ['tabular-nums'],
   },
   subPriceUnit: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
   },
   subPlanDesc: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 21,
     marginTop: 8,
   },
   subYearlyNote: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '600',
     marginTop: 6,
   },
   subDivider: {
@@ -2234,8 +2272,9 @@ const styles = StyleSheet.create({
     marginVertical: 20,
   },
   subListHeading: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
     marginBottom: 14,
   },
   subFeatureList: {
@@ -2248,11 +2287,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   subFeatureTxt: {
+    fontFamily: FONT_FIVERR,
     flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 21,
   },
   subFeatureLead: {
+    fontFamily: FONT_FIVERR,
     fontWeight: '600',
   },
   subBtnOutline: {
@@ -2266,7 +2308,8 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   subBtnOutlineTxt: {
-    fontSize: 13.5,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
     fontWeight: '700',
   },
   subBtnSolid: {
@@ -2280,8 +2323,9 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   subBtnSolidTxt: {
-    fontSize: 13.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
     color: '#18181B',
   },
 
@@ -2289,14 +2333,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    marginBottom: 14,
-  },
-  sectionMainTitle: {
-    ...TYPO.sectionTitle,
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 20,
   },
   proCountHint: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
   },
 
   // Upwork-style Web-Only Footer
@@ -2312,22 +2356,25 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   webFooterHeading: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 16,
+    fontWeight: '700',
     letterSpacing: -0.1,
+    lineHeight: 22,
   },
   webFooterList: {
     marginTop: 16,
-    gap: 11,
+    gap: 12,
     alignItems: 'flex-start',
   },
   webFooterLinkBtn: {
     ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   webFooterLinkTxt: {
-    fontSize: 13.5,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
     fontWeight: '400',
-    lineHeight: 20,
+    lineHeight: 21,
   },
   webFooterBottom: {
     marginTop: 28,
@@ -2340,6 +2387,7 @@ const styles = StyleSheet.create({
     gap: 28,
   },
   webFooterCopy: {
+    fontFamily: FONT_FIVERR,
     fontSize: 12,
     fontWeight: '500',
   },
@@ -2350,6 +2398,7 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   webFooterLegalTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 12,
     fontWeight: '400',
   },
