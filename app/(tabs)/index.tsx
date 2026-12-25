@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with All 4 Columns Linked)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with Legal Links)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -184,6 +184,11 @@ const WEB_FOOTER_COLUMNS: {
       { label: 'Trust, safety & security', route: '/trust-safety' },
     ],
   },
+];
+
+const WEB_FOOTER_LEGAL_LINKS: { label: string; route: string }[] = [
+  { label: 'Terms of Service', route: '/terms-of-service' },
+  { label: 'Privacy Policy', route: '/privacy-policy' },
 ];
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
@@ -1114,6 +1119,18 @@ function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) 
         <Text style={[styles.webFooterCopy, { color: mutedColor }]}>
           © {new Date().getFullYear()} 5minute.
         </Text>
+        <View style={styles.webFooterLegalRow}>
+          {WEB_FOOTER_LEGAL_LINKS.map((item) => (
+            <TouchableOpacity
+              key={item.label}
+              activeOpacity={0.7}
+              style={styles.webFooterLinkBtn}
+              onPress={() => router.push(item.route as any)}
+            >
+              <Text style={[styles.webFooterLegalTxt, { color: mutedColor }]}>{item.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -1394,7 +1411,7 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* 7. Web-Only Footer (For Clients, For Providers, Resources, Company) */}
+          {/* 7. Web-Only Footer (For Clients, For Providers, Resources, Company + Legal Row) */}
           {Platform.OS === 'web' && viewportWidth >= 768 && (
             <WebFooterSection isDark={isDark} colors={colors} />
           )}
@@ -2067,10 +2084,22 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 28,
   },
   webFooterCopy: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  webFooterLegalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 20,
+  },
+  webFooterLegalTxt: {
+    fontSize: 12,
+    fontWeight: '400',
   },
 });
