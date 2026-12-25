@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with Legal Links)
+// app/(tabs)/index.tsx (Web Header with EN/BM/ZH Switcher + Log in/Sign up -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -19,8 +19,20 @@ import {
 } from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
+import {
+  HOME_TRANSLATIONS,
+  HomeTranslation,
+  LANGUAGE_OPTIONS,
+  useAppLanguage,
+} from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
 import { TYPO, useResponsiveUI, useTheme } from '../../theme';
+
+// Both Log in and Sign up route to the existing `app/auth.tsx`
+const AUTH_ROUTES = {
+  login: '/auth',
+  signup: '/auth',
+};
 
 type CategoryIconKey =
   | 'home'
@@ -39,6 +51,7 @@ type CategoryIconKey =
   | 'shirt'
   | 'key';
 
+// Keep `name` in English so `/service-list?categoryName=...` filtering stays exact
 const ALL_CATEGORIES: { name: string; iconKey: CategoryIconKey; fallbackEmoji: string }[] = [
   { name: 'Home Services & Cleaning', iconKey: 'home', fallbackEmoji: '🏠' },
   { name: 'Construction & Renovation', iconKey: 'renovation', fallbackEmoji: '🛠️' },
@@ -58,138 +71,32 @@ const ALL_CATEGORIES: { name: string; iconKey: CategoryIconKey; fallbackEmoji: s
 ];
 
 type HowItWorksRole = 'buyers' | 'providers';
-type HowItWorksStep = {
-  id: string;
-  visualKey:
-    | 'buyer_start'
-    | 'buyer_compare'
-    | 'buyer_done'
-    | 'provider_start'
-    | 'provider_leads'
-    | 'provider_grow';
-  title: string;
-  description: string;
-  ctaLabel: string;
+type HowItWorksVisualKey =
+  | 'buyer_start'
+  | 'buyer_compare'
+  | 'buyer_done'
+  | 'provider_start'
+  | 'provider_leads'
+  | 'provider_grow';
+
+type HowItWorksStepMeta = {
+  id: 'buyer_1' | 'buyer_2' | 'buyer_3' | 'provider_1' | 'provider_2' | 'provider_3';
+  visualKey: HowItWorksVisualKey;
   route: string;
 };
 
-const HOW_IT_WORKS_STEPS: Record<HowItWorksRole, HowItWorksStep[]> = {
+const HOW_IT_WORKS_META: Record<HowItWorksRole, HowItWorksStepMeta[]> = {
   buyers: [
-    {
-      id: 'buyer_1',
-      visualKey: 'buyer_start',
-      title: 'Posting jobs is always free',
-      description:
-        'Describe what you need in a few steps, or browse trusted local services near you at no cost.',
-      ctaLabel: 'Post a job',
-      route: '/post-brief',
-    },
-    {
-      id: 'buyer_2',
-      visualKey: 'buyer_compare',
-      title: 'Compare profiles and quotes',
-      description:
-        'Check verified licenses, past work photos, and upfront package prices side by side.',
-      ctaLabel: 'Browse services',
-      route: '/(tabs)/search',
-    },
-    {
-      id: 'buyer_3',
-      visualKey: 'buyer_done',
-      title: 'Book and pay safely',
-      description:
-        'Chat in-app or message Pro providers straight on WhatsApp, with 7-day payment hold on packages.',
-      ctaLabel: 'Explore packages',
-      route: '/service-list',
-    },
+    { id: 'buyer_1', visualKey: 'buyer_start', route: '/post-brief' },
+    { id: 'buyer_2', visualKey: 'buyer_compare', route: '/(tabs)/search' },
+    { id: 'buyer_3', visualKey: 'buyer_done', route: '/service-list' },
   ],
   providers: [
-    {
-      id: 'provider_1',
-      visualKey: 'provider_start',
-      title: 'Create your free profile',
-      description:
-        'List your skills, service areas, and working hours so nearby customers can find you easily.',
-      ctaLabel: 'Create profile',
-      route: '/become-seller',
-    },
-    {
-      id: 'provider_2',
-      visualKey: 'provider_leads',
-      title: 'Get direct job inquiries',
-      description:
-        'Reply to posted jobs and buyer messages, or upgrade to Pro to unlock your direct WhatsApp button.',
-      ctaLabel: 'View Pro plans',
-      route: '/upgrade-pro',
-    },
-    {
-      id: 'provider_3',
-      visualKey: 'provider_grow',
-      title: 'Stand out and grow faster',
-      description:
-        'Showcase approved work photos, earn a verified badge, or boost your banner on the Home screen.',
-      ctaLabel: 'Open Ads Manager',
-      route: '/my-ads',
-    },
+    { id: 'provider_1', visualKey: 'provider_start', route: '/become-seller' },
+    { id: 'provider_2', visualKey: 'provider_leads', route: '/upgrade-pro' },
+    { id: 'provider_3', visualKey: 'provider_grow', route: '/my-ads' },
   ],
 };
-
-const PLAN_FEATURES = {
-  free: [
-    { lead: 'Provider profile', detail: 'list your skills, service areas, and working hours' },
-    { lead: 'Service packages', detail: 'publish fixed-price offers for local buyers to book' },
-    { lead: 'In-app messaging', detail: 'chat with customers and reply to job requests' },
-    { lead: 'Job board access', detail: 'browse incoming jobs across Malaysia & Singapore' },
-    { lead: 'Optional ad boosts', detail: 'promote your listing anytime in My Ads Manager' },
-  ],
-  pro: [
-    { lead: 'WhatsApp Direct', detail: 'show your WhatsApp button and phone number on your page' },
-    { lead: 'Portfolio gallery', detail: 'display up to 6 approved work photos and 5 video links' },
-    { lead: 'Social & website links', detail: 'connect your Website, Facebook, Instagram, and TikTok' },
-    { lead: 'Verified license badge', detail: 'submit SSM, ACRA, or CIDB documents for review' },
-    { lead: 'Pro badge & visibility', detail: 'stand out in search results and featured sections' },
-  ],
-};
-
-// Web-only footer columns (all standalone routes)
-const WEB_FOOTER_COLUMNS: {
-  title: string;
-  items: { label: string; route?: string; params?: Record<string, string> }[];
-}[] = [
-  {
-    title: 'For Clients',
-    items: [
-      { label: 'How to hire', route: '/how-to-hire' },
-      { label: 'Talent Marketplace', route: '/talent-marketplace' },
-      { label: 'Project Catalog', route: '/project-catalog' },
-    ],
-  },
-  {
-    title: 'For Providers',
-    items: [
-      { label: 'How to find work', route: '/how-to-find-work' },
-      { label: 'Promote your services', route: '/promote-services' },
-      { label: 'Pro Plan benefits', route: '/pro-benefits' },
-    ],
-  },
-  {
-    title: 'Resources',
-    items: [{ label: 'Help & support', route: '/help-and-support' }],
-  },
-  {
-    title: 'Company',
-    items: [
-      { label: 'About us', route: '/about-us' },
-      { label: 'Contact us', route: '/contact-us' },
-      { label: 'Trust, safety & security', route: '/trust-safety' },
-    ],
-  },
-];
-
-const WEB_FOOTER_LEGAL_LINKS: { label: string; route: string }[] = [
-  { label: 'Terms of Service', route: '/terms-of-service' },
-  { label: 'Privacy Policy', route: '/privacy-policy' },
-];
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
 const CACHE_KEY_PRO_PROVIDERS = '5min_cache_pro_providers_v1';
@@ -268,6 +175,32 @@ function ThinCheckIcon({ color, size = 15 }: { color: string; size?: number }) {
       style: { display: 'block', flexShrink: 0, marginTop: 2 },
     },
     createElement('path' as any, { d: 'M20 6L9 17l-5-5' })
+  );
+}
+
+function ChevronDownIcon({ color, size = 14, rotated = false }: { color: string; size?: number; rotated?: boolean }) {
+  if (Platform.OS !== 'web') {
+    return <Text style={{ color, fontSize: 10 }}>{rotated ? '▲' : '▼'}</Text>;
+  }
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: {
+        display: 'block',
+        flexShrink: 0,
+        transform: rotated ? 'rotate(180deg)' : 'rotate(0deg)',
+        transition: 'transform 150ms ease',
+      },
+    },
+    createElement('path' as any, { d: 'M6 9l6 6 6-6' })
   );
 }
 
@@ -437,7 +370,13 @@ function CategoryOutlineIcon({
 }
 
 // Self-contained, brand-consistent visual banners for each "How it works" card (no external image links)
-function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'] }) {
+function HowItWorksVisual({
+  visualKey,
+  v,
+}: {
+  visualKey: HowItWorksVisualKey;
+  v: HomeTranslation['visuals'];
+}) {
   if (visualKey === 'buyer_start') {
     return (
       <View
@@ -456,7 +395,7 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
           <Text style={styles.hiwBrandWord}>
             5minute<Text style={{ color: '#CA8A04' }}>.</Text>
           </Text>
-          <Text style={styles.hiwBrandCaption}>Get started</Text>
+          <Text style={styles.hiwBrandCaption}>{v.getStarted}</Text>
         </View>
       </View>
     );
@@ -486,7 +425,7 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
                 Master Cool Aircond
               </Text>
               <Text style={styles.hiwMockSubDark} numberOfLines={1}>
-                ★ 4.9 · ✓ Verified Pro
+                {v.verifiedPro}
               </Text>
             </View>
             <Text style={styles.hiwMockPriceDark}>MYR 120</Text>
@@ -501,7 +440,7 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
                 CleanPro Home JB
               </Text>
               <Text style={styles.hiwMockSubDark} numberOfLines={1}>
-                ★ 4.8 · 180+ jobs
+                ★ 4.8 · 180+
               </Text>
             </View>
             <Text style={styles.hiwMockPriceDark}>MYR 95</Text>
@@ -531,16 +470,16 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
               <Text style={styles.hiwCheckMark}>✓</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.hiwMockTitleDark}>Booking confirmed</Text>
-              <Text style={styles.hiwMockSubDark}>7-day payment protection</Text>
+              <Text style={styles.hiwMockTitleDark}>{v.bookingConfirmed}</Text>
+              <Text style={styles.hiwMockSubDark}>{v.paymentProtection}</Text>
             </View>
           </View>
           <View style={styles.hiwStatusBadgesRow}>
             <View style={styles.hiwWaPill}>
-              <Text style={styles.hiwWaPillTxt}>WhatsApp Direct</Text>
+              <Text style={styles.hiwWaPillTxt}>{v.whatsappDirect}</Text>
             </View>
             <View style={styles.hiwNeutralPill}>
-              <Text style={styles.hiwNeutralPillTxt}>In-app chat</Text>
+              <Text style={styles.hiwNeutralPillTxt}>{v.inAppChat}</Text>
             </View>
           </View>
         </View>
@@ -564,12 +503,12 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
       >
         <View style={styles.hiwBrandCenter}>
           <View style={styles.hiwProBadgeTop}>
-            <Text style={styles.hiwProBadgeTopTxt}>FOR PROVIDERS</Text>
+            <Text style={styles.hiwProBadgeTopTxt}>{v.forProvidersBadge}</Text>
           </View>
           <Text style={[styles.hiwBrandWord, { color: '#FFFFFF' }]}>
             5minute<Text style={{ color: '#FDCB02' }}>.</Text>
           </Text>
-          <Text style={[styles.hiwBrandCaption, { color: '#D4D4D8' }]}>Free to list</Text>
+          <Text style={[styles.hiwBrandCaption, { color: '#D4D4D8' }]}>{v.freeToList}</Text>
         </View>
       </View>
     );
@@ -592,18 +531,18 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
         <View style={styles.hiwStatusCard}>
           <View style={styles.hiwLeadTagRow}>
             <View style={styles.hiwLeadPill}>
-              <Text style={styles.hiwLeadPillTxt}>NEW JOB LEAD</Text>
+              <Text style={styles.hiwLeadPillTxt}>{v.newJobLead}</Text>
             </View>
-            <Text style={styles.hiwMockSubDark}>Just now</Text>
+            <Text style={styles.hiwMockSubDark}>{v.justNow}</Text>
           </View>
           <Text style={[styles.hiwMockTitleDark, { marginTop: 6 }]} numberOfLines={1}>
             3-Unit Aircond Chemical Wash
           </Text>
           <Text style={[styles.hiwMockSubDark, { marginTop: 2 }]} numberOfLines={1}>
-            📍 Johor Bahru · Fixed budget
+            {v.sampleJobMeta}
           </Text>
           <View style={[styles.hiwWaPill, { alignSelf: 'flex-start', marginTop: 10 }]}>
-            <Text style={styles.hiwWaPillTxt}>Reply on WhatsApp</Text>
+            <Text style={styles.hiwWaPillTxt}>{v.replyWhatsApp}</Text>
           </View>
         </View>
       </View>
@@ -626,9 +565,9 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
       <View style={styles.hiwGrowCard}>
         <View style={styles.hiwLeadTagRow}>
           <View style={styles.hiwProBadgeTop}>
-            <Text style={styles.hiwProBadgeTopTxt}>TOP BANNER</Text>
+            <Text style={styles.hiwProBadgeTopTxt}>{v.topBanner}</Text>
           </View>
-          <Text style={styles.hiwGrowBadgeTxt}>✓ Verified</Text>
+          <Text style={styles.hiwGrowBadgeTxt}>{v.verified}</Text>
         </View>
         <View style={styles.hiwBarsRow}>
           <View style={[styles.hiwBar, { height: 20, opacity: 0.4 }]} />
@@ -637,7 +576,7 @@ function HowItWorksVisual({ visualKey }: { visualKey: HowItWorksStep['visualKey'
           <View style={[styles.hiwBar, { height: 42, opacity: 0.85 }]} />
           <View style={[styles.hiwBar, { height: 52, backgroundColor: '#FDCB02' }]} />
         </View>
-        <Text style={styles.hiwGrowCaption}>5 prime Home banner slots</Text>
+        <Text style={styles.hiwGrowCaption}>{v.fiveBannerSlots}</Text>
       </View>
     </View>
   );
@@ -648,10 +587,12 @@ function HowItWorksSection({
   isDark,
   colors,
   viewportWidth,
+  t,
 }: {
   isDark: boolean;
   colors: any;
   viewportWidth: number;
+  t: HomeTranslation;
 }) {
   const isThreeCol = viewportWidth >= 860;
   const isNarrow = viewportWidth < 640;
@@ -661,7 +602,7 @@ function HowItWorksSection({
   const [isPlaying, setIsPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
 
-  const steps = HOW_IT_WORKS_STEPS[roleTab];
+  const stepsMeta = HOW_IT_WORKS_META[roleTab];
 
   useEffect(() => {
     setActiveIndex(0);
@@ -678,8 +619,13 @@ function HowItWorksSection({
   const primaryText = isDark ? colors.text : '#18181B';
   const secondaryText = isDark ? colors.textSecondary : '#52525B';
 
-  const cardNodes = steps.map((step, idx) => {
+  const cardNodes = stepsMeta.map((step, idx) => {
     const isActive = idx === activeIndex;
+    const copy =
+      roleTab === 'buyers'
+        ? t.steps.buyers[step.id as 'buyer_1' | 'buyer_2' | 'buyer_3']
+        : t.steps.providers[step.id as 'provider_1' | 'provider_2' | 'provider_3'];
+
     const hoverProps =
       Platform.OS === 'web'
         ? ({
@@ -700,7 +646,6 @@ function HowItWorksSection({
         ]}
         {...hoverProps}
       >
-        {/* Visual wrapper (pause button sits as a sibling so buttons are never nested) */}
         <View
           style={[
             styles.hiwMediaFrame,
@@ -726,9 +671,9 @@ function HowItWorksSection({
             onPress={() => setActiveIndex(idx)}
             style={styles.hiwMediaPress}
             accessibilityRole="button"
-            accessibilityLabel={`Step ${idx + 1}: ${step.title}`}
+            accessibilityLabel={`Step ${idx + 1}: ${copy.title}`}
           >
-            <HowItWorksVisual visualKey={step.visualKey} />
+            <HowItWorksVisual visualKey={step.visualKey} v={t.visuals} />
           </Pressable>
 
           {isActive && (
@@ -752,19 +697,19 @@ function HowItWorksSection({
               { color: primaryText },
             ]}
           >
-            {step.title}
+            {copy.title}
           </Text>
         </Pressable>
 
         {isActive && (
           <View style={styles.hiwRevealBody}>
-            <Text style={[styles.hiwCardDesc, { color: secondaryText }]}>{step.description}</Text>
+            <Text style={[styles.hiwCardDesc, { color: secondaryText }]}>{copy.description}</Text>
             <TouchableOpacity
               activeOpacity={0.88}
               style={styles.hiwCtaBtn}
               onPress={() => router.push(step.route as any)}
             >
-              <Text style={styles.hiwCtaTxt}>{step.ctaLabel}</Text>
+              <Text style={styles.hiwCtaTxt}>{copy.ctaLabel}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -782,10 +727,9 @@ function HowItWorksSection({
             { color: primaryText, marginBottom: 0 },
           ]}
         >
-          How it works
+          {t.howItWorksHeading}
         </Text>
 
-        {/* Segmented pill toggle */}
         <View
           style={[
             styles.hiwToggleTrack,
@@ -797,8 +741,8 @@ function HowItWorksSection({
         >
           {(
             [
-              { key: 'buyers', label: 'For buyers' },
-              { key: 'providers', label: 'For providers' },
+              { key: 'buyers', label: t.forBuyers },
+              { key: 'providers', label: t.forProviders },
             ] as { key: HowItWorksRole; label: string }[]
           ).map((tab) => {
             const selected = roleTab === tab.key;
@@ -875,10 +819,12 @@ function SubscriptionPlansSection({
   isDark,
   colors,
   viewportWidth,
+  t,
 }: {
   isDark: boolean;
   colors: any;
   viewportWidth: number;
+  t: HomeTranslation;
 }) {
   const isTwoCol = viewportWidth >= 768;
   const isDesktop = viewportWidth >= 1024;
@@ -886,6 +832,7 @@ function SubscriptionPlansSection({
   const secondaryText = isDark ? colors.textSecondary : '#52525B';
   const dividerColor = isDark ? colors.border : '#EFEFEF';
   const checkColor = isDark ? '#FDCB02' : '#18181B';
+  const p = t.plans;
 
   const backdropWebStyle =
     Platform.OS === 'web'
@@ -902,7 +849,6 @@ function SubscriptionPlansSection({
 
   return (
     <View style={styles.subSection}>
-      {/* Soft tinted striped backdrop spanning behind heading and upper half of cards */}
       <View
         pointerEvents="none"
         style={[
@@ -924,11 +870,9 @@ function SubscriptionPlansSection({
             { color: primaryText },
           ]}
         >
-          Choose your provider plan
+          {p.heading}
         </Text>
-        <Text style={[styles.subSubtitle, { color: secondaryText }]}>
-          Free for buyers. Flexible plans built for local providers.
-        </Text>
+        <Text style={[styles.subSubtitle, { color: secondaryText }]}>{p.subtitle}</Text>
 
         <View style={[styles.subCardsGrid, isTwoCol && styles.subCardsGridTwoCol]}>
           {/* Left Card: Free Plan */}
@@ -944,23 +888,21 @@ function SubscriptionPlansSection({
             ]}
           >
             <View>
-              <Text style={[styles.subPlanName, { color: primaryText }]}>Free</Text>
+              <Text style={[styles.subPlanName, { color: primaryText }]}>{p.freeName}</Text>
               <Text style={[styles.subPlanTagline, { color: secondaryText }]}>
-                For getting started and listing your services
+                {p.freeTagline}
               </Text>
               <View style={styles.subPriceRow}>
                 <Text style={[styles.subPriceNum, { color: primaryText }]}>MYR 0</Text>
-                <Text style={[styles.subPriceUnit, { color: secondaryText }]}>forever</Text>
+                <Text style={[styles.subPriceUnit, { color: secondaryText }]}>{p.forever}</Text>
               </View>
-              <Text style={[styles.subPlanDesc, { color: secondaryText }]}>
-                Create a clean profile and connect with local customers — no commitment needed.
-              </Text>
+              <Text style={[styles.subPlanDesc, { color: secondaryText }]}>{p.freeDesc}</Text>
 
               <View style={[styles.subDivider, { backgroundColor: dividerColor }]} />
 
-              <Text style={[styles.subListHeading, { color: primaryText }]}>Free includes:</Text>
+              <Text style={[styles.subListHeading, { color: primaryText }]}>{p.freeIncludes}</Text>
               <View style={styles.subFeatureList}>
-                {PLAN_FEATURES.free.map((item) => (
+                {p.freeFeatures.map((item) => (
                   <View key={item.lead} style={styles.subFeatureRow}>
                     <ThinCheckIcon color={isDark ? '#A1A1AA' : '#52525B'} />
                     <Text style={[styles.subFeatureTxt, { color: secondaryText }]}>
@@ -985,13 +927,11 @@ function SubscriptionPlansSection({
               ]}
               onPress={() => router.push('/become-seller')}
             >
-              <Text style={[styles.subBtnOutlineTxt, { color: primaryText }]}>
-                Get started for free
-              </Text>
+              <Text style={[styles.subBtnOutlineTxt, { color: primaryText }]}>{p.freeCta}</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Right Card: Pro Plan (Highlighted) */}
+          {/* Right Card: Pro Plan */}
           <View
             style={[
               styles.subCard,
@@ -1011,31 +951,26 @@ function SubscriptionPlansSection({
                 : null,
             ]}
           >
-            {/* Flush top-right POPULAR corner badge (Upwork style) */}
             <View style={styles.subPopularBadge}>
-              <Text style={styles.subPopularBadgeTxt}>POPULAR</Text>
+              <Text style={styles.subPopularBadgeTxt}>{p.popular}</Text>
             </View>
 
             <View>
-              <Text style={[styles.subPlanName, { color: primaryText }]}>Pro Plan</Text>
-              <Text style={[styles.subPlanTagline, { color: secondaryText }]}>
-                For active pros who want direct leads and trust
-              </Text>
+              <Text style={[styles.subPlanName, { color: primaryText }]}>{p.proName}</Text>
+              <Text style={[styles.subPlanTagline, { color: secondaryText }]}>{p.proTagline}</Text>
               <View style={styles.subPriceRow}>
                 <Text style={[styles.subPriceNum, { color: primaryText }]}>MYR 49</Text>
-                <Text style={[styles.subPriceUnit, { color: secondaryText }]}>/ month</Text>
+                <Text style={[styles.subPriceUnit, { color: secondaryText }]}>{p.perMonth}</Text>
               </View>
               <Text style={[styles.subYearlyNote, { color: isDark ? '#FDCB02' : '#A16207' }]}>
-                Or MYR 468 / year — save 20%
+                {p.yearlyNote}
               </Text>
 
               <View style={[styles.subDivider, { backgroundColor: dividerColor }]} />
 
-              <Text style={[styles.subListHeading, { color: primaryText }]}>
-                Everything in Free, plus:
-              </Text>
+              <Text style={[styles.subListHeading, { color: primaryText }]}>{p.proIncludes}</Text>
               <View style={styles.subFeatureList}>
-                {PLAN_FEATURES.pro.map((item) => (
+                {p.proFeatures.map((item) => (
                   <View key={item.lead} style={styles.subFeatureRow}>
                     <ThinCheckIcon color={checkColor} />
                     <Text style={[styles.subFeatureTxt, { color: secondaryText }]}>
@@ -1054,7 +989,7 @@ function SubscriptionPlansSection({
               style={styles.subBtnSolid}
               onPress={() => router.push('/upgrade-pro')}
             >
-              <Text style={styles.subBtnSolidTxt}>Upgrade to Pro</Text>
+              <Text style={styles.subBtnSolidTxt}>{p.proCta}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1064,12 +999,56 @@ function SubscriptionPlansSection({
 }
 
 // Upwork-style minimal 4-column footer (Web desktop/tablet only)
-function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) {
+function WebFooterSection({
+  isDark,
+  colors,
+  t,
+}: {
+  isDark: boolean;
+  colors: any;
+  t: HomeTranslation;
+}) {
   if (Platform.OS !== 'web') return null;
   const dividerColor = isDark ? colors.border : '#E5E7EB';
   const headingColor = isDark ? colors.textSecondary : '#52525B';
   const linkColor = isDark ? colors.text : '#27272A';
   const mutedColor = isDark ? colors.textMuted : '#71717A';
+
+  const columns = [
+    {
+      title: t.footer.forClients,
+      items: [
+        { label: t.footer.links.howToHire, route: '/how-to-hire' },
+        { label: t.footer.links.talentMarketplace, route: '/talent-marketplace' },
+        { label: t.footer.links.projectCatalog, route: '/project-catalog' },
+      ],
+    },
+    {
+      title: t.footer.forProviders,
+      items: [
+        { label: t.footer.links.howToFindWork, route: '/how-to-find-work' },
+        { label: t.footer.links.promoteServices, route: '/promote-services' },
+        { label: t.footer.links.proBenefits, route: '/pro-benefits' },
+      ],
+    },
+    {
+      title: t.footer.resources,
+      items: [{ label: t.footer.links.helpAndSupport, route: '/help-and-support' }],
+    },
+    {
+      title: t.footer.company,
+      items: [
+        { label: t.footer.links.aboutUs, route: '/about-us' },
+        { label: t.footer.links.contactUs, route: '/contact-us' },
+        { label: t.footer.links.trustSafety, route: '/trust-safety' },
+      ],
+    },
+  ];
+
+  const legalLinks = [
+    { label: t.footer.links.termsOfService, route: '/terms-of-service' },
+    { label: t.footer.links.privacyPolicy, route: '/privacy-policy' },
+  ];
 
   return (
     <View style={[styles.webFooter, { borderTopColor: dividerColor }]}>
@@ -1085,24 +1064,17 @@ function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) 
             alignItems: 'start',
           },
         },
-        WEB_FOOTER_COLUMNS.map((col) => (
+        columns.map((col) => (
           <View key={col.title} style={styles.webFooterCol}>
             <Text style={[styles.webFooterHeading, { color: headingColor }]}>{col.title}</Text>
             {col.items.length > 0 && (
               <View style={styles.webFooterList}>
                 {col.items.map((item) => (
                   <TouchableOpacity
-                    key={item.label}
+                    key={item.route}
                     activeOpacity={0.7}
                     style={styles.webFooterLinkBtn}
-                    onPress={() => {
-                      if (!item.route) return;
-                      if (item.params) {
-                        router.push({ pathname: item.route as any, params: item.params });
-                      } else {
-                        router.push(item.route as any);
-                      }
-                    }}
+                    onPress={() => router.push(item.route as any)}
                   >
                     <Text style={[styles.webFooterLinkTxt, { color: linkColor }]}>
                       {item.label}
@@ -1120,9 +1092,9 @@ function WebFooterSection({ isDark, colors }: { isDark: boolean; colors: any }) 
           © {new Date().getFullYear()} 5minute.
         </Text>
         <View style={styles.webFooterLegalRow}>
-          {WEB_FOOTER_LEGAL_LINKS.map((item) => (
+          {legalLinks.map((item) => (
             <TouchableOpacity
-              key={item.label}
+              key={item.route}
               activeOpacity={0.7}
               style={styles.webFooterLinkBtn}
               onPress={() => router.push(item.route as any)}
@@ -1141,6 +1113,8 @@ export default function HomeScreen() {
   const { isDesktop, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
   const { width: rawWidth } = useWindowDimensions();
   const viewportWidth = rawWidth > 0 ? rawWidth : 390;
+  const { lang, setLang } = useAppLanguage();
+  const t = HOME_TRANSLATIONS[lang];
 
   const cachedAds = readInitialCache(CACHE_KEY_ADS);
   const cachedPros = readInitialCache(CACHE_KEY_PRO_PROVIDERS);
@@ -1150,6 +1124,36 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(!cachedAds && !cachedPros);
   const [refreshing, setRefreshing] = useState(false);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+
+  const showWebTopControls = Platform.OS === 'web' && viewportWidth >= 768;
+  const currentLangOption =
+    LANGUAGE_OPTIONS.find((opt) => opt.key === lang) || LANGUAGE_OPTIONS[0];
+
+  useEffect(() => {
+    let mounted = true;
+    const syncAuth = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (mounted) setIsLoggedIn(!!data?.session?.user);
+      } catch {}
+    };
+    syncAuth();
+
+    let subscription: { unsubscribe?: () => void } | undefined;
+    try {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (mounted) setIsLoggedIn(!!session?.user);
+      });
+      subscription = data?.subscription;
+    } catch {}
+
+    return () => {
+      mounted = false;
+      subscription?.unsubscribe?.();
+    };
+  }, []);
 
   const fetchAllMarketData = async () => {
     try {
@@ -1211,6 +1215,9 @@ export default function HomeScreen() {
   const catGap = viewportWidth >= 1024 ? 18 : viewportWidth >= 680 ? 14 : 12;
   const catIconColor = isDark ? '#FDCB02' : '#CA8A04';
   const catIconSize = viewportWidth >= 1024 ? 25 : viewportWidth >= 680 ? 23 : 21;
+
+  const headerTextColor = isDark ? colors.text : '#18181B';
+  const isCompactWebHeader = viewportWidth < 980;
 
   const categoryNodes = ALL_CATEGORIES.map((cat) => {
     const isHovered = Platform.OS === 'web' && hoveredCat === cat.name;
@@ -1288,7 +1295,7 @@ export default function HomeScreen() {
           ]}
           numberOfLines={3}
         >
-          {cat.name}
+          {t.categories[cat.name] || cat.name}
         </Text>
       </TouchableOpacity>
     );
@@ -1303,27 +1310,161 @@ export default function HomeScreen() {
             backgroundColor: isDark ? colors.headerBg : '#FFFFFF',
             borderBottomColor: colors.border,
           },
+          Platform.OS === 'web' ? ({ overflow: 'visible' } as any) : null,
         ]}
       >
         <View style={styles.headerInnerRow}>
-          <Text
+          <View
             style={[
-              styles.brandTitle,
-              isDesktop && styles.brandTitleDesktop,
-              { color: isDark ? colors.brand : '#18181B' },
+              styles.headerBrandBlock,
+              showWebTopControls && isCompactWebHeader && styles.headerBrandBlockCompact,
             ]}
           >
-            5minute<Text style={{ color: colors.brand }}>.</Text>
-          </Text>
-          <Text
-            style={[
-              styles.heroSlogan,
-              isDesktop && styles.heroSloganDesktop,
-              { color: isDark ? colors.headerSubtext : '#62646A' },
-            ]}
-          >
-            Find Trusted Local Skilled Workers Near You
-          </Text>
+            <Text
+              style={[
+                styles.brandTitle,
+                isDesktop && styles.brandTitleDesktop,
+                { color: isDark ? colors.brand : '#18181B' },
+              ]}
+            >
+              5minute<Text style={{ color: colors.brand }}>.</Text>
+            </Text>
+            <Text
+              style={[
+                styles.heroSlogan,
+                isDesktop && styles.heroSloganDesktop,
+                { color: isDark ? colors.headerSubtext : '#62646A' },
+              ]}
+              numberOfLines={1}
+            >
+              {t.slogan}
+            </Text>
+          </View>
+
+          {/* Web-Only Top-Right Controls: Language Switcher + Log in / Sign up */}
+          {showWebTopControls && (
+            <View
+              style={[
+                styles.webHeaderActions,
+                isCompactWebHeader && styles.webHeaderActionsCompact,
+              ]}
+            >
+              {/* Language Switcher Dropdown */}
+              <View style={styles.langDropdownWrap}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  style={[
+                    styles.langTriggerBtn,
+                    langMenuOpen && {
+                      backgroundColor: isDark ? '#27272A' : '#F4F4F5',
+                    },
+                  ]}
+                  onPress={() => setLangMenuOpen((prev) => !prev)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change language"
+                >
+                  <Text style={[styles.langTriggerTxt, { color: headerTextColor }]}>
+                    {currentLangOption.code}
+                  </Text>
+                  <ChevronDownIcon color={headerTextColor} size={14} rotated={langMenuOpen} />
+                </TouchableOpacity>
+
+                {langMenuOpen && (
+                  <>
+                    <Pressable
+                      onPress={() => setLangMenuOpen(false)}
+                      style={
+                        {
+                          position: 'fixed',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          zIndex: 90,
+                        } as any
+                      }
+                    />
+                    <View
+                      style={[
+                        styles.langMenu,
+                        {
+                          backgroundColor: isDark ? colors.surface : '#FFFFFF',
+                          borderColor: isDark ? colors.border : '#E5E7EB',
+                        },
+                        !isDark && styles.langMenuShadow,
+                      ]}
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => {
+                        const selected = opt.key === lang;
+                        return (
+                          <TouchableOpacity
+                            key={opt.key}
+                            activeOpacity={0.75}
+                            style={[
+                              styles.langMenuItem,
+                              selected && {
+                                backgroundColor: isDark ? '#27272A' : '#FFFDF2',
+                              },
+                            ]}
+                            onPress={() => {
+                              setLang(opt.key);
+                              setLangMenuOpen(false);
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.langMenuItemTxt,
+                                { color: isDark ? colors.text : '#18181B' },
+                                selected && { fontWeight: '700' },
+                              ]}
+                            >
+                              {opt.label}
+                            </Text>
+                            {selected && (
+                              <ThinCheckIcon color={isDark ? '#FDCB02' : '#18181B'} size={14} />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
+              </View>
+
+              {isLoggedIn ? (
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  style={styles.headerSignUpBtn}
+                  onPress={() => router.push('/(tabs)/two')}
+                >
+                  <Text style={styles.headerSignUpTxt}>{t.myAccount}</Text>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.headerLoginBtn}
+                    onPress={() => router.push(AUTH_ROUTES.login as any)}
+                  >
+                    <Text style={[styles.headerLoginTxt, { color: headerTextColor }]}>
+                      {t.login}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    style={[
+                      styles.headerSignUpBtn,
+                      isCompactWebHeader && styles.headerSignUpBtnCompact,
+                    ]}
+                    onPress={() => router.push(AUTH_ROUTES.signup as any)}
+                  >
+                    <Text style={styles.headerSignUpTxt}>{t.signup}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          )}
         </View>
       </View>
 
@@ -1331,7 +1472,11 @@ export default function HomeScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
+        style={Platform.OS === 'web' ? ({ zIndex: 1 } as any) : null}
         contentContainerStyle={{ paddingBottom: bottomSafeSpace }}
+        onScrollBeginDrag={() => {
+          if (langMenuOpen) setLangMenuOpen(false);
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1362,7 +1507,7 @@ export default function HomeScreen() {
                 { color: isDark ? colors.text : '#18181B' },
               ]}
             >
-              Local services, all in one place
+              {t.categoriesHeading}
             </Text>
 
             {Platform.OS === 'web' ? (
@@ -1386,20 +1531,25 @@ export default function HomeScreen() {
           </View>
 
           {/* 4. How It Works (Upwork-style 3-column interactive section) */}
-          <HowItWorksSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} />
+          <HowItWorksSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} t={t} />
 
           {/* 5. Subscription Plans (Upwork-style centered 2-column Free vs Pro section) */}
-          <SubscriptionPlansSection isDark={isDark} colors={colors} viewportWidth={viewportWidth} />
+          <SubscriptionPlansSection
+            isDark={isDark}
+            colors={colors}
+            viewportWidth={viewportWidth}
+            t={t}
+          />
 
           {/* 6. PRO SUBSCRIBER PROVIDERS DIRECT SHOWCASE */}
           {activeProProviders.length > 0 && (
             <View style={{ marginTop: 6, marginBottom: 18 }}>
               <View style={styles.sectionHeaderRow}>
                 <Text style={[styles.sectionMainTitle, { color: colors.text }]}>
-                  Pro Service Providers
+                  {t.proSectionTitle}
                 </Text>
                 <Text style={[styles.proCountHint, { color: colors.textSecondary }]}>
-                  Tap card for full profile & WhatsApp
+                  {t.proSectionHint}
                 </Text>
               </View>
 
@@ -1413,7 +1563,7 @@ export default function HomeScreen() {
 
           {/* 7. Web-Only Footer (For Clients, For Providers, Resources, Company + Legal Row) */}
           {Platform.OS === 'web' && viewportWidth >= 768 && (
-            <WebFooterSection isDark={isDark} colors={colors} />
+            <WebFooterSection isDark={isDark} colors={colors} t={t} />
           )}
         </View>
       </ScrollView>
@@ -1431,12 +1581,22 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
+    position: 'relative',
+    zIndex: 100,
   },
   headerInnerRow: {
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+    minHeight: 44,
+  },
+  headerBrandBlock: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerBrandBlockCompact: {
+    maxWidth: 340,
   },
   brandTitle: {
     fontSize: 25,
@@ -1457,6 +1617,95 @@ const styles = StyleSheet.create({
   heroSloganDesktop: {
     fontSize: 15,
     lineHeight: 21,
+  },
+
+  // Web-Only Top-Right Controls (Upwork style)
+  webHeaderActions: {
+    position: 'absolute',
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    zIndex: 110,
+  },
+  webHeaderActionsCompact: {
+    right: 0,
+    gap: 12,
+  },
+  langDropdownWrap: {
+    position: 'relative',
+    zIndex: 120,
+  },
+  langTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  langTriggerTxt: {
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+  },
+  langMenu: {
+    position: 'absolute',
+    top: 40,
+    right: 0,
+    minWidth: 158,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 6,
+    zIndex: 130,
+  },
+  langMenuShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 22,
+    elevation: 8,
+  },
+  langMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 12,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  langMenuItemTxt: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  headerLoginBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  headerLoginTxt: {
+    fontSize: 14.5,
+    fontWeight: '500',
+  },
+  headerSignUpBtn: {
+    backgroundColor: '#FDCB02',
+    height: 40,
+    paddingHorizontal: 22,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  headerSignUpBtnCompact: {
+    height: 36,
+    paddingHorizontal: 16,
+  },
+  headerSignUpTxt: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#18181B',
   },
 
   innerContent: { paddingHorizontal: 16, paddingTop: 22 },
