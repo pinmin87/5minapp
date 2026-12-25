@@ -1,5 +1,5 @@
-// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: 6-Tab Upwork-Style Left Sidebar Rail with Dynamic Buyer/Provider Role Tab between Search & Orders + Mobile/Tablet/Native 5-Tab Bar Completely Unchanged)
-import { Tabs } from 'expo-router';
+// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: 6-Tab Upwork-Style Left Sidebar Rail with Hover Flyout Menus + Dynamic Buyer/Provider Role Tab + Mobile/Tablet/Native 5-Tab Bar Completely Unchanged)
+import { router, Tabs } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -14,25 +14,33 @@ import {
 import { FONT_SANS, ThemeProvider, useTheme } from '../../theme';
 
 const g = global as any;
-if (!g.CatDoesStore) {
-  g.CatDoesStore = {
-    role: 'buyer',
-    listeners: [],
-    setRole(newRole: 'buyer' | 'seller') {
-      this.role = newRole;
-      this.listeners.forEach((l: any) => l(newRole));
-    },
-    subscribe(listener: any) {
-      this.listeners.push(listener);
-      return () => {
-        this.listeners = this.listeners.filter((l: any) => l !== listener);
-      };
-    },
+if (!g.CatDoesStore || typeof g.CatDoesStore !== 'object') {
+  g.CatDoesStore = {};
+}
+if (!g.CatDoesStore.role) g.CatDoesStore.role = 'buyer';
+if (!Array.isArray(g.CatDoesStore.listeners)) g.CatDoesStore.listeners = [];
+if (typeof g.CatDoesStore.setRole !== 'function') {
+  g.CatDoesStore.setRole = function setRole(newRole: 'buyer' | 'seller') {
+    this.role = newRole;
+    (this.listeners || []).forEach((l: any) => {
+      try {
+        l(newRole);
+      } catch {}
+    });
+  };
+}
+if (typeof g.CatDoesStore.subscribe !== 'function') {
+  g.CatDoesStore.subscribe = function subscribe(listener: any) {
+    if (!Array.isArray(this.listeners)) this.listeners = [];
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = (this.listeners || []).filter((l: any) => l !== listener);
+    };
   };
 }
 
 // Optional hook for future native iOS/Android builds (pass e.nativeEvent.contentOffset.y from onScroll)
-if (!g.CatDoesStore.scrollListeners) {
+if (!Array.isArray(g.CatDoesStore.scrollListeners)) {
   g.CatDoesStore.scrollListeners = [];
 }
 
@@ -44,10 +52,24 @@ export function notifyTabBarScroll(offsetY: number) {
 }
 
 const SIDEBAR_WIDTH = 80;
+const FLYOUT_CLOSE_DELAY_MS = 140;
 const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
 
 type GlyphKind = 'home' | 'inbox' | 'search' | 'workspace' | 'orders' | 'profile';
 type AppRole = 'buyer' | 'seller';
+
+type FlyoutEntry =
+  | {
+      type: 'item';
+      id: string;
+      label: string;
+      isRoleSwitch?: boolean;
+      onPress: () => void;
+    }
+  | {
+      type: 'divider';
+      id: string;
+    };
 
 type DeviceTier =
   | 'small_phone'
@@ -115,6 +137,62 @@ const DESKTOP_VISIBLE_TABS: Array<{
   { name: 'orders', kind: 'orders', label: 'Orders' },
   { name: 'two', kind: 'profile', label: 'Profile' },
 ];
+
+const getFlyoutEntries = (
+  tabName: string,
+  role: AppRole,
+  onNavigate: (action: () => void) => void,
+  onSwitchRole: (next: AppRole) => void
+): FlyoutEntry[] => {
+  const pushHubView = (pathname: '/(tabs)/workspace' | '/(tabs)/two', openView: string) => {
+    onNavigate(() => {
+      router.push({
+        pathname: pathname as any,
+        params: { openView, t: String(Date.now()) },
+      });
+    });
+  };
+
+  if (tabName === 'workspace') {
+    if (role === 'buyer') {
+      return [
+        { type: 'item', id: 'post_job', label: 'Post a Job', onPress: () => onNavigate(() => router.push('/post-brief')) },
+        { type: 'item', id: 'all_jobs', label: 'All Jobs', onPress: () => pushHubView('/(tabs)/workspace', 'all_jobs') },
+        { type: 'item', id: 'my_orders', label: 'My Orders', onPress: () => onNavigate(() => router.push('/(tabs)/orders')) },
+        { type: 'item', id: 'saved', label: 'Saved', onPress: () => onNavigate(() => router.push('/saved')) },
+        { type: 'divider', id: 'div_buyer_role' },
+        { type: 'item', id: 'switch_provider', label: 'Switch to Provider', isRoleSwitch: true, onPress: () => onSwitchRole('seller') },
+      ];
+    }
+    return [
+      { type: 'item', id: 'pro_sub', label: 'Pro Subscription', onPress: () => onNavigate(() => router.push('/upgrade-pro')) },
+      { type: 'item', id: 'my_ads', label: 'My Ads Manager', onPress: () => onNavigate(() => router.push('/my-ads')) },
+      { type: 'item', id: 'job_board', label: 'Job Board (Leads)', onPress: () => pushHubView('/(tabs)/workspace', 'seller_job_board') },
+      { type: 'item', id: 'manage_services', label: 'Manage Services', onPress: () => pushHubView('/(tabs)/workspace', 'seller_services') },
+      { type: 'item', id: 'earnings', label: 'Earnings', onPress: () => pushHubView('/(tabs)/workspace', 'seller_earnings') },
+      { type: 'divider', id: 'div_provider_role' },
+      { type: 'item', id: 'switch_buyer', label: 'Switch to Buyer', isRoleSwitch: true, onPress: () => onSwitchRole('buyer') },
+    ];
+  }
+
+  if (tabName === 'two') {
+    const profileEntry: FlyoutEntry =
+      role === 'buyer'
+        ? { type: 'item', id: 'buyer_profile', label: 'Profile', onPress: () => pushHubView('/(tabs)/two', 'buyer_profile') }
+        : { type: 'item', id: 'provider_profile', label: 'Provider Profile', onPress: () => onNavigate(() => router.push('/become-seller')) };
+
+    return [
+      profileEntry,
+      { type: 'item', id: 'account_settings', label: 'Account settings', onPress: () => pushHubView('/(tabs)/two', 'account_settings') },
+      { type: 'item', id: 'billing_payments', label: 'Billing and payments', onPress: () => pushHubView('/(tabs)/two', 'billing_payments') },
+    ];
+  }
+
+  return [];
+};
+
+const estimateFlyoutHeight = (entries: FlyoutEntry[]) =>
+  entries.reduce((sum, entry) => sum + (entry.type === 'divider' ? 13 : 42), 20);
 
 // Read real browser viewport after mount so SSR width=0 never locks inline styles to 48px
 function useViewportSize(): ViewportState {
@@ -475,22 +553,138 @@ function SidebarSvgIcon({
   );
 }
 
-// Upwork-style fixed left sidebar rail for Web Desktop (>= 1024px non-touch)
+// Upwork-style fixed left sidebar rail with hover flyout menus for Web Desktop (>= 1024px non-touch)
 function DesktopSidebarRail({ state, navigation, role }: { state: any; navigation: any; role: AppRole }) {
   const { colors, isDark } = useTheme();
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
+  const [openFlyout, setOpenFlyout] = useState<{ tabName: string; top: number } | null>(null);
+  const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
   const [logoHovered, setLogoHovered] = useState(false);
+
+  const itemRefs = useRef<Record<string, any>>({});
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const railBg = isDark ? '#121215' : '#F7F7F7';
   const railBorder = isDark ? colors.border : '#E5E7EB';
   const activeBoxBg = isDark ? colors.tabPillActive : '#FEF9C3';
-  const hoverBoxBg = isDark ? '#1E1E24' : '#EAECEF';
+  const hoverBoxBg = isDark ? '#24242A' : '#E5E7EB';
   const activeIconColor = isDark ? '#FDCB02' : '#18181B';
   const inactiveIconColor = isDark ? '#A1A1AA' : '#404145';
   const activeLabelColor = isDark ? '#FDCB02' : '#18181B';
   const inactiveLabelColor = isDark ? '#A1A1AA' : '#5E5E5E';
 
+  const flyoutBg = isDark ? '#1B1B20' : '#FFFFFF';
+  const flyoutBorder = isDark ? '#2E2E36' : '#E5E7EB';
+  const flyoutText = isDark ? '#F4F4F5' : '#18181B';
+  const flyoutItemHoverBg = isDark ? '#27272E' : '#F3F4F6';
+  const flyoutDivider = isDark ? '#2E2E36' : '#EFEFEF';
+  const flyoutSwitchColor = isDark ? '#FDCB02' : '#A16207';
+
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const closeImmediately = useCallback(() => {
+    cancelClose();
+    setOpenFlyout(null);
+    setHoveredTab(null);
+    setHoveredItemId(null);
+  }, [cancelClose]);
+
+  const scheduleClose = useCallback(() => {
+    cancelClose();
+    closeTimerRef.current = setTimeout(() => {
+      setOpenFlyout(null);
+      setHoveredTab(null);
+      setHoveredItemId(null);
+      closeTimerRef.current = null;
+    }, FLYOUT_CLOSE_DELAY_MS);
+  }, [cancelClose]);
+
+  const computeFlyoutTop = useCallback((tabName: string, entryList: FlyoutEntry[]) => {
+    const winH = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
+    const estH = estimateFlyoutHeight(entryList);
+    const node = itemRefs.current[tabName];
+    const rect = typeof node?.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+
+    if (!rect) {
+      const idx = Math.max(0, DESKTOP_VISIBLE_TABS.findIndex((t) => t.name === tabName));
+      const fallbackTop = 82 + idx * 68;
+      return Math.max(12, Math.min(fallbackTop, winH - estH - 16));
+    }
+
+    // Align near the hovered item; clamp cleanly so lower items stay inside the viewport
+    const preferBottomAlign = rect.top + estH > winH - 20;
+    const rawTop = preferBottomAlign ? rect.bottom - estH + 4 : rect.top - 8;
+    const maxTop = Math.max(12, winH - estH - 16);
+    return Math.max(12, Math.min(Math.round(rawTop), maxTop));
+  }, []);
+
+  const handleTabMouseEnter = useCallback(
+    (tabName: string) => {
+      cancelClose();
+      setHoveredTab(tabName);
+      setHoveredItemId(null);
+      const entries = getFlyoutEntries(tabName, role, () => {}, () => {});
+      if (entries.length > 0) {
+        const top = computeFlyoutTop(tabName, entries);
+        setOpenFlyout({ tabName, top });
+      } else {
+        setOpenFlyout(null);
+      }
+    },
+    [cancelClose, role, computeFlyoutTop]
+  );
+
+  const handleFlyoutNavigate = useCallback(
+    (action: () => void) => {
+      closeImmediately();
+      action();
+    },
+    [closeImmediately]
+  );
+
+  const handleSwitchRoleFromFlyout = useCallback(
+    (nextRole: AppRole) => {
+      g.CatDoesStore.setRole(nextRole);
+      setHoveredItemId(null);
+      setOpenFlyout((prev) => {
+        if (!prev) return null;
+        const nextEntries = getFlyoutEntries(prev.tabName, nextRole, () => {}, () => {});
+        return nextEntries.length > 0
+          ? { tabName: prev.tabName, top: computeFlyoutTop(prev.tabName, nextEntries) }
+          : null;
+      });
+    },
+    [computeFlyoutTop]
+  );
+
+  // Close flyout on tab change, Escape key, or viewport resize
+  useEffect(() => {
+    closeImmediately();
+  }, [state.index, closeImmediately]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeImmediately();
+    };
+    const onResize = () => closeImmediately();
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [closeImmediately]);
+
+  useEffect(() => () => cancelClose(), [cancelClose]);
+
   const navigateToRoute = (routeName: string) => {
+    closeImmediately();
     const route = state.routes.find((r: any) => r.name === routeName);
     if (!route) return;
     const routeIndex = state.routes.indexOf(route);
@@ -505,116 +699,251 @@ function DesktopSidebarRail({ state, navigation, role }: { state: any; navigatio
     }
   };
 
+  const activeFlyoutEntries = useMemo(() => {
+    if (!openFlyout) return [];
+    return getFlyoutEntries(
+      openFlyout.tabName,
+      role,
+      handleFlyoutNavigate,
+      handleSwitchRoleFromFlyout
+    );
+  }, [openFlyout, role, handleFlyoutNavigate, handleSwitchRoleFromFlyout]);
+
   return (
-    <View
-      style={[
-        styles.sidebarRail,
-        {
-          width: SIDEBAR_WIDTH,
-          backgroundColor: railBg,
-          borderRightColor: railBorder,
-        },
-        webStyle({
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          bottom: 0,
-          boxSizing: 'border-box',
-          userSelect: 'none',
-          overflowY: 'auto',
-        }),
-      ]}
-    >
-      {/* Top Brand Mark (5minute.) */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel="5minute Home"
-        onPress={() => navigateToRoute('index')}
+    <>
+      <View
         style={[
-          styles.sidebarLogoBtn,
+          styles.sidebarRail,
+          {
+            width: SIDEBAR_WIDTH,
+            backgroundColor: railBg,
+            borderRightColor: railBorder,
+          },
           webStyle({
-            cursor: 'pointer',
-            transition: 'transform 140ms ease, opacity 140ms ease',
-            transform: logoHovered ? [{ scale: 1.04 }] : [{ scale: 1 }],
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            bottom: 0,
+            boxSizing: 'border-box',
+            userSelect: 'none',
+            overflowY: 'auto',
+            overflowX: 'hidden',
           }),
         ]}
         {...(webStyle({
-          onMouseEnter: () => setLogoHovered(true),
-          onMouseLeave: () => setLogoHovered(false),
+          onMouseLeave: scheduleClose,
         }) || {})}
       >
-        <Text style={styles.sidebarLogoTxt}>5</Text>
-      </TouchableOpacity>
+        {/* Top Brand Mark (5minute.) */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="5minute Home"
+          onPress={() => navigateToRoute('index')}
+          style={[
+            styles.sidebarLogoBtn,
+            webStyle({
+              cursor: 'pointer',
+              transition: 'transform 140ms ease, opacity 140ms ease',
+              transform: logoHovered ? [{ scale: 1.04 }] : [{ scale: 1 }],
+            }),
+          ]}
+          {...(webStyle({
+            onMouseEnter: () => {
+              cancelClose();
+              setLogoHovered(true);
+              setOpenFlyout(null);
+              setHoveredTab(null);
+            },
+            onMouseLeave: () => setLogoHovered(false),
+          }) || {})}
+        >
+          <Text style={styles.sidebarLogoTxt}>5</Text>
+        </TouchableOpacity>
 
-      {/* 6 Stacked Navigation Items */}
-      <View style={styles.sidebarNavList}>
-        {DESKTOP_VISIBLE_TABS.map((tab) => {
-          const route = state.routes.find((r: any) => r.name === tab.name);
-          if (!route) return null;
-          const routeIndex = state.routes.indexOf(route);
-          const isFocused = state.index === routeIndex;
-          const isHovered = hoveredTab === tab.name;
-          const displayLabel =
-            tab.name === 'workspace' ? (role === 'seller' ? 'Provider' : 'Buyer') : tab.label;
+        {/* 6 Stacked Navigation Items */}
+        <View style={styles.sidebarNavList}>
+          {DESKTOP_VISIBLE_TABS.map((tab) => {
+            const route = state.routes.find((r: any) => r.name === tab.name);
+            if (!route) return null;
+            const routeIndex = state.routes.indexOf(route);
+            const isFocused = state.index === routeIndex;
+            const isFlyoutOwner = openFlyout?.tabName === tab.name;
+            const isHovered = hoveredTab === tab.name || isFlyoutOwner;
+            const displayLabel =
+              tab.name === 'workspace' ? (role === 'seller' ? 'Provider' : 'Buyer') : tab.label;
 
-          return (
-            <TouchableOpacity
-              key={tab.name}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={displayLabel}
-              accessibilityState={isFocused ? { selected: true } : {}}
-              onPress={() => navigateToRoute(tab.name)}
-              onLongPress={() =>
-                navigation.emit({
-                  type: 'tabLongPress',
-                  target: route.key,
-                })
-              }
-              style={[styles.sidebarItem, webStyle({ cursor: 'pointer' })]}
-              {...(webStyle({
-                onMouseEnter: () => setHoveredTab(tab.name),
-                onMouseLeave: () => setHoveredTab((prev) => (prev === tab.name ? null : prev)),
-              }) || {})}
-            >
+            return (
               <View
-                style={[
-                  styles.sidebarIconBox,
-                  isFocused && { backgroundColor: activeBoxBg },
-                  !isFocused && isHovered && { backgroundColor: hoverBoxBg },
-                  webStyle({ transition: 'background-color 140ms ease' }),
-                ]}
-              >
-                <SidebarSvgIcon
-                  kind={tab.kind}
-                  color={isFocused ? activeIconColor : inactiveIconColor}
-                  size={20}
-                  role={role}
-                />
-                {tab.showBadge && !isFocused && (
-                  <View style={[styles.sidebarBadge, { borderColor: isHovered ? hoverBoxBg : railBg }]}>
-                    <Text style={styles.badgeText}>1</Text>
-                  </View>
-                )}
-              </View>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.sidebarLabel,
-                  {
-                    color: isFocused ? activeLabelColor : inactiveLabelColor,
-                    fontWeight: isFocused ? '600' : '500',
+                key={tab.name}
+                ref={(node) => {
+                  itemRefs.current[tab.name] = node;
+                }}
+                style={{ width: '100%' }}
+                {...(webStyle({
+                  onMouseEnter: () => handleTabMouseEnter(tab.name),
+                  onMouseLeave: () => {
+                    setHoveredTab((prev) => (prev === tab.name ? null : prev));
+                    scheduleClose();
                   },
-                ]}
+                }) || {})}
               >
-                {displayLabel}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={displayLabel}
+                  accessibilityState={isFocused ? { selected: true } : {}}
+                  onPress={() => navigateToRoute(tab.name)}
+                  onLongPress={() =>
+                    navigation.emit({
+                      type: 'tabLongPress',
+                      target: route.key,
+                    })
+                  }
+                  style={[styles.sidebarItem, webStyle({ cursor: 'pointer' })]}
+                >
+                  <View
+                    style={[
+                      styles.sidebarIconBox,
+                      isFocused && { backgroundColor: activeBoxBg },
+                      !isFocused && isHovered && { backgroundColor: hoverBoxBg },
+                      webStyle({ transition: 'background-color 140ms ease' }),
+                    ]}
+                  >
+                    <SidebarSvgIcon
+                      kind={tab.kind}
+                      color={
+                        isFocused
+                          ? activeIconColor
+                          : isHovered
+                          ? isDark
+                            ? '#F4F4F5'
+                            : '#18181B'
+                          : inactiveIconColor
+                      }
+                      size={20}
+                      role={role}
+                    />
+                    {tab.showBadge && !isFocused && (
+                      <View
+                        style={[
+                          styles.sidebarBadge,
+                          { borderColor: isHovered ? hoverBoxBg : railBg },
+                        ]}
+                      >
+                        <Text style={styles.badgeText}>1</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.sidebarLabel,
+                      {
+                        color: isFocused
+                          ? activeLabelColor
+                          : isHovered
+                          ? isDark
+                            ? '#F4F4F5'
+                            : '#18181B'
+                          : inactiveLabelColor,
+                        fontWeight: isFocused ? '600' : '500',
+                      },
+                    ]}
+                  >
+                    {displayLabel}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+        </View>
       </View>
-    </View>
+
+      {/* Hover Flyout Popover (rendered outside scrollable rail so overflowY never clips it) */}
+      {openFlyout && activeFlyoutEntries.length > 0 && (
+        <View
+          style={[
+            styles.flyoutBridgeWrap,
+            {
+              top: openFlyout.top,
+              left: SIDEBAR_WIDTH - 2,
+            },
+            webStyle({
+              position: 'fixed',
+              zIndex: 10000,
+            }),
+          ]}
+          {...(webStyle({
+            onMouseEnter: cancelClose,
+            onMouseLeave: scheduleClose,
+          }) || {})}
+        >
+          <View
+            style={[
+              styles.flyoutCard,
+              {
+                backgroundColor: flyoutBg,
+                borderColor: flyoutBorder,
+              },
+              webStyle({
+                maxHeight: 'calc(100vh - 24px)',
+                overflowY: 'auto',
+                boxShadow: isDark
+                  ? '0 14px 36px rgba(0, 0, 0, 0.58), 0 2px 8px rgba(0, 0, 0, 0.36)'
+                  : '0 10px 30px rgba(24, 24, 27, 0.12), 0 2px 8px rgba(24, 24, 27, 0.05)',
+              }),
+            ]}
+          >
+            {activeFlyoutEntries.map((entry) => {
+              if (entry.type === 'divider') {
+                return (
+                  <View
+                    key={entry.id}
+                    style={[styles.flyoutDivider, { backgroundColor: flyoutDivider }]}
+                  />
+                );
+              }
+              const isItemHovered = hoveredItemId === entry.id;
+              return (
+                <TouchableOpacity
+                  key={entry.id}
+                  activeOpacity={0.75}
+                  accessibilityRole="menuitem"
+                  onPress={entry.onPress}
+                  style={[
+                    styles.flyoutItem,
+                    isItemHovered && { backgroundColor: flyoutItemHoverBg },
+                    webStyle({
+                      cursor: 'pointer',
+                      transition: 'background-color 120ms ease',
+                    }),
+                  ]}
+                  {...(webStyle({
+                    onMouseEnter: () => setHoveredItemId(entry.id),
+                    onMouseLeave: () =>
+                      setHoveredItemId((prev) => (prev === entry.id ? null : prev)),
+                  }) || {})}
+                >
+                  <Text
+                    style={[
+                      styles.flyoutItemTxt,
+                      {
+                        color: entry.isRoleSwitch ? flyoutSwitchColor : flyoutText,
+                        fontWeight: entry.isRoleSwitch ? '500' : '400',
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {entry.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    </>
   );
 }
 
@@ -969,7 +1298,7 @@ function FloatingTabBar({
     };
   }, [isWeb, viewport.ready, profile.canMinimize, showDesktopSidebar, minimizeBar]);
 
-  // WEB DESKTOP: Render Upwork-style fixed left sidebar rail (6 tabs)
+  // WEB DESKTOP: Render Upwork-style fixed left sidebar rail with hover flyout menus
   if (showDesktopSidebar) {
     return <DesktopSidebarRail state={state} navigation={navigation} role={role} />;
   }
@@ -1447,6 +1776,37 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     textAlign: 'center',
     letterSpacing: -0.1,
+  },
+
+  // Hover Flyout Popover
+  flyoutBridgeWrap: {
+    paddingLeft: 8,
+    paddingRight: 4,
+    paddingVertical: 2,
+  },
+  flyoutCard: {
+    minWidth: 232,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+  },
+  flyoutItem: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    justifyContent: 'center',
+  },
+  flyoutItemTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    lineHeight: 20,
+    letterSpacing: -0.1,
+  },
+  flyoutDivider: {
+    height: 1,
+    marginVertical: 6,
+    marginHorizontal: 10,
   },
 
   // Mobile / Tablet / Native Floating Tab Bar (UNCHANGED)
