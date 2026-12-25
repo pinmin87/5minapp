@@ -1,4 +1,4 @@
-// components/ads/AdPlacements.tsx (Fixed 5-Slide Sellable Hero Banner Carousel + Fiverr Editorial UI + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
+// components/ads/AdPlacements.tsx (Fiverr Web Typography + Upwork Web UI/UX — Fixed 5-Slide Sellable Hero Banner Carousel + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -16,6 +16,12 @@ import {
   View,
 } from 'react-native';
 import { useResponsiveUI, useTheme } from '../../theme';
+
+// Fiverr Web typography stack (Plus Jakarta Sans matches proprietary Macan; Helvetica Neue is Fiverr's fallback)
+const FONT_FIVERR = Platform.select({
+  web: '"Plus Jakarta Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  default: undefined,
+});
 
 export const MAX_HERO_SLIDES = 5;
 const AUTO_PLAY_MS = 5500;
@@ -175,6 +181,7 @@ const getSlideWebGradient = (variant: SlideVariant) => {
   } as any;
 };
 
+// Matches Fiverr's classic Domaine Display italic accent on hero headlines
 const serifAccentFont = Platform.select({
   web: { fontFamily: 'Georgia, "Times New Roman", serif' } as any,
   ios: { fontFamily: 'Georgia' },
@@ -404,7 +411,7 @@ export function RegionalHeroBannerCarousel({
 
   const isWide = cardWidth >= 820;
   const isMedium = cardWidth >= 600 && cardWidth < 820;
-  const bannerHeight = isWide ? 328 : isMedium ? 286 : 228;
+  const bannerHeight = isWide ? 336 : isMedium ? 290 : 236;
 
   const scrollRef = useRef<ScrollView>(null);
   const progressAnim = useRef(new Animated.Value(0)).current;
@@ -836,7 +843,7 @@ export function RegionalHeroBannerCarousel({
   );
 }
 
-// 3. Local Featured Providers Carousel (Light / Dark Mode Adaptive)
+// 3. Local Featured Providers Carousel (Fiverr Web H2 + Upwork Card Spacing, Light/Dark Adaptive)
 export function LocalFeaturedProvidersCarousel({
   ads,
   selectedState,
@@ -845,6 +852,8 @@ export function LocalFeaturedProvidersCarousel({
   selectedState?: string;
 }) {
   const { colors, isDark } = useTheme();
+  const { width: rawWidth } = useWindowDimensions();
+  const isWideDesktop = (rawWidth > 0 ? rawWidth : 390) >= 1024;
 
   const featuredAds = ads.filter((a) => {
     if (a.ad_slot !== 'featured_strip' || !a.is_active) return false;
@@ -860,12 +869,23 @@ export function LocalFeaturedProvidersCarousel({
 
   return (
     <View style={styles.featuredSection}>
-      <View style={styles.sectionHeaderRow}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Featured Local Providers</Text>
+      <View style={[styles.sectionHeaderRow, isWideDesktop && styles.sectionHeaderRowDesktop]}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            isWideDesktop && styles.sectionTitleDesktop,
+            { color: isDark ? colors.text : '#18181B' },
+          ]}
+        >
+          Featured Local Providers
+        </Text>
         <Text
           style={[
             styles.sectionTag,
-            { color: colors.textSecondary, backgroundColor: colors.surfaceMuted },
+            {
+              color: isDark ? colors.textSecondary : '#62646A',
+              backgroundColor: isDark ? colors.surfaceMuted : '#F3F4F6',
+            },
           ]}
         >
           SPONSORED
@@ -875,7 +895,7 @@ export function LocalFeaturedProvidersCarousel({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 12, paddingRight: 20 }}
+        contentContainerStyle={{ gap: 16, paddingRight: 20, paddingVertical: 2 }}
       >
         {featuredAds.map((ad) => {
           const hasWa = !!ad.is_subscribed && !!(ad.whatsapp_number || '').trim();
@@ -884,10 +904,12 @@ export function LocalFeaturedProvidersCarousel({
               key={ad.id}
               style={[
                 styles.featCard,
-                { backgroundColor: colors.surface, borderColor: colors.brand },
+                { backgroundColor: isDark ? colors.surface : '#FFFFFF', borderColor: colors.brand },
+                !isDark && styles.featCardShadow,
               ]}
             >
               <TouchableOpacity
+                activeOpacity={0.8}
                 style={styles.featTop}
                 onPress={() =>
                   router.push({ pathname: '/public-profile', params: { id: ad.seller_id } })
@@ -903,18 +925,21 @@ export function LocalFeaturedProvidersCarousel({
                     ]}
                   >
                     <Text
-                      style={[styles.featInitial, { color: isDark ? colors.brand : '#1E1E1E' }]}
+                      style={[styles.featInitial, { color: isDark ? colors.brand : '#18181B' }]}
                     >
                       {(ad.seller_name || 'P').charAt(0).toUpperCase()}
                     </Text>
                   </View>
                 )}
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.featName, { color: colors.text }]} numberOfLines={1}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={[styles.featName, { color: isDark ? colors.text : '#18181B' }]}
+                    numberOfLines={1}
+                  >
                     {ad.seller_name}
                   </Text>
                   <Text
-                    style={[styles.featState, { color: colors.textSecondary }]}
+                    style={[styles.featState, { color: isDark ? colors.textSecondary : '#62646A' }]}
                     numberOfLines={1}
                   >
                     📍 {ad.target_state || 'Verified'}
@@ -923,12 +948,16 @@ export function LocalFeaturedProvidersCarousel({
                 </View>
               </TouchableOpacity>
 
-              <Text style={[styles.featHeadline, { color: colors.textSecondary }]} numberOfLines={2}>
+              <Text
+                style={[styles.featHeadline, { color: isDark ? colors.textSecondary : '#62646A' }]}
+                numberOfLines={2}
+              >
                 {ad.headline}
               </Text>
 
               {hasWa ? (
                 <TouchableOpacity
+                  activeOpacity={0.85}
                   style={styles.waBtn}
                   onPress={() => openWhatsApp(ad.whatsapp_number, ad.seller_name)}
                 >
@@ -936,6 +965,7 @@ export function LocalFeaturedProvidersCarousel({
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
+                  activeOpacity={0.85}
                   style={styles.profileBtn}
                   onPress={() =>
                     router.push({ pathname: '/public-profile', params: { id: ad.seller_id } })
@@ -959,11 +989,15 @@ export function LocalFeaturedProvidersCarousel({
           activeOpacity={0.85}
           onPress={navigateToAdsBoost}
         >
-          <Text style={styles.slotBadgeMini}>OPEN SLOT</Text>
-          <Text style={[styles.slotCardTitle, { color: colors.text }]}>Feature Your Brand Here</Text>
-          <Text style={[styles.slotCardDesc, { color: colors.textSecondary }]}>
-            Show your logo, coverage area & WhatsApp button to local buyers.
-          </Text>
+          <View>
+            <Text style={styles.slotBadgeMini}>OPEN SLOT</Text>
+            <Text style={[styles.slotCardTitle, { color: isDark ? colors.text : '#18181B' }]}>
+              Feature Your Brand Here
+            </Text>
+            <Text style={[styles.slotCardDesc, { color: isDark ? colors.textSecondary : '#62646A' }]}>
+              Show your logo, coverage area & WhatsApp button to local buyers.
+            </Text>
+          </View>
           <View style={styles.slotCardBtn}>
             <Text style={styles.slotCardBtnTxt}>Get Featured →</Text>
           </View>
@@ -973,7 +1007,7 @@ export function LocalFeaturedProvidersCarousel({
   );
 }
 
-// 4. Urgent Job Lead Direct Push Banner (Light / Dark Mode Adaptive)
+// 4. Urgent Job Lead Direct Push Banner (Fiverr Web Typography, Light/Dark Adaptive)
 export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
   const { colors, isDark } = useTheme();
 
@@ -991,14 +1025,14 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: 8,
+          marginBottom: 10,
         }}
       >
-        <Text style={[styles.urgentHeader, { color: colors.textSecondary }]}>
+        <Text style={[styles.urgentHeader, { color: isDark ? colors.textSecondary : '#62646A' }]}>
           Priority Urgent-Response Providers
         </Text>
-        <TouchableOpacity onPress={navigateToAdsBoost}>
-          <Text style={[styles.pushLinkTxt, { color: isDark ? colors.brand : '#D97706' }]}>
+        <TouchableOpacity activeOpacity={0.75} onPress={navigateToAdsBoost}>
+          <Text style={[styles.pushLinkTxt, { color: isDark ? colors.brand : '#A16207' }]}>
             Boost Lead →
           </Text>
         </TouchableOpacity>
@@ -1006,6 +1040,7 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
 
       {urgentAds.length === 0 ? (
         <TouchableOpacity
+          activeOpacity={0.85}
           style={[
             styles.urgentSlotCard,
             {
@@ -1015,10 +1050,10 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
           ]}
           onPress={navigateToAdsBoost}
         >
-          <Text style={[styles.urgentSlotTxt, { color: colors.text }]}>
+          <Text style={[styles.urgentSlotTxt, { color: isDark ? colors.text : '#18181B' }]}>
             ⚡ Pin your business at the top of urgent job leads
           </Text>
-          <Text style={[styles.urgentArrow, { color: isDark ? colors.brand : '#1E1E1E' }]}>
+          <Text style={[styles.urgentArrow, { color: isDark ? colors.brand : '#18181B' }]}>
             Boost →
           </Text>
         </TouchableOpacity>
@@ -1026,6 +1061,7 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
         urgentAds.map((ad) => (
           <TouchableOpacity
             key={ad.id}
+            activeOpacity={0.85}
             style={[
               styles.urgentCard,
               {
@@ -1037,18 +1073,23 @@ export function UrgentLeadDirectPushList({ ads }: { ads: any[] }) {
               router.push({ pathname: '/public-profile', params: { id: ad.seller_id } })
             }
           >
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <Text style={[styles.urgentName, { color: colors.text }]}>{ad.seller_name}</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <Text style={[styles.urgentName, { color: isDark ? colors.text : '#18181B' }]}>
+                  {ad.seller_name}
+                </Text>
                 <View style={styles.urgentBadge}>
                   <Text style={styles.urgentBadgeTxt}>URGENT PUSH</Text>
                 </View>
               </View>
-              <Text style={[styles.urgentSub, { color: colors.textSecondary }]} numberOfLines={1}>
+              <Text
+                style={[styles.urgentSub, { color: isDark ? colors.textSecondary : '#62646A' }]}
+                numberOfLines={1}
+              >
                 📍 {ad.target_state} · {ad.headline}
               </Text>
             </View>
-            <Text style={[styles.urgentArrow, { color: isDark ? colors.brand : '#1E1E1E' }]}>
+            <Text style={[styles.urgentArrow, { color: isDark ? colors.brand : '#18181B' }]}>
               View →
             </Text>
           </TouchableOpacity>
@@ -1151,30 +1192,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDCB02',
   },
   eyebrowTxt: {
-    fontSize: 10,
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
     fontWeight: '700',
     color: '#E4E4E7',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
   },
 
   editorialHeading: {
-    fontSize: 23,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 24,
+    fontWeight: '700',
     color: '#FFFFFF',
-    lineHeight: 29,
+    lineHeight: 30,
     letterSpacing: -0.5,
     marginBottom: 8,
   },
   editorialHeadingMedium: {
-    fontSize: 32,
-    lineHeight: 38,
+    fontSize: 34,
+    lineHeight: 40,
     letterSpacing: -0.7,
     marginBottom: 10,
   },
   editorialHeadingWide: {
-    fontSize: 40,
-    lineHeight: 47,
-    letterSpacing: -1,
+    fontSize: 44,
+    lineHeight: 50,
+    letterSpacing: -1.0,
     marginBottom: 12,
   },
   editorialHeadingAccent: {
@@ -1184,16 +1227,17 @@ const styles = StyleSheet.create({
   },
 
   editorialSub: {
-    fontSize: 12.5,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
     color: '#D4D4D8',
     fontWeight: '400',
-    lineHeight: 18,
+    lineHeight: 20,
     marginBottom: 16,
-    maxWidth: 490,
+    maxWidth: 500,
   },
   editorialSubWide: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 24,
     marginBottom: 22,
   },
 
@@ -1205,24 +1249,28 @@ const styles = StyleSheet.create({
   },
   primaryCtaBtn: {
     backgroundColor: '#FDCB02',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   primaryCtaTxt: {
-    fontSize: 13.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
     color: '#18181B',
     letterSpacing: -0.1,
   },
   secondaryLinkBtn: {
     paddingVertical: 6,
     paddingHorizontal: 4,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   secondaryLinkTxt: {
-    fontSize: 13,
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
     fontWeight: '600',
     color: '#E4E4E7',
   },
@@ -1280,14 +1328,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#22C55E',
   },
   liveChipTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#86EFAC',
     letterSpacing: 0.4,
   },
   showcaseMetaMuted: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 12,
+    fontWeight: '500',
     color: '#A1A1AA',
   },
   miniBannerPreview: {
@@ -1299,15 +1349,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   miniBannerTag: {
-    fontSize: 8.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 9,
+    fontWeight: '700',
     color: '#FDCB02',
     letterSpacing: 0.5,
     marginBottom: 2,
   },
   miniBannerTitle: {
-    fontSize: 14.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 15,
+    fontWeight: '700',
     color: '#FFFFFF',
     marginBottom: 7,
   },
@@ -1329,14 +1381,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   showcasePriceLabel: {
-    fontSize: 8.5,
+    fontFamily: FONT_FIVERR,
+    fontSize: 9,
     fontWeight: '700',
     color: '#A1A1AA',
     letterSpacing: 0.5,
   },
   showcasePriceVal: {
+    fontFamily: FONT_FIVERR,
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     marginTop: 1,
   },
@@ -1347,8 +1401,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   showcasePillStaticTxt: {
-    fontSize: 10.5,
-    fontWeight: '700',
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '600',
     color: '#F4F4F5',
   },
 
@@ -1367,13 +1422,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   mockAvatarTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '800',
     color: '#18181B',
   },
   mockProName: {
-    fontSize: 13.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   mockProSubRow: {
@@ -1383,12 +1440,15 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   mockProRating: {
+    fontFamily: FONT_FIVERR,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FDCB02',
   },
   mockProLoc: {
+    fontFamily: FONT_FIVERR,
     fontSize: 11,
+    fontWeight: '400',
     color: '#A1A1AA',
   },
   mockVerifiedBadge: {
@@ -1400,8 +1460,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   mockVerifiedTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#86EFAC',
   },
   mockTagsRow: {
@@ -1419,8 +1480,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   mockTagTxt: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 10.5,
+    fontWeight: '500',
     color: '#E4E4E7',
   },
   mockFooterDivider: {
@@ -1435,19 +1497,23 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   mockWaPillTxt: {
-    fontSize: 10.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '700',
     color: '#FFFFFF',
   },
 
   mockJobTitle: {
+    fontFamily: FONT_FIVERR,
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
     marginBottom: 4,
   },
   mockJobMeta: {
-    fontSize: 11,
+    fontFamily: FONT_FIVERR,
+    fontSize: 11.5,
+    fontWeight: '400',
     color: '#A1A1AA',
     marginBottom: 12,
   },
@@ -1472,8 +1538,9 @@ const styles = StyleSheet.create({
     borderColor: '#1E1E23',
   },
   mockQuotesTxt: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontFamily: FONT_FIVERR,
+    fontSize: 11.5,
+    fontWeight: '600',
     color: '#E4E4E7',
   },
 
@@ -1484,8 +1551,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   proCrownChipTxt: {
+    fontFamily: FONT_FIVERR,
     fontSize: 9.5,
-    fontWeight: '900',
+    fontWeight: '800',
     color: '#18181B',
     letterSpacing: 0.4,
   },
@@ -1494,8 +1562,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   proPerkItemMini: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontFamily: FONT_FIVERR,
+    fontSize: 12,
+    fontWeight: '500',
     color: '#E4E4E7',
   },
 
@@ -1514,8 +1583,9 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   floatingChipTxt: {
-    fontSize: 10.5,
-    fontWeight: '700',
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '600',
     color: '#F4F4F5',
   },
   floatingChipTopLeft: {
@@ -1563,8 +1633,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sponsorPhotoInitial: {
+    fontFamily: FONT_FIVERR,
     fontSize: 58,
-    fontWeight: '900',
+    fontWeight: '800',
     color: '#FDCB02',
   },
   sponsorFloatingTag: {
@@ -1596,8 +1667,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.16)',
   },
   topLeftSponsoredTxt: {
-    fontSize: 10.5,
-    fontWeight: '700',
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '600',
     color: '#F4F4F5',
     letterSpacing: 0.2,
   },
@@ -1606,9 +1678,9 @@ const styles = StyleSheet.create({
     bottom: 14,
     right: 16,
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 999,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -1616,8 +1688,9 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   bottomRightFloatingCtaTxt: {
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
     color: '#18181B',
   },
 
@@ -1643,6 +1716,7 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 3,
     overflow: 'hidden',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   dotActiveTrack: {
     width: 28,
@@ -1658,47 +1732,115 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.55)',
   },
 
-  // 3. Featured Local Providers (preserved)
-  featuredSection: { marginBottom: 20 },
+  // 3. Featured Local Providers (Aligned to Fiverr Web H2 + Upwork spacing)
+  featuredSection: {
+    marginTop: 8,
+    marginBottom: 40,
+  },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    gap: 12,
+    marginBottom: 18,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '900' },
-  sectionTag: { fontSize: 10, fontWeight: '900', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  sectionHeaderRowDesktop: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    lineHeight: 30,
+  },
+  sectionTitleDesktop: {
+    fontSize: 32,
+    letterSpacing: -0.5,
+    lineHeight: 38,
+  },
+  sectionTag: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    lineHeight: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
   featCard: {
-    width: 210,
-    borderRadius: 12,
-    padding: 14,
+    width: 236,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1.5,
+    justifyContent: 'space-between',
+  },
+  featCardShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   featSlotCard: {
-    width: 200,
-    borderRadius: 12,
-    padding: 14,
+    width: 236,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     justifyContent: 'space-between',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   slotBadgeMini: {
     alignSelf: 'flex-start',
-    backgroundColor: '#1E1E1E',
+    backgroundColor: '#18181B',
     color: '#FDCB02',
-    fontSize: 9,
-    fontWeight: '900',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 4,
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  slotCardTitle: { fontSize: 14, fontWeight: '900', marginBottom: 4 },
-  slotCardDesc: { fontSize: 11, lineHeight: 16, marginBottom: 12 },
-  slotCardBtn: { backgroundColor: '#FDCB02', paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
-  slotCardBtnTxt: { fontSize: 11, fontWeight: '900', color: '#1E1E1E' },
-  featTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  slotCardTitle: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
+    letterSpacing: -0.1,
+    marginBottom: 6,
+  },
+  slotCardDesc: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 20,
+    marginBottom: 14,
+  },
+  slotCardBtn: {
+    backgroundColor: '#FDCB02',
+    paddingVertical: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  slotCardBtnTxt: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#18181B',
+  },
+  featTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
   featAvatar: { width: 44, height: 44, borderRadius: 22 },
   featAvatarFallback: {
     width: 44,
@@ -1708,41 +1850,139 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
   },
-  featInitial: { fontSize: 16, fontWeight: '900' },
-  featName: { fontSize: 13, fontWeight: '900' },
-  featState: { fontSize: 11, marginTop: 1 },
-  featRating: { fontSize: 11, fontWeight: '800', color: '#D97706', marginTop: 1 },
-  featHeadline: { fontSize: 11, lineHeight: 16, height: 32, marginBottom: 10 },
-  waBtn: { backgroundColor: '#25D366', paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
-  waBtnTxt: { color: '#FFF', fontSize: 11, fontWeight: '900' },
-  profileBtn: { backgroundColor: '#FDCB02', paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
-  profileBtnTxt: { color: '#1E1E1E', fontSize: 11, fontWeight: '900' },
+  featInitial: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  featName: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 20,
+    letterSpacing: -0.1,
+  },
+  featState: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 12,
+    fontWeight: '400',
+    lineHeight: 16,
+    marginTop: 1,
+  },
+  featRating: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    color: '#D97706',
+    marginTop: 2,
+  },
+  featHeadline: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 20,
+    height: 40,
+    marginBottom: 14,
+  },
+  waBtn: {
+    backgroundColor: '#25D366',
+    paddingVertical: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  waBtnTxt: {
+    fontFamily: FONT_FIVERR,
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  profileBtn: {
+    backgroundColor: '#FDCB02',
+    paddingVertical: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  profileBtnTxt: {
+    fontFamily: FONT_FIVERR,
+    color: '#18181B',
+    fontSize: 14,
+    fontWeight: '700',
+  },
 
-  // 4. Urgent Lead Direct Push (preserved)
-  urgentWrap: { marginBottom: 16 },
-  urgentHeader: { fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
-  pushLinkTxt: { fontSize: 11, fontWeight: '800', textDecorationLine: 'underline' },
+  // 4. Urgent Lead Direct Push
+  urgentWrap: { marginBottom: 20 },
+  urgentHeader: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  pushLinkTxt: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
   urgentSlotCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 14,
+    padding: 14,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
-  urgentSlotTxt: { fontSize: 12, fontWeight: '700', flex: 1, paddingRight: 8 },
+  urgentSlotTxt: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 20,
+    flex: 1,
+    paddingRight: 8,
+  },
   urgentCard: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
-  urgentName: { fontSize: 14, fontWeight: '900' },
-  urgentBadge: { backgroundColor: '#1E1E1E', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  urgentBadgeTxt: { fontSize: 9, fontWeight: '900', color: '#FDCB02' },
-  urgentSub: { fontSize: 12 },
-  urgentArrow: { fontSize: 12, fontWeight: '900' },
+  urgentName: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
+  },
+  urgentBadge: {
+    backgroundColor: '#18181B',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  urgentBadgeTxt: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FDCB02',
+    letterSpacing: 0.3,
+  },
+  urgentSub: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 20,
+  },
+  urgentArrow: {
+    fontFamily: FONT_FIVERR,
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });
