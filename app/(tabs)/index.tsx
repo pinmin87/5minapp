@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with Standalone For Clients, For Providers & Resources Routes)
+// app/(tabs)/index.tsx (Hero Banner -> Featured Local Providers -> Upwork-Style All 15 Categories Grid -> How It Works -> Upwork-Style Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer with All 4 Columns Linked)
 import { router } from 'expo-router';
 import { createElement, useCallback, useEffect, useState } from 'react';
 import {
@@ -151,7 +151,7 @@ const PLAN_FEATURES = {
   ],
 };
 
-// Web-only footer column skeleton (independent routes)
+// Web-only footer columns (all standalone routes)
 const WEB_FOOTER_COLUMNS: {
   title: string;
   items: { label: string; route?: string; params?: Record<string, string> }[];
@@ -176,7 +176,14 @@ const WEB_FOOTER_COLUMNS: {
     title: 'Resources',
     items: [{ label: 'Help & support', route: '/help-and-support' }],
   },
-  { title: 'Company', items: [] },
+  {
+    title: 'Company',
+    items: [
+      { label: 'About us', route: '/about-us' },
+      { label: 'Contact us', route: '/contact-us' },
+      { label: 'Trust, safety & security', route: '/trust-safety' },
+    ],
+  },
 ];
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
