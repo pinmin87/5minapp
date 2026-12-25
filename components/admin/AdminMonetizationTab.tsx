@@ -1,4 +1,4 @@
-// components/admin/AdminMonetizationTab.tsx (Simple English Labels + Fixed Web Image Lightbox & Error Diagnostics + Split-Ready mode="ads"|"prices"|"all" + Clickable Seller Names)
+// components/admin/AdminMonetizationTab.tsx (Search Banner Placement Labels & Quick Jump + Simple English Labels + Fixed Web Image Lightbox & Error Diagnostics + Split-Ready mode="ads"|"prices"|"all" + Clickable Seller Names)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -34,7 +34,7 @@ type SubFilterKey = 'all' | 'pending' | 'active' | 'history';
 type AdFilterKey = 'all' | 'review' | 'live' | 'paused' | 'expired' | 'rejected';
 
 const AD_SLOT_TABS: { key: AdSlotKey; label: string; shortDesc: string }[] = [
-  { key: 'hero_banner', label: 'Top Banner', shortDesc: 'Home top 5 slots (1440 × 540)' },
+  { key: 'hero_banner', label: 'Search Banner', shortDesc: 'Search page top 5 slots (above search bar · 1440 × 540)' },
   { key: 'featured_strip', label: 'Featured', shortDesc: 'Home featured providers row' },
   { key: 'urgent_lead', label: 'Urgent', shortDesc: 'Job board top strip' },
   { key: 'category_top', label: 'Category', shortDesc: 'Category & area top list' },
@@ -300,7 +300,7 @@ export default function AdminMonetizationTab({
     ) {
       showBanner?.(
         'error',
-        `All ${MAX_HERO_SLIDES} Top Banner slots are full. Turn off one banner first.`
+        `All ${MAX_HERO_SLIDES} Search Banner slots are full. Turn off one banner first.`
       );
       return;
     }
@@ -480,7 +480,7 @@ export default function AdminMonetizationTab({
     if (nextActive && ad.ad_slot === 'hero_banner' && liveHeroAdsCount >= MAX_HERO_SLIDES) {
       showBanner?.(
         'error',
-        `All ${MAX_HERO_SLIDES} Top Banner slots are full. Turn off another banner first.`
+        `All ${MAX_HERO_SLIDES} Search Banner slots are full. Turn off another banner first.`
       );
       return;
     }
@@ -1013,20 +1013,23 @@ export default function AdminMonetizationTab({
               )}
             </View>
             {isHero ? (
-              <View style={styles.heroCapCountRow}>
-                <Text style={styles.stripBigVal}>
-                  {liveHeroAdsCount}{' '}
-                  <Text style={styles.stripSubVal}>/ {MAX_HERO_SLIDES} live</Text>
-                </Text>
-                <View style={styles.slotBarsRow}>
-                  {Array.from({ length: MAX_HERO_SLIDES }).map((_, idx) => (
-                    <View
-                      key={`bar_${idx}`}
-                      style={[styles.slotBarSeg, idx < liveHeroAdsCount && styles.slotBarSegFilled]}
-                    />
-                  ))}
+              <>
+                <View style={styles.heroCapCountRow}>
+                  <Text style={styles.stripBigVal}>
+                    {liveHeroAdsCount}{' '}
+                    <Text style={styles.stripSubVal}>/ {MAX_HERO_SLIDES} live</Text>
+                  </Text>
+                  <View style={styles.slotBarsRow}>
+                    {Array.from({ length: MAX_HERO_SLIDES }).map((_, idx) => (
+                      <View
+                        key={`bar_${idx}`}
+                        style={[styles.slotBarSeg, idx < liveHeroAdsCount && styles.slotBarSegFilled]}
+                      />
+                    ))}
+                  </View>
                 </View>
-              </View>
+                <Text style={styles.stripHintDesc}>{meta.shortDesc}</Text>
+              </>
             ) : (
               <Text style={styles.stripBigVal}>
                 {stats.liveAds.length}{' '}
@@ -1089,9 +1092,20 @@ export default function AdminMonetizationTab({
               </TouchableOpacity>
             ))}
           </ScrollView>
-          <TouchableOpacity onPress={loadMonetization} style={styles.refreshBtn}>
-            <Text style={styles.refreshLink}>↻ Refresh</Text>
-          </TouchableOpacity>
+          <View style={styles.toolbarRightActions}>
+            {isHero && (
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => router.push('/(tabs)/search')}
+                style={styles.refreshBtn}
+              >
+                <Text style={styles.viewSearchLink}>View Search ↗</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={loadMonetization} style={styles.refreshBtn}>
+              <Text style={styles.refreshLink}>↻ Refresh</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {!hasAnyVisible ? (
@@ -1370,8 +1384,8 @@ export default function AdminMonetizationTab({
       <Text style={styles.secHead}>3. Ad Prices (MYR)</Text>
       <View style={styles.box}>
         {[
-          { key: 'ad_hero_weekly_myr', label: 'Top Banner - Weekly (MYR)' },
-          { key: 'ad_hero_monthly_myr', label: 'Top Banner - Monthly (MYR)' },
+          { key: 'ad_hero_weekly_myr', label: 'Search Top Banner - Weekly (MYR)' },
+          { key: 'ad_hero_monthly_myr', label: 'Search Top Banner - Monthly (MYR)' },
           { key: 'ad_category_weekly_myr', label: 'Category - Weekly (MYR)' },
           { key: 'ad_category_monthly_myr', label: 'Category - Monthly (MYR)' },
           { key: 'ad_featured_weekly_myr', label: 'Featured - Weekly (MYR)' },
@@ -1673,6 +1687,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#A1A1AA',
   },
+  stripHintDesc: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#A1A1AA',
+    marginTop: 1,
+  },
   stripMetricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1720,6 +1740,12 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 10,
   },
+  toolbarRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 0,
+  },
   chipRow: { gap: 6, alignItems: 'center' },
   filterChip: {
     paddingHorizontal: 10,
@@ -1735,7 +1761,17 @@ const styles = StyleSheet.create({
   },
   filterChipTxt: { fontSize: 11, fontWeight: '700', color: '#475569' },
   filterChipTxtActive: { color: '#18181B', fontWeight: '800' },
-  refreshBtn: { paddingHorizontal: 4, paddingVertical: 4 },
+  refreshBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  viewSearchLink: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#18181B',
+    textDecorationLine: 'underline',
+  },
   refreshLink: { fontSize: 11.5, fontWeight: '700', color: '#475569' },
 
   groupBlock: { marginBottom: 14 },

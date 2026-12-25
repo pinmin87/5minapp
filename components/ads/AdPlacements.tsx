@@ -1,4 +1,4 @@
-// components/ads/AdPlacements.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Fixed 5-Slide Sellable Hero Banner Carousel + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
+// components/ads/AdPlacements.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Fixed 5-Slide Sellable Search Hero Banner Carousel + Container-Width Adaptive + No Arrows + Animated Progress Dots + Featured & Urgent Ads)
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -61,7 +61,7 @@ const PLATFORM_DEFAULT_HERO_SLIDES = [
     titlePrefix: 'across ',
     titleAccent: 'Malaysia & SG.',
     headline:
-      'Showcase your brand on the 5minute Home screen and connect directly with ready-to-book local customers.',
+      'Showcase your brand at the top of the 5minute Search page and connect directly with ready-to-book local customers.',
     ctaText: 'Advertise here',
     secondaryText: 'View Pro plans →',
     secondaryRoute: '/upgrade-pro',
@@ -78,10 +78,10 @@ const PLATFORM_DEFAULT_HERO_SLIDES = [
     titleAccent: 'minutes.',
     headline:
       'Compare transparent fixed packages or connect directly with verified Pro specialists near you.',
-    ctaText: 'Explore services',
+    ctaText: 'Browse services',
     secondaryText: 'Post a job →',
     secondaryRoute: '/post-brief',
-    fallback_route: '/(tabs)/search',
+    fallback_route: '/service-list',
   },
   {
     id: 'platform_slot_post_job',
@@ -120,12 +120,12 @@ const PLATFORM_DEFAULT_HERO_SLIDES = [
     isPlatformSlide: true,
     isSellableSlot: true,
     variant: 'reserve' as SlideVariant,
-    badge: 'HOME HERO BANNER · AVAILABLE',
+    badge: 'SEARCH HERO BANNER · AVAILABLE',
     titleLine1: 'Put your banner',
     titlePrefix: 'front & ',
     titleAccent: 'center.',
     headline:
-      'Only 5 prime Home banner slots available. Upload a 1440 × 540 banner and reach buyers for 7 days.',
+      'Only 5 prime Search banner slots available. Upload a 1440 × 540 banner above the Search bar for 7 days.',
     ctaText: 'Book this slot',
     secondaryText: 'Manage ads →',
     secondaryRoute: '/my-ads',
@@ -208,7 +208,7 @@ function AdvertiseShowcaseVisual({
 
         <View style={styles.miniBannerPreview}>
           <Text style={styles.miniBannerTag}>
-            {isReserve ? '1440 × 540 PX · 8:3' : 'HOME & JOB BOARD'}
+            {isReserve ? '1440 × 540 PX · 8:3' : 'SEARCH & JOB BOARD'}
           </Text>
           <Text style={styles.miniBannerTitle}>
             {isReserve ? 'Upload Your Banner' : 'Your Brand Here'}
@@ -221,7 +221,7 @@ function AdvertiseShowcaseVisual({
         <View style={styles.showcaseFooterRow}>
           <View>
             <Text style={styles.showcasePriceLabel}>
-              {isReserve ? 'TOP HOME BANNER' : 'BOOST FROM'}
+              {isReserve ? 'TOP SEARCH BANNER' : 'BOOST FROM'}
             </Text>
             <Text style={styles.showcasePriceVal}>{isReserve ? 'MYR 99' : 'MYR 29'}</Text>
           </View>
@@ -384,7 +384,7 @@ function GoProShowcaseVisual() {
   );
 }
 
-// 1. Regional Home Hero Banner (centered rounded 5-slide carousel, no arrows)
+// 1. Regional Search Hero Banner (centered rounded 5-slide carousel above Search bar, no arrows)
 export function RegionalHeroBannerCarousel({
   ads,
   selectedState,
@@ -398,10 +398,13 @@ export function RegionalHeroBannerCarousel({
   const { isDark } = useTheme();
   const { containerMaxWidth } = useResponsiveUI();
 
+  const [measuredOuterWidth, setMeasuredOuterWidth] = useState(0);
+
   const viewportWidth = rawWidth > 0 ? rawWidth : 390;
+  const availableWidth = measuredOuterWidth > 0 ? measuredOuterWidth : viewportWidth;
   const maxOuter = containerMaxWidth || 1200;
   const sidePad = 16;
-  const cardWidth = Math.max(280, Math.min(viewportWidth, maxOuter) - sidePad * 2);
+  const cardWidth = Math.max(280, Math.min(availableWidth, maxOuter) - sidePad * 2);
 
   const isWide = cardWidth >= 820;
   const isMedium = cardWidth >= 600 && cardWidth < 820;
@@ -411,6 +414,13 @@ export function RegionalHeroBannerCarousel({
   const progressAnim = useRef(new Animated.Value(0)).current;
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+
+  const handleOuterLayout = (e: any) => {
+    const w = Math.round(e?.nativeEvent?.layout?.width || 0);
+    if (w > 0 && Math.abs(w - measuredOuterWidth) > 1) {
+      setMeasuredOuterWidth(w);
+    }
+  };
 
   const heroAds = ads
     .filter((a) => {
@@ -447,7 +457,7 @@ export function RegionalHeroBannerCarousel({
     }
   }, [carouselSlides.length, activeIndex]);
 
-  // Keep scroll offset aligned when resizing browser window
+  // Keep scroll offset aligned when resizing browser window or container
   useEffect(() => {
     scrollRef.current?.scrollTo({ x: activeIndex * cardWidth, animated: false });
   }, [cardWidth]);
@@ -525,7 +535,10 @@ export function RegionalHeroBannerCarousel({
 
   if (loading && ads.length === 0) {
     return (
-      <View style={[styles.outerWrap, { paddingHorizontal: sidePad, paddingTop: isWide ? 20 : 14 }]}>
+      <View
+        onLayout={handleOuterLayout}
+        style={[styles.outerWrap, { paddingHorizontal: sidePad, paddingTop: isWide ? 20 : 14 }]}
+      >
         <View style={[shellStyle, styles.skeletonCenter]}>
           <ActivityIndicator size="small" color="#FDCB02" />
         </View>
@@ -534,7 +547,10 @@ export function RegionalHeroBannerCarousel({
   }
 
   return (
-    <View style={[styles.outerWrap, { paddingHorizontal: sidePad, paddingTop: isWide ? 20 : 14 }]}>
+    <View
+      onLayout={handleOuterLayout}
+      style={[styles.outerWrap, { paddingHorizontal: sidePad, paddingTop: isWide ? 20 : 14 }]}
+    >
       <View style={shellStyle} {...webHoverProps}>
         <ScrollView
           ref={scrollRef}

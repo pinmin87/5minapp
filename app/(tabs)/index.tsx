@@ -1,7 +1,8 @@
-// app/(tabs)/index.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Web Header with Log in/Sign up -> Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+// app/(tabs)/index.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Web Header with Log in/Sign up -> Upwork-Style Video Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
 import { router } from 'expo-router';
-import { createElement, useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   RefreshControl,
@@ -13,10 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {
-  LocalFeaturedProvidersCarousel,
-  RegionalHeroBannerCarousel,
-} from '../../components/ads/AdPlacements';
+import { LocalFeaturedProvidersCarousel } from '../../components/ads/AdPlacements';
 import InstallPwaBanner from '../../components/InstallPwaBanner';
 import SubscribedProviderCard from '../../components/SubscribedProviderCard';
 import {
@@ -28,6 +26,43 @@ import {
 } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
 import { FONT_SANS, useResponsiveUI, useTheme } from '../../theme';
+
+// Home Hero Video config — paste your public .mp4 URL (e.g. Supabase Storage) when ready.
+// Recommended: 16:9 or 21:9 MP4 (H.264), 1080p or 720p, compressed to ~5–12 MB for instant autoplay.
+const HOME_HERO_VIDEO = {
+  videoUrl: '',
+  posterUrl: '',
+};
+
+type HeroVideoMode = 'hire' | 'work';
+
+const HERO_VIDEO_COPY: Record<
+  HeroVideoMode,
+  {
+    headlineLine1: string;
+    headlineLine2: string;
+    subtitle: string;
+    ctaLabel: string;
+    route: string;
+  }
+> = {
+  hire: {
+    headlineLine1: 'Get local work done',
+    headlineLine2: 'at the speed of 5minute',
+    subtitle:
+      'Hire trusted local pros with transparent upfront packages, or connect directly with verified specialists across Malaysia & Singapore.',
+    ctaLabel: 'Get started',
+    route: '/(tabs)/search',
+  },
+  work: {
+    headlineLine1: 'Grow your service',
+    headlineLine2: 'business on your terms',
+    subtitle:
+      'List your services for free, reach ready-to-book local customers, and turn profile views into direct WhatsApp inquiries.',
+    ctaLabel: 'Get started',
+    route: '/become-seller',
+  },
+};
 
 // Both Log in and Sign up route to the existing `app/auth.tsx`
 const AUTH_ROUTES = {
@@ -157,6 +192,388 @@ const writeCache = (key: string, data: any) => {
     } catch {}
   }
 };
+
+function ArrowRightIcon({ color = '#18181B', size = 16 }: { color?: string; size?: number }) {
+  if (Platform.OS !== 'web') {
+    return <Text style={{ color, fontSize: size, fontWeight: '600', lineHeight: size + 2 }}>→</Text>;
+  }
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 1.9,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flexShrink: 0 },
+    },
+    [
+      createElement('path' as any, { key: '1', d: 'M5 12h14' }),
+      createElement('path' as any, { key: '2', d: 'M13 6l6 6-6 6' }),
+    ]
+  );
+}
+
+function VolumeIcon({ muted, color = '#FFFFFF', size = 15 }: { muted: boolean; color?: string; size?: number }) {
+  if (Platform.OS !== 'web') return null;
+  return createElement(
+    'svg' as any,
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth: 1.8,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flexShrink: 0 },
+    },
+    muted
+      ? [
+          createElement('path' as any, { key: '1', d: 'M11 5L6 9H2v6h4l5 4V5z' }),
+          createElement('path' as any, { key: '2', d: 'M22 9l-6 6' }),
+          createElement('path' as any, { key: '3', d: 'M16 9l6 6' }),
+        ]
+      : [
+          createElement('path' as any, { key: '1', d: 'M11 5L6 9H2v6h4l5 4V5z' }),
+          createElement('path' as any, { key: '2', d: 'M15.5 8.5a5 5 0 0 1 0 7' }),
+          createElement('path' as any, { key: '3', d: 'M19 5a10 10 0 0 1 0 14' }),
+        ]
+  );
+}
+
+// Upwork-style Home Video Hero Banner (frosted Hire | Work toggle + headline + subtitle + glowing pill CTA)
+function HomeVideoHeroBanner({
+  isDark,
+  containerMaxWidth,
+}: {
+  isDark: boolean;
+  containerMaxWidth: number;
+}) {
+  const { width: rawWidth } = useWindowDimensions();
+  const [measuredOuterWidth, setMeasuredOuterWidth] = useState(0);
+  const [mode, setMode] = useState<HeroVideoMode>('hire');
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(true);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [ctaHovered, setCtaHovered] = useState(false);
+  const videoRef = useRef<any>(null);
+
+  const videoUrl = HOME_HERO_VIDEO.videoUrl.trim();
+  const posterUrl = HOME_HERO_VIDEO.posterUrl.trim();
+  const hasWebVideo = Platform.OS === 'web' && videoUrl.length > 0 && !videoFailed;
+
+  const viewportWidth = rawWidth > 0 ? rawWidth : 390;
+  const availableWidth = measuredOuterWidth > 0 ? measuredOuterWidth : viewportWidth;
+  const maxOuter = containerMaxWidth || 1200;
+  const sidePad = 16;
+  const cardWidth = Math.max(280, Math.min(availableWidth, maxOuter) - sidePad * 2);
+
+  const isWide = cardWidth >= 860;
+  const isMedium = cardWidth >= 600 && cardWidth < 860;
+  const bannerHeight = isWide ? 480 : isMedium ? 380 : 320;
+  const copy = HERO_VIDEO_COPY[mode];
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [videoUrl]);
+
+  // Ensure muted DOM property is set before autoplay on Safari / Chrome
+  useEffect(() => {
+    if (!hasWebVideo || !videoRef.current) return;
+    const el = videoRef.current;
+    el.muted = isMuted;
+    if (isPlaying && typeof el.play === 'function') {
+      el.play().catch(() => {
+        setIsPlaying(false);
+      });
+    } else if (!isPlaying && typeof el.pause === 'function') {
+      el.pause();
+    }
+  }, [hasWebVideo, isPlaying, isMuted]);
+
+  const handleOuterLayout = (e: any) => {
+    const w = Math.round(e?.nativeEvent?.layout?.width || 0);
+    if (w > 0 && Math.abs(w - measuredOuterWidth) > 1) {
+      setMeasuredOuterWidth(w);
+    }
+  };
+
+  const handleTogglePlay = () => {
+    if (!videoRef.current) return;
+    const next = !isPlaying;
+    setIsPlaying(next);
+    if (next) {
+      videoRef.current.play?.().catch(() => setIsPlaying(false));
+    } else {
+      videoRef.current.pause?.();
+    }
+  };
+
+  const handleToggleMute = () => {
+    if (!videoRef.current) return;
+    const next = !isMuted;
+    videoRef.current.muted = next;
+    setIsMuted(next);
+  };
+
+  return (
+    <View
+      onLayout={handleOuterLayout}
+      style={[
+        styles.heroVidOuter,
+        {
+          paddingHorizontal: sidePad,
+          paddingTop: isWide ? 22 : 14,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.heroVidCard,
+          {
+            width: cardWidth,
+            height: bannerHeight,
+            borderRadius: isWide ? 24 : 18,
+            borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(24,24,27,0.08)',
+          },
+          !isDark && styles.heroVidShadowLight,
+          Platform.OS === 'web'
+            ? ({
+                backgroundImage:
+                  'radial-gradient(circle at 78% 36%, rgba(253, 203, 2, 0.18) 0%, transparent 48%), radial-gradient(circle at 20% 82%, rgba(253, 203, 2, 0.08) 0%, transparent 45%), linear-gradient(125deg, #0D0D10 0%, #17171C 52%, #231F16 100%)',
+              } as any)
+            : null,
+        ]}
+      >
+        {/* Background Media Layer: HTML5 Video on Web -> Poster Image -> Sleek Editorial Dark Gradient */}
+        {hasWebVideo ? (
+          createElement('video' as any, {
+            ref: videoRef,
+            src: videoUrl,
+            poster: posterUrl || undefined,
+            autoPlay: true,
+            muted: true,
+            loop: true,
+            playsInline: true,
+            preload: 'metadata',
+            onError: () => setVideoFailed(true),
+            style: {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              zIndex: 0,
+              pointerEvents: 'none',
+            },
+          })
+        ) : posterUrl ? (
+          <Image source={{ uri: posterUrl }} style={styles.heroVidPosterImg} resizeMode="cover" />
+        ) : (
+          <>
+            <View pointerEvents="none" style={styles.heroVidGlowTopRight} />
+            <View pointerEvents="none" style={styles.heroVidGlowBottomLeft} />
+            {Platform.OS === 'web' ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFillObject,
+                  {
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
+                    backgroundSize: '40px 40px',
+                    zIndex: 0,
+                  } as any,
+                ]}
+              />
+            ) : null}
+          </>
+        )}
+
+        {/* Readability Scrim (keeps left-aligned typography crisp over bright footage) */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.heroVidScrim,
+            Platform.OS === 'web'
+              ? ({
+                  backgroundColor: 'transparent',
+                  backgroundImage:
+                    'linear-gradient(90deg, rgba(10, 10, 12, 0.78) 0%, rgba(10, 10, 12, 0.56) 46%, rgba(10, 10, 12, 0.22) 100%), linear-gradient(180deg, rgba(10, 10, 12, 0.36) 0%, transparent 32%, rgba(10, 10, 12, 0.42) 100%)',
+                } as any)
+              : null,
+          ]}
+        />
+
+        {/* Foreground Editorial Copy */}
+        <View
+          style={[
+            styles.heroVidContent,
+            isWide
+              ? styles.heroVidContentWide
+              : isMedium
+              ? styles.heroVidContentMedium
+              : styles.heroVidContentMobile,
+          ]}
+        >
+          {/* Frosted Pill Toggle: Hire | Work */}
+          <View
+            style={[
+              styles.heroVidToggleTrack,
+              isWide && styles.heroVidToggleTrackWide,
+              Platform.OS === 'web'
+                ? ({
+                    backdropFilter: 'blur(12px)',
+                    WebkitBackdropFilter: 'blur(12px)',
+                  } as any)
+                : null,
+            ]}
+          >
+            {(
+              [
+                { key: 'hire', label: 'Hire' },
+                { key: 'work', label: 'Work' },
+              ] as { key: HeroVideoMode; label: string }[]
+            ).map((opt) => {
+              const selected = mode === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setMode(opt.key)}
+                  style={[
+                    styles.heroVidTogglePill,
+                    selected && styles.heroVidTogglePillActive,
+                    Platform.OS === 'web'
+                      ? ({
+                          cursor: 'pointer',
+                          transition: 'background-color 160ms ease, color 160ms ease',
+                        } as any)
+                      : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.heroVidToggleTxt,
+                      selected && styles.heroVidToggleTxtActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text
+            style={[
+              styles.heroVidHeading,
+              isWide
+                ? styles.heroVidHeadingWide
+                : isMedium
+                ? styles.heroVidHeadingMedium
+                : null,
+            ]}
+          >
+            {copy.headlineLine1}
+            {'\n'}
+            {copy.headlineLine2}
+          </Text>
+
+          <Text
+            style={[
+              styles.heroVidSub,
+              isWide && styles.heroVidSubWide,
+            ]}
+            numberOfLines={3}
+          >
+            {copy.subtitle}
+          </Text>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            accessibilityRole="button"
+            onPress={() => router.push(copy.route as any)}
+            style={[
+              styles.heroVidCta,
+              Platform.OS === 'web'
+                ? ({
+                    cursor: 'pointer',
+                    boxShadow: ctaHovered
+                      ? '0 10px 34px rgba(253, 203, 2, 0.56)'
+                      : '0 8px 26px rgba(253, 203, 2, 0.38)',
+                    transform: ctaHovered ? [{ translateY: -1 }] : [{ translateY: 0 }],
+                    transition: 'box-shadow 160ms ease, transform 160ms ease, background-color 160ms ease',
+                    backgroundColor: ctaHovered ? '#FFD426' : '#FDCB02',
+                  } as any)
+                : null,
+            ]}
+            {...(Platform.OS === 'web'
+              ? ({
+                  onMouseEnter: () => setCtaHovered(true),
+                  onMouseLeave: () => setCtaHovered(false),
+                } as any)
+              : {})}
+          >
+            <Text style={styles.heroVidCtaTxt}>{copy.ctaLabel}</Text>
+            <ArrowRightIcon color="#18181B" size={16} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Subtle Bottom-Right Video Playback Controls (Web only when video is active) */}
+        {hasWebVideo && (
+          <View style={[styles.heroVidControls, isWide && { right: 24, bottom: 22 }]}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying ? 'Pause background video' : 'Play background video'}
+              onPress={handleTogglePlay}
+              style={[
+                styles.heroVidCtrlBtn,
+                Platform.OS === 'web'
+                  ? ({
+                      cursor: 'pointer',
+                      backdropFilter: 'blur(10px)',
+                      WebkitBackdropFilter: 'blur(10px)',
+                    } as any)
+                  : null,
+              ]}
+            >
+              <Text style={styles.heroVidCtrlTxt}>{isPlaying ? '❚❚' : '▶'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={isMuted ? 'Unmute background video' : 'Mute background video'}
+              onPress={handleToggleMute}
+              style={[
+                styles.heroVidCtrlBtn,
+                Platform.OS === 'web'
+                  ? ({
+                      cursor: 'pointer',
+                      backdropFilter: 'blur(10px)',
+                      WebkitBackdropFilter: 'blur(10px)',
+                    } as any)
+                  : null,
+              ]}
+            >
+              <VolumeIcon muted={isMuted} color="#FFFFFF" size={15} />
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
 
 function ThinCheckIcon({ color, size = 15 }: { color: string; size?: number }) {
   if (Platform.OS !== 'web') {
@@ -1123,7 +1540,6 @@ export default function HomeScreen() {
 
   const [proProviders, setProProviders] = useState<any[]>(cachedPros || []);
   const [activeAds, setActiveAds] = useState<any[]>(cachedAds || []);
-  const [loading, setLoading] = useState(!cachedAds && !cachedPros);
   const [refreshing, setRefreshing] = useState(false);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -1157,6 +1573,7 @@ export default function HomeScreen() {
     };
   }, []);
 
+  // Keep active_ads query intact for LocalFeaturedProvidersCarousel below
   const fetchAllMarketData = async () => {
     try {
       const [adsRes, proProfilesRes] = await Promise.all([
@@ -1194,7 +1611,6 @@ export default function HomeScreen() {
     } catch (err) {
       console.error('Home data load error:', err);
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   };
@@ -1490,8 +1906,8 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* 1. Hero Banner Carousel */}
-        <RegionalHeroBannerCarousel ads={activeAds} selectedState="All" loading={loading} />
+        {/* 1. Upwork-Style Video Hero Banner (Paid hero_banner ads now live on Search page) */}
+        <HomeVideoHeroBanner isDark={isDark} containerMaxWidth={containerMaxWidth} />
 
         <View
           style={[
@@ -1629,6 +2045,197 @@ const styles = StyleSheet.create({
   heroSloganDesktop: {
     fontSize: 16,
     lineHeight: 24,
+  },
+
+  // Upwork-Style Home Video Hero Banner
+  heroVidOuter: {
+    width: '100%',
+    alignItems: 'center',
+    paddingBottom: 8,
+  },
+  heroVidCard: {
+    position: 'relative',
+    backgroundColor: '#121215',
+    overflow: 'hidden',
+    borderWidth: 1,
+    justifyContent: 'center',
+  },
+  heroVidShadowLight: {
+    shadowColor: '#09090B',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.14,
+    shadowRadius: 30,
+    elevation: 8,
+  },
+  heroVidPosterImg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+    zIndex: 0,
+  },
+  heroVidGlowTopRight: {
+    position: 'absolute',
+    top: -120,
+    right: -60,
+    width: 380,
+    height: 380,
+    borderRadius: 190,
+    backgroundColor: 'rgba(253, 203, 2, 0.14)',
+  },
+  heroVidGlowBottomLeft: {
+    position: 'absolute',
+    bottom: -140,
+    left: -90,
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+    backgroundColor: 'rgba(253, 203, 2, 0.06)',
+  },
+  heroVidScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(10, 10, 12, 0.52)',
+    zIndex: 1,
+  },
+  heroVidContent: {
+    zIndex: 2,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  heroVidContentWide: {
+    paddingHorizontal: 64,
+    maxWidth: 720,
+  },
+  heroVidContentMedium: {
+    paddingHorizontal: 40,
+    maxWidth: 600,
+  },
+  heroVidContentMobile: {
+    paddingHorizontal: 24,
+  },
+  heroVidToggleTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.20)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.30)',
+    marginBottom: 20,
+  },
+  heroVidToggleTrackWide: {
+    marginBottom: 28,
+  },
+  heroVidTogglePill: {
+    paddingHorizontal: 24,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroVidTogglePillActive: {
+    backgroundColor: '#141416',
+  },
+  heroVidToggleTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.92)',
+    lineHeight: 18,
+  },
+  heroVidToggleTxtActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  heroVidHeading: {
+    fontFamily: FONT_SANS,
+    fontSize: 32,
+    fontWeight: '500',
+    color: '#FFFFFF',
+    lineHeight: 38,
+    letterSpacing: -1.0,
+    marginBottom: 14,
+  },
+  heroVidHeadingMedium: {
+    fontSize: 40,
+    lineHeight: 46,
+    letterSpacing: -1.3,
+    marginBottom: 16,
+  },
+  heroVidHeadingWide: {
+    fontSize: 48,
+    lineHeight: 54,
+    letterSpacing: -1.6,
+    marginBottom: 18,
+  },
+  heroVidSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 22,
+    maxWidth: 480,
+    marginBottom: 26,
+  },
+  heroVidSubWide: {
+    fontSize: 17,
+    lineHeight: 26,
+    maxWidth: 520,
+    marginBottom: 32,
+  },
+  heroVidCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#FDCB02',
+    height: 48,
+    paddingHorizontal: 28,
+    borderRadius: 999,
+    shadowColor: '#FDCB02',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 5,
+  },
+  heroVidCtaTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#18181B',
+    letterSpacing: -0.1,
+  },
+  heroVidControls: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    zIndex: 4,
+  },
+  heroVidCtrlBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(18, 18, 22, 0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroVidCtrlTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
   },
 
   // Web-Only Top-Right Controls (Upwork style)

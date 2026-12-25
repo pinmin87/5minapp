@@ -1,4 +1,4 @@
-// app/my-ads.tsx (My Ads Manager: My Campaigns + Ads Boost Tabs + 1440px WebP HD Compression + CDN Upload + Creative Review Flow + Placement Wireframes)
+// app/my-ads.tsx (My Ads Manager: Search Hero Banner Placement + My Campaigns & Ads Boost Tabs + 1440px WebP HD Compression + CDN Upload + Creative Review Flow + Placement Wireframes)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -35,7 +35,7 @@ const TARGET_STATES = [
 ];
 
 const SLOT_TITLES: Record<string, string> = {
-  hero_banner: '1. Regional Home Hero Banner',
+  hero_banner: '1. Regional Search Hero Banner',
   category_top: '2. Category & District Sponsored Pool',
   featured_strip: '3. Local Featured Providers Carousel',
   urgent_lead: '4. Urgent Job Lead Direct Push',
@@ -62,12 +62,12 @@ const ADS_BOOST_PACKAGES = [
   },
   {
     id: 'hero_banner',
-    name: 'Top Home Banner',
+    name: 'Top Search Banner',
     tag: 'TOP SPOT',
     price: 99,
     days: 7,
-    locationLabel: 'Home Screen · Top Full-Width Carousel',
-    shortDesc: 'Full-width top slider across Malaysia & Singapore',
+    locationLabel: 'Search Page · Top Full-Width Carousel (Above Search Bar)',
+    shortDesc: 'Full-width top slider above the Search bar across Malaysia & Singapore',
   },
 ];
 
@@ -213,19 +213,30 @@ function AdPlacementDiagram({
       <View style={[diagramStyles.phoneShell, { backgroundColor: frameBg, borderColor: frameBorder }]}>
         <View style={diagramStyles.phoneHeaderBar}>
           <Text style={[diagramStyles.phoneBrandTxt, { color: isDark ? '#FFFFFF' : '#18181B' }]}>
-            5minute<Text style={{ color: '#FDCB02' }}>.</Text>
+            Search Services
           </Text>
-          <Text style={[diagramStyles.screenTagTxt, { color: mutedText }]}>HOME SCREEN</Text>
+          <Text style={[diagramStyles.screenTagTxt, { color: mutedText }]}>SEARCH PAGE</Text>
         </View>
 
         <View style={diagramStyles.highlightBannerBox}>
           <View style={diagramStyles.youAreHerePill}>
-            <Text style={diagramStyles.youAreHereTxt}>★ YOUR TOP HOME BANNER</Text>
+            <Text style={diagramStyles.youAreHereTxt}>★ YOUR TOP SEARCH BANNER</Text>
           </View>
           <Text style={diagramStyles.highlightBannerTitle} numberOfLines={1}>
             {sellerName}
           </Text>
-          <Text style={diagramStyles.highlightBannerSub}>Full-width top slider · First thing buyers see</Text>
+          <Text style={diagramStyles.highlightBannerSub}>
+            Full-width slider above Search bar · Synced by region
+          </Text>
+        </View>
+
+        <View style={diagramStyles.mockSearchRow}>
+          <Text style={[diagramStyles.mockCatMenu, { color: mutedText }]}>☰ Categories</Text>
+          <View style={[diagramStyles.mockSearchPill, { backgroundColor: mutedBlock }]}>
+            <Text style={[diagramStyles.mockSearchTxt, { color: mutedText }]} numberOfLines={1}>
+              🔍 Search providers or services...
+            </Text>
+          </View>
         </View>
 
         <View style={diagramStyles.mockRow}>
@@ -234,7 +245,6 @@ function AdPlacementDiagram({
           <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
           <View style={[diagramStyles.mockCatBox, { backgroundColor: mutedBlock }]} />
         </View>
-        <View style={[diagramStyles.mockLineBar, { backgroundColor: mutedBlock, width: '65%' }]} />
       </View>
     );
   }
@@ -319,7 +329,7 @@ function AdMiniThumbnail({ slotId }: { slotId: string }) {
       {slotId === 'hero_banner' ? (
         <>
           <View style={[diagramStyles.miniThumbHighlight, { height: 18 }]} />
-          <View style={diagramStyles.miniThumbGreyRow} />
+          <View style={[diagramStyles.miniThumbGreyRow, { borderRadius: 999, height: 6 }]} />
           <View style={diagramStyles.miniThumbGreyRow} />
         </>
       ) : slotId === 'urgent_lead' ? (
@@ -659,7 +669,7 @@ export default function MyAdsManagerScreen() {
                   Creative & Banner Guidelines
                 </Text>
                 <Text style={[styles.specLine, { color: isDark ? colors.textSecondary : '#475569' }]}>
-                  • Hero Banner: 1440 × 540 px (8:3 panoramic widescreen). Auto-optimized to HD WebP (~100 KB) for instant loading.
+                  • Search Hero Banner: 1440 × 540 px (8:3 panoramic widescreen) above the Search bar. Auto-optimized to HD WebP (~100 KB) for instant loading.
                 </Text>
                 <Text style={[styles.specLine, { color: isDark ? colors.textSecondary : '#475569' }]}>
                   • Category Top Pool: Uses your selected service cover photo (16:9) automatically.
@@ -676,7 +686,7 @@ export default function MyAdsManagerScreen() {
                   <Text style={{ fontSize: 38, marginBottom: 10 }}>📢</Text>
                   <Text style={[styles.emptyTitle, { color: primaryText }]}>No Active Ad Campaigns Yet</Text>
                   <Text style={[styles.emptyDesc, { color: secondaryText }]}>
-                    Boost your visibility on the Home screen, Category search results, and Urgent Job Leads.
+                    Boost your visibility on the Search page hero banner, Home featured row, and Urgent Job Leads.
                   </Text>
                   <TouchableOpacity style={styles.primaryBtn} onPress={() => setActiveTab('boost')}>
                     <Text style={styles.primaryBtnTxt}>Explore Ads Boost →</Text>
@@ -891,10 +901,10 @@ export default function MyAdsManagerScreen() {
               {editingAd?.ad_slot === 'hero_banner' && (
                 <View style={styles.fieldBlock}>
                   <Text style={[styles.label, { color: primaryText }]}>
-                    Panoramic Hero Banner (Recommended: 1440 × 540 px · 8:3)
+                    Search Hero Banner (Recommended: 1440 × 540 px · 8:3)
                   </Text>
                   <Text style={[styles.hint, { color: secondaryText }]}>
-                    Keep main text and pricing inside the center 75% safe zone for mobile & desktop screens.
+                    Displayed above the Search bar. Keep main text and pricing inside the center 75% safe zone for mobile & desktop screens.
                   </Text>
 
                   {bannerUri ? (
@@ -922,7 +932,7 @@ export default function MyAdsManagerScreen() {
                     >
                       <Text style={{ fontSize: 26, marginBottom: 6 }}>🖼️</Text>
                       <Text style={[styles.uploadBoxTitle, { color: primaryText }]}>
-                        Tap to Upload Panoramic Hero Banner
+                        Tap to Upload Search Hero Banner
                       </Text>
                       <Text style={[styles.uploadBoxSub, { color: secondaryText }]}>
                         JPG / PNG / WebP · 1440 × 540 px (8:3)
@@ -1138,6 +1148,26 @@ const diagramStyles = StyleSheet.create({
     fontSize: 11,
     color: '#E4E4E7',
     marginTop: 2,
+  },
+
+  mockSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mockCatMenu: {
+    fontSize: 9.5,
+    fontWeight: '700',
+  },
+  mockSearchPill: {
+    flex: 1,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  mockSearchTxt: {
+    fontSize: 9.5,
+    fontWeight: '500',
   },
 
   highlightFeaturedRow: {
