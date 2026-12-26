@@ -1,5 +1,5 @@
-// app/(tabs)/index.tsx (Upwork Web Typography & UI/UX + Unified Size Scale — Web Header with Log in/Sign up -> Upwork-Style Video Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
-import { router } from 'expo-router';
+// app/(tabs)/index.tsx (Dynamic Home Hero Video via platform_settings + Local Cache + Upwork Web Typography & UI/UX — Web Header -> Video Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+import { router, useFocusEffect } from 'expo-router';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -27,8 +27,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { FONT_SANS, useResponsiveUI, useTheme } from '../../theme';
 
-// Home Hero Video config — paste your public .mp4 URL (e.g. Supabase Storage) when ready.
-// Recommended: 16:9 or 21:9 MP4 (H.264), 1080p or 720p, compressed to ~5–12 MB for instant autoplay.
+// Optional default fallback before any video is saved in Control Panel -> Settings -> Home Video.
 const HOME_HERO_VIDEO = {
   videoUrl: '',
   posterUrl: '',
@@ -136,6 +135,8 @@ const HOW_IT_WORKS_META: Record<HowItWorksRole, HowItWorksStepMeta[]> = {
 
 const CACHE_KEY_ADS = '5min_cache_active_ads_v1';
 const CACHE_KEY_PRO_PROVIDERS = '5min_cache_pro_providers_v1';
+const HERO_VIDEO_CACHE_KEY = '5min_home_hero_video_v1';
+const HERO_POSTER_CACHE_KEY = '5min_home_hero_poster_v1';
 
 // Safely ensure CatDoesStore preserves subscribe/setRole so tab layout never crashes
 const ensureCatDoesStore = () => {
@@ -189,6 +190,29 @@ const writeCache = (key: string, data: any) => {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(key, JSON.stringify(data));
+    } catch {}
+  }
+};
+
+// Plain-string cache helpers matching app/admin.tsx (stores raw URL strings, not JSON)
+const readStringCache = (key: string): string => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      return window.localStorage.getItem(key) || '';
+    } catch {}
+  }
+  const store = ensureCatDoesStore();
+  return typeof store[key] === 'string' ? store[key] : '';
+};
+
+const writeStringCache = (key: string, value: string) => {
+  const clean = (value || '').trim();
+  const store = ensureCatDoesStore();
+  store[key] = clean;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      if (clean) window.localStorage.setItem(key, clean);
+      else window.localStorage.removeItem(key);
     } catch {}
   }
 };
@@ -250,9 +274,13 @@ function VolumeIcon({ muted, color = '#FFFFFF', size = 15 }: { muted: boolean; c
 function HomeVideoHeroBanner({
   isDark,
   containerMaxWidth,
+  videoUrl,
+  posterUrl,
 }: {
   isDark: boolean;
   containerMaxWidth: number;
+  videoUrl: string;
+  posterUrl: string;
 }) {
   const { width: rawWidth } = useWindowDimensions();
   const [measuredOuterWidth, setMeasuredOuterWidth] = useState(0);
@@ -263,9 +291,9 @@ function HomeVideoHeroBanner({
   const [ctaHovered, setCtaHovered] = useState(false);
   const videoRef = useRef<any>(null);
 
-  const videoUrl = HOME_HERO_VIDEO.videoUrl.trim();
-  const posterUrl = HOME_HERO_VIDEO.posterUrl.trim();
-  const hasWebVideo = Platform.OS === 'web' && videoUrl.length > 0 && !videoFailed;
+  const cleanVideoUrl = (videoUrl || '').trim();
+  const cleanPosterUrl = (posterUrl || '').trim();
+  const hasWebVideo = Platform.OS === 'web' && cleanVideoUrl.length > 0 && !videoFailed;
 
   const viewportWidth = rawWidth > 0 ? rawWidth : 390;
   const availableWidth = measuredOuterWidth > 0 ? measuredOuterWidth : viewportWidth;
@@ -280,7 +308,10 @@ function HomeVideoHeroBanner({
 
   useEffect(() => {
     setVideoFailed(false);
-  }, [videoUrl]);
+    if (cleanVideoUrl) {
+      setIsPlaying(true);
+    }
+  }, [cleanVideoUrl]);
 
   // Ensure muted DOM property is set before autoplay on Safari / Chrome
   useEffect(() => {
@@ -294,7 +325,7 @@ function HomeVideoHeroBanner({
     } else if (!isPlaying && typeof el.pause === 'function') {
       el.pause();
     }
-  }, [hasWebVideo, isPlaying, isMuted]);
+  }, [hasWebVideo, isPlaying, isMuted, cleanVideoUrl]);
 
   const handleOuterLayout = (e: any) => {
     const w = Math.round(e?.nativeEvent?.layout?.width || 0);
@@ -353,9 +384,10 @@ function HomeVideoHeroBanner({
         {/* Background Media Layer: HTML5 Video on Web -> Poster Image -> Sleek Editorial Dark Gradient */}
         {hasWebVideo ? (
           createElement('video' as any, {
+            key: cleanVideoUrl,
             ref: videoRef,
-            src: videoUrl,
-            poster: posterUrl || undefined,
+            src: cleanVideoUrl,
+            poster: cleanPosterUrl || undefined,
             autoPlay: true,
             muted: true,
             loop: true,
@@ -373,8 +405,8 @@ function HomeVideoHeroBanner({
               pointerEvents: 'none',
             },
           })
-        ) : posterUrl ? (
-          <Image source={{ uri: posterUrl }} style={styles.heroVidPosterImg} resizeMode="cover" />
+        ) : cleanPosterUrl ? (
+          <Image source={{ uri: cleanPosterUrl }} style={styles.heroVidPosterImg} resizeMode="cover" />
         ) : (
           <>
             <View pointerEvents="none" style={styles.heroVidGlowTopRight} />
@@ -1538,6 +1570,12 @@ export default function HomeScreen() {
   const cachedAds = readInitialCache(CACHE_KEY_ADS);
   const cachedPros = readInitialCache(CACHE_KEY_PRO_PROVIDERS);
 
+  const [heroVideoUrl, setHeroVideoUrl] = useState<string>(
+    () => readStringCache(HERO_VIDEO_CACHE_KEY) || HOME_HERO_VIDEO.videoUrl
+  );
+  const [heroPosterUrl, setHeroPosterUrl] = useState<string>(
+    () => readStringCache(HERO_POSTER_CACHE_KEY) || HOME_HERO_VIDEO.posterUrl
+  );
   const [proProviders, setProProviders] = useState<any[]>(cachedPros || []);
   const [activeAds, setActiveAds] = useState<any[]>(cachedAds || []);
   const [refreshing, setRefreshing] = useState(false);
@@ -1573,8 +1611,36 @@ export default function HomeScreen() {
     };
   }, []);
 
+  // Load dynamic Home Hero Video & Poster saved via Control Panel -> Settings -> Home Video
+  const fetchHomeHeroMedia = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('platform_settings')
+        .select('key, value')
+        .in('key', ['home_hero_video_url', 'home_hero_poster_url']);
+
+      if (error || !Array.isArray(data)) return;
+
+      const sMap: Record<string, string> = {};
+      data.forEach((row: any) => {
+        if (row?.key) sMap[row.key] = typeof row.value === 'string' ? row.value.trim() : '';
+      });
+
+      if (Object.prototype.hasOwnProperty.call(sMap, 'home_hero_video_url')) {
+        setHeroVideoUrl(sMap.home_hero_video_url);
+        writeStringCache(HERO_VIDEO_CACHE_KEY, sMap.home_hero_video_url);
+      }
+      if (Object.prototype.hasOwnProperty.call(sMap, 'home_hero_poster_url')) {
+        setHeroPosterUrl(sMap.home_hero_poster_url);
+        writeStringCache(HERO_POSTER_CACHE_KEY, sMap.home_hero_poster_url);
+      }
+    } catch (err) {
+      console.error('Home hero media load error:', err);
+    }
+  }, []);
+
   // Keep active_ads query intact for LocalFeaturedProvidersCarousel below
-  const fetchAllMarketData = async () => {
+  const fetchAllMarketData = useCallback(async () => {
     try {
       const [adsRes, proProfilesRes] = await Promise.all([
         supabase
@@ -1593,6 +1659,7 @@ export default function HomeScreen() {
           .eq('is_subscribed', true)
           .order('created_at', { ascending: false })
           .limit(24),
+        fetchHomeHeroMedia(),
       ]);
 
       const validAds = (adsRes.data || []).filter(
@@ -1613,16 +1680,27 @@ export default function HomeScreen() {
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [fetchHomeHeroMedia]);
 
   useEffect(() => {
     fetchAllMarketData();
-  }, []);
+  }, [fetchAllMarketData]);
+
+  // Immediately reflect changes when returning from Control Panel -> Settings -> Home Video
+  useFocusEffect(
+    useCallback(() => {
+      const cachedVid = readStringCache(HERO_VIDEO_CACHE_KEY);
+      const cachedPoster = readStringCache(HERO_POSTER_CACHE_KEY);
+      if (cachedVid !== heroVideoUrl) setHeroVideoUrl(cachedVid);
+      if (cachedPoster !== heroPosterUrl) setHeroPosterUrl(cachedPoster);
+      fetchHomeHeroMedia();
+    }, [fetchHomeHeroMedia, heroVideoUrl, heroPosterUrl])
+  );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchAllMarketData();
-  }, []);
+  }, [fetchAllMarketData]);
 
   const activeProProviders = proProviders.filter(
     (p) => !!p.is_subscribed && p.account_status !== 'deactivated'
@@ -1906,8 +1984,13 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* 1. Upwork-Style Video Hero Banner (Paid hero_banner ads now live on Search page) */}
-        <HomeVideoHeroBanner isDark={isDark} containerMaxWidth={containerMaxWidth} />
+        {/* 1. Upwork-Style Video Hero Banner (Managed in Control Panel -> Settings -> Home Video) */}
+        <HomeVideoHeroBanner
+          isDark={isDark}
+          containerMaxWidth={containerMaxWidth}
+          videoUrl={heroVideoUrl}
+          posterUrl={heroPosterUrl}
+        />
 
         <View
           style={[

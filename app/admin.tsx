@@ -1,7 +1,7 @@
-// app/admin.tsx (10-to-7 Simple English Navigation + Sub-Tab Grouping + Granular Role Permissions + Legacy Tab Routing Compatibility + Synced Labels & Web Modal Layering)
+// app/admin.tsx (10-to-7 Simple English Navigation + Sub-Tab Grouping + Settings > Home Video Upload & Preview + Granular Role Permissions + Legacy Tab Routing Compatibility + Synced Labels & Web Modal Layering)
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -40,7 +40,7 @@ type TopTabKey =
 
 type UsersSubTab = 'users' | 'services';
 type HelpSubTab = 'chat' | 'reports';
-type SettingsSubTab = 'prices' | 'app_icon' | 'roles';
+type SettingsSubTab = 'prices' | 'app_icon' | 'home_video' | 'roles';
 
 // Granular permissions kept intact so grouped tabs never expose unauthorized sub-tabs
 const ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -78,6 +78,9 @@ const LICENSE_REJECT_REASONS = [
 ];
 
 const APP_ICON_CACHE_KEY = '5min_custom_app_icon_v1';
+const HERO_VIDEO_CACHE_KEY = '5min_home_hero_video_v1';
+const HERO_POSTER_CACHE_KEY = '5min_home_hero_poster_v1';
+const SITE_ASSETS_BUCKET = 'site-assets';
 
 const parseAdminLinks = (val: any): string[] => {
   if (!val) return [];
@@ -252,6 +255,18 @@ export default function AdminDashboardScreen() {
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const [savingIcon, setSavingIcon] = useState(false);
 
+  // Home Hero Video & Poster states
+  const [homeVideoUrl, setHomeVideoUrl] = useState('');
+  const [homePosterUrl, setHomePosterUrl] = useState('');
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [savingHomeVideo, setSavingHomeVideo] = useState(false);
+  const [videoPreviewError, setVideoPreviewError] = useState(false);
+
+  useEffect(() => {
+    setVideoPreviewError(false);
+  }, [homeVideoUrl]);
+
   const showBanner = (type: 'error' | 'success', text: string) => {
     setBanner({ type, text });
     setTimeout(() => setBanner(null), 4000);
@@ -302,14 +317,17 @@ export default function AdminDashboardScreen() {
         allowedTopKeys.includes(prev) ? prev : allowedTopKeys[0] || 'overview'
       );
 
-      const [profilesRes, servicesRes, ordersRes, iconRes] = await Promise.all([
+      const [profilesRes, servicesRes, ordersRes, settingsRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase.from('services').select('*').order('created_at', { ascending: false }),
         supabase
           .from('orders')
           .select('*, service:services(title, price_lite, category_name)')
           .order('created_at', { ascending: false }),
-        supabase.from('platform_settings').select('value').eq('key', 'app_icon_url').maybeSingle(),
+        supabase
+          .from('platform_settings')
+          .select('key, value')
+          .in('key', ['app_icon_url', 'home_hero_video_url', 'home_hero_poster_url']),
       ]);
 
       const profileList = profilesRes.data || [];
@@ -333,11 +351,35 @@ export default function AdminDashboardScreen() {
         }))
       );
 
-      if (!iconRes.error && iconRes.data?.value) {
-        setAppIconUrl(iconRes.data.value);
+      if (!settingsRes.error && Array.isArray(settingsRes.data)) {
+        const sMap: Record<string, string> = {};
+        settingsRes.data.forEach((row: any) => {
+          if (row?.key) sMap[row.key] = row.value || '';
+        });
+
+        if (sMap.app_icon_url) {
+          setAppIconUrl(sMap.app_icon_url);
+        } else if (Platform.OS === 'web') {
+          const cached = localStorage.getItem(APP_ICON_CACHE_KEY);
+          if (cached) setAppIconUrl(cached);
+        }
+
+        if (Object.prototype.hasOwnProperty.call(sMap, 'home_hero_video_url')) {
+          setHomeVideoUrl(sMap.home_hero_video_url);
+        } else if (Platform.OS === 'web') {
+          setHomeVideoUrl(localStorage.getItem(HERO_VIDEO_CACHE_KEY) || '');
+        }
+
+        if (Object.prototype.hasOwnProperty.call(sMap, 'home_hero_poster_url')) {
+          setHomePosterUrl(sMap.home_hero_poster_url);
+        } else if (Platform.OS === 'web') {
+          setHomePosterUrl(localStorage.getItem(HERO_POSTER_CACHE_KEY) || '');
+        }
       } else if (Platform.OS === 'web') {
-        const cached = localStorage.getItem(APP_ICON_CACHE_KEY);
-        if (cached) setAppIconUrl(cached);
+        const cachedIcon = localStorage.getItem(APP_ICON_CACHE_KEY);
+        if (cachedIcon) setAppIconUrl(cachedIcon);
+        setHomeVideoUrl(localStorage.getItem(HERO_VIDEO_CACHE_KEY) || '');
+        setHomePosterUrl(localStorage.getItem(HERO_POSTER_CACHE_KEY) || '');
       }
     } catch (err: any) {
       showBanner('error', `Load error: ${err.message}`);
@@ -390,6 +432,9 @@ export default function AdminDashboardScreen() {
       setActiveTab('settings');
     } else if (target === 'app_icon' && hasPerm('app_icon')) {
       setSettingsSubTab('app_icon');
+      setActiveTab('settings');
+    } else if (target === 'home_video' && hasPerm('app_icon')) {
+      setSettingsSubTab('home_video');
       setActiveTab('settings');
     } else if (target === 'roles' && hasPerm('roles')) {
       setSettingsSubTab('roles');
@@ -838,6 +883,173 @@ export default function AdminDashboardScreen() {
     }
   };
 
+  // Upload raw binary file/blob directly to Supabase Storage public bucket `site-assets`
+  const uploadToSiteAssets = async (
+    fileBody: Blob | File,
+    filePrefix: string,
+    ext: string,
+    contentType: string
+  ): Promise<string> => {
+    const filePath = `hero/${filePrefix}_${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from(SITE_ASSETS_BUCKET)
+      .upload(filePath, fileBody, {
+        contentType,
+        upsert: true,
+        cacheControl: '3600',
+      });
+    if (error) throw error;
+    const { data } = supabase.storage.from(SITE_ASSETS_BUCKET).getPublicUrl(filePath);
+    if (!data?.publicUrl) throw new Error('Could not retrieve public URL.');
+    return data.publicUrl;
+  };
+
+  const handlePickHomeVideo = async () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'video/mp4,video/webm';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+
+        const maxBytes = 50 * 1024 * 1024;
+        if (file.size > maxBytes) {
+          showBanner('error', 'Video is larger than 50 MB. Please compress it under 12 MB first.');
+          return;
+        }
+
+        const isWebm = file.type === 'video/webm' || file.name.toLowerCase().endsWith('.webm');
+        const ext = isWebm ? 'webm' : 'mp4';
+        const mime = isWebm ? 'video/webm' : 'video/mp4';
+
+        setUploadingVideo(true);
+        try {
+          const publicUrl = await uploadToSiteAssets(file, 'home_hero', ext, mime);
+          setHomeVideoUrl(publicUrl);
+          setVideoPreviewError(false);
+          const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+          showBanner(
+            'success',
+            file.size > 15 * 1024 * 1024
+              ? `Video uploaded (${sizeMb} MB — consider compressing under 12 MB). Tap "Save Home Video" to apply.`
+              : `Video uploaded (${sizeMb} MB)! Tap "Save Home Video" below to apply.`
+          );
+        } catch (err: any) {
+          showBanner(
+            'error',
+            `Upload failed (${err.message}). Make sure the public "${SITE_ASSETS_BUCKET}" bucket exists in Supabase Storage.`
+          );
+        } finally {
+          setUploadingVideo(false);
+        }
+      };
+      input.click();
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Videos,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setUploadingVideo(true);
+      try {
+        const asset = result.assets[0];
+        const res = await fetch(asset.uri);
+        const blob = await res.blob();
+        const isWebm = (asset.mimeType || '').includes('webm');
+        const publicUrl = await uploadToSiteAssets(
+          blob,
+          'home_hero',
+          isWebm ? 'webm' : 'mp4',
+          isWebm ? 'video/webm' : 'video/mp4'
+        );
+        setHomeVideoUrl(publicUrl);
+        showBanner('success', 'Video uploaded! Tap "Save Home Video" below to apply.');
+      } catch (err: any) {
+        showBanner('error', `Video upload failed: ${err.message}`);
+      } finally {
+        setUploadingVideo(false);
+      }
+    }
+  };
+
+  const handlePickHomePoster = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setUploadingPoster(true);
+      try {
+        const asset = result.assets[0];
+        const webFile = Platform.OS === 'web' ? ((asset as any).file as File | undefined) : undefined;
+        let body: Blob | File;
+        let mime = asset.mimeType || 'image/jpeg';
+        if (webFile && webFile.size > 0) {
+          body = webFile;
+          if (webFile.type) mime = webFile.type;
+        } else {
+          const res = await fetch(asset.uri);
+          body = await res.blob();
+          if (body.type) mime = body.type;
+        }
+        const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+        const publicUrl = await uploadToSiteAssets(body, 'home_hero_poster', ext, mime);
+        setHomePosterUrl(publicUrl);
+        showBanner('success', 'Poster uploaded! Tap "Save Home Video" below to apply.');
+      } catch (err: any) {
+        showBanner('error', `Poster upload failed: ${err.message}`);
+      } finally {
+        setUploadingPoster(false);
+      }
+    }
+  };
+
+  const handleSaveHomeVideo = async (overrideVideo?: string, overridePoster?: string) => {
+    const cleanVideo = (overrideVideo !== undefined ? overrideVideo : homeVideoUrl).trim();
+    const cleanPoster = (overridePoster !== undefined ? overridePoster : homePosterUrl).trim();
+
+    setSavingHomeVideo(true);
+    try {
+      if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+        if (cleanVideo) localStorage.setItem(HERO_VIDEO_CACHE_KEY, cleanVideo);
+        else localStorage.removeItem(HERO_VIDEO_CACHE_KEY);
+        if (cleanPoster) localStorage.setItem(HERO_POSTER_CACHE_KEY, cleanPoster);
+        else localStorage.removeItem(HERO_POSTER_CACHE_KEY);
+      }
+
+      const nowIso = new Date().toISOString();
+      const { error } = await supabase.from('platform_settings').upsert([
+        { key: 'home_hero_video_url', value: cleanVideo, updated_at: nowIso },
+        { key: 'home_hero_poster_url', value: cleanPoster, updated_at: nowIso },
+      ]);
+
+      setHomeVideoUrl(cleanVideo);
+      setHomePosterUrl(cleanPoster);
+      setVideoPreviewError(false);
+
+      if (error) {
+        showBanner('error', `Database save failed: ${error.message}`);
+      } else if (!cleanVideo && !cleanPoster) {
+        showBanner('success', 'Cleared! Home banner reverted to default dark gradient.');
+      } else {
+        showBanner('success', 'Home Video saved! Refresh the Home page to verify.');
+      }
+    } catch (err: any) {
+      showBanner('error', `Save failed: ${err.message}`);
+    } finally {
+      setSavingHomeVideo(false);
+    }
+  };
+
+  const handleClearHomeVideo = () => {
+    handleSaveHomeVideo('', '');
+  };
+
   const openLightboxGallery = (imgs: string[], startIndex = 0, caption = '') => {
     if (!imgs || imgs.length === 0) return;
     setLightboxState({
@@ -974,6 +1186,7 @@ export default function AdminDashboardScreen() {
   const allowedSettingsSubTabs: { key: SettingsSubTab; label: string }[] = [
     ...(hasPerm('monetization') ? [{ key: 'prices' as SettingsSubTab, label: 'Prices' }] : []),
     ...(hasPerm('app_icon') ? [{ key: 'app_icon' as SettingsSubTab, label: 'App Logo' }] : []),
+    ...(hasPerm('app_icon') ? [{ key: 'home_video' as SettingsSubTab, label: 'Home Video' }] : []),
     ...(hasPerm('roles') ? [{ key: 'roles' as SettingsSubTab, label: 'Team' }] : []),
   ];
   const effectiveSettingsSubTab: SettingsSubTab = allowedSettingsSubTabs.some(
@@ -1021,6 +1234,9 @@ export default function AdminDashboardScreen() {
 
   const activeReasonOptions =
     rejectModal.targetType === 'work' ? WORK_REJECT_REASONS : LICENSE_REJECT_REASONS;
+
+  const cleanPreviewVideo = homeVideoUrl.trim();
+  const cleanPreviewPoster = homePosterUrl.trim();
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#F7F7F7' }]}>
@@ -1455,7 +1671,7 @@ export default function AdminDashboardScreen() {
                                   key={`rej_reason_${rIdx}`}
                                   style={[styles.rejectNoteTxt, { color: colors.danger }]}
                                 >
-                                  • Photo #{rIdx + 1}: {rItem.reason}
+                                  - Photo #{rIdx + 1}: {rItem.reason}
                                   {rItem.dismissed ? ' (Cleared from provider view)' : ''}
                                 </Text>
                               ))}
@@ -1728,12 +1944,12 @@ export default function AdminDashboardScreen() {
 
                         {prov.license_type ? (
                           <Text style={[styles.licInfoTxt, { color: secondaryText }]}>
-                            • Type: {prov.license_type}
+                            - Type: {prov.license_type}
                           </Text>
                         ) : null}
                         {prov.certifications ? (
                           <Text style={[styles.licInfoTxt, { color: secondaryText }]}>
-                            • Registration No: {prov.certifications}
+                            - Registration No: {prov.certifications}
                           </Text>
                         ) : null}
 
@@ -1867,7 +2083,7 @@ export default function AdminDashboardScreen() {
             </View>
           )}
 
-          {/* 7. Settings (Prices | App Logo | Team) */}
+          {/* 7. Settings (Prices | App Logo | Home Video | Team) */}
           {activeTab === 'settings' && allowedSettingsSubTabs.length > 0 && (
             <View style={{ flex: 1 }}>
               {renderSubTabBar(allowedSettingsSubTabs, effectiveSettingsSubTab, setSettingsSubTab)}
@@ -1993,6 +2209,234 @@ export default function AdminDashboardScreen() {
                           </Text>
                           <Text style={[styles.howToStep, { color: secondaryText }]}>
                             3. Tap Share → &quot;Add to Home Screen&quot; to add the new logo.
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  </ScrollView>
+                )}
+
+                {effectiveSettingsSubTab === 'home_video' && hasPerm('app_icon') && (
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.adminScrollBody}
+                  >
+                    <View style={styles.centeredContent}>
+                      <View
+                        style={[
+                          styles.approvalCard,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            maxWidth: 720,
+                            alignSelf: 'center',
+                            width: '100%',
+                          },
+                          !isDark && styles.cardShadowLight,
+                        ]}
+                      >
+                        <Text style={[styles.cardSectionTitle, { color: primaryText }]}>
+                          Home Hero Video
+                        </Text>
+                        <Text style={[styles.cardSectionSub, { color: secondaryText }]}>
+                          Upload a 5–10s widescreen background video (16:9 MP4 / WebM, recommended under 12 MB). Keep the main subject on the right side so the left headline stays crisp.
+                        </Text>
+
+                        {/* 16:9 Live Preview Stage */}
+                        <View
+                          style={[
+                            styles.videoPreviewStage,
+                            { borderColor: hairline },
+                          ]}
+                        >
+                          {Platform.OS === 'web' && cleanPreviewVideo && !videoPreviewError ? (
+                            createElement('video' as any, {
+                              key: cleanPreviewVideo,
+                              src: cleanPreviewVideo,
+                              poster: cleanPreviewPoster || undefined,
+                              autoPlay: true,
+                              muted: true,
+                              loop: true,
+                              playsInline: true,
+                              controls: true,
+                              onError: () => setVideoPreviewError(true),
+                              style: {
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                display: 'block',
+                                backgroundColor: '#121215',
+                              },
+                            })
+                          ) : cleanPreviewPoster ? (
+                            <Image
+                              source={{ uri: cleanPreviewPoster }}
+                              style={styles.videoPreviewImg}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View style={styles.videoPreviewEmpty}>
+                              <Text style={{ fontSize: 34, marginBottom: 8 }}>
+                                {videoPreviewError ? '⚠️' : '🎬'}
+                              </Text>
+                              <Text style={styles.videoPreviewEmptyTitle}>
+                                {videoPreviewError
+                                  ? 'Could not preview this video URL'
+                                  : 'No Home Video Set'}
+                              </Text>
+                              <Text style={styles.videoPreviewEmptySub}>
+                                {videoPreviewError
+                                  ? 'Check that the link is a public .mp4 / .webm file.'
+                                  : 'Home displays the default dark editorial gradient until a video or poster is saved.'}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Background Video Section */}
+                        <Text style={[styles.videoFieldTitle, { color: primaryText }]}>
+                          1. Background Video (MP4 / WebM)
+                        </Text>
+                        <TouchableOpacity
+                          style={[
+                            styles.uploadIconBtn,
+                            {
+                              backgroundColor: colors.surfaceMuted,
+                              borderColor: colors.borderStrong,
+                              marginTop: 6,
+                            },
+                          ]}
+                          onPress={handlePickHomeVideo}
+                          disabled={uploadingVideo}
+                        >
+                          {uploadingVideo ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                              <ActivityIndicator size="small" color="#FDCB02" />
+                              <Text style={[styles.uploadIconBtnTxt, { color: primaryText }]}>
+                                Uploading video...
+                              </Text>
+                            </View>
+                          ) : (
+                            <Text style={[styles.uploadIconBtnTxt, { color: primaryText }]}>
+                              🎬 Upload Video (MP4 / WebM)
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+
+                        <Text style={[styles.inputFieldLabel, { color: secondaryText }]}>
+                          Or Paste Direct Video URL
+                        </Text>
+                        <TextInput
+                          style={[
+                            styles.textInputBox,
+                            {
+                              backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                              borderColor: colors.borderStrong,
+                              color: primaryText,
+                            },
+                          ]}
+                          placeholder="https://.../site-assets/hero/home-hero.mp4"
+                          placeholderTextColor={colors.textMuted}
+                          value={homeVideoUrl}
+                          onChangeText={setHomeVideoUrl}
+                          autoCapitalize="none"
+                        />
+
+                        <View style={[styles.videoSectionDivider, { backgroundColor: hairline }]} />
+
+                        {/* Poster / Fallback Image Section */}
+                        <Text style={[styles.videoFieldTitle, { color: primaryText }]}>
+                          2. Poster / Fallback Image (Optional · 16:9)
+                        </Text>
+                        <Text style={[styles.cardSectionSub, { color: secondaryText, marginBottom: 10, marginTop: 2 }]}>
+                          Shown briefly before the video loads on Web, and used as the static banner on iOS / Android builds.
+                        </Text>
+                        <TouchableOpacity
+                          style={[
+                            styles.uploadIconBtn,
+                            { backgroundColor: colors.surfaceMuted, borderColor: colors.borderStrong },
+                          ]}
+                          onPress={handlePickHomePoster}
+                          disabled={uploadingPoster}
+                        >
+                          {uploadingPoster ? (
+                            <ActivityIndicator size="small" color="#FDCB02" />
+                          ) : (
+                            <Text style={[styles.uploadIconBtnTxt, { color: primaryText }]}>
+                              🖼️ Upload Poster Image (JPG / PNG / WebP)
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+
+                        <Text style={[styles.inputFieldLabel, { color: secondaryText }]}>
+                          Or Paste Direct Poster URL
+                        </Text>
+                        <TextInput
+                          style={[
+                            styles.textInputBox,
+                            {
+                              backgroundColor: isDark ? colors.surfaceElevated : '#F8FAFC',
+                              borderColor: colors.borderStrong,
+                              color: primaryText,
+                            },
+                          ]}
+                          placeholder="https://.../site-assets/hero/home-hero-poster.jpg"
+                          placeholderTextColor={colors.textMuted}
+                          value={homePosterUrl}
+                          onChangeText={setHomePosterUrl}
+                          autoCapitalize="none"
+                        />
+
+                        {/* Save & Reset Actions */}
+                        <View style={styles.videoActionsRow}>
+                          {(cleanPreviewVideo || cleanPreviewPoster) && (
+                            <TouchableOpacity
+                              style={[
+                                styles.clearVideoBtn,
+                                {
+                                  backgroundColor: colors.surfaceMuted,
+                                  borderColor: colors.borderStrong,
+                                },
+                              ]}
+                              onPress={handleClearHomeVideo}
+                              disabled={savingHomeVideo || uploadingVideo || uploadingPoster}
+                            >
+                              <Text style={[styles.clearVideoBtnTxt, { color: secondaryText }]}>
+                                Clear / Reset
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+
+                          <TouchableOpacity
+                            style={[styles.saveBrandBtn, { flex: 1, marginTop: 0 }]}
+                            onPress={() => handleSaveHomeVideo()}
+                            disabled={savingHomeVideo || uploadingVideo || uploadingPoster}
+                          >
+                            {savingHomeVideo ? (
+                              <ActivityIndicator color="#18181B" />
+                            ) : (
+                              <Text style={styles.saveBrandBtnTxt}>Save Home Video</Text>
+                            )}
+                          </TouchableOpacity>
+                        </View>
+
+                        <View
+                          style={[
+                            styles.howToRefreshBox,
+                            { backgroundColor: colors.surfaceMuted, borderColor: hairline },
+                          ]}
+                        >
+                          <Text style={[styles.howToTitle, { color: primaryText }]}>
+                            Supabase Storage setup checklist:
+                          </Text>
+                          <Text style={[styles.howToStep, { color: secondaryText }]}>
+                            1. Create a public bucket named &quot;{SITE_ASSETS_BUCKET}&quot; in Supabase Storage.
+                          </Text>
+                          <Text style={[styles.howToStep, { color: secondaryText }]}>
+                            2. Allow video/mp4, video/webm, and image/* (or leave MIME types unrestricted).
+                          </Text>
+                          <Text style={[styles.howToStep, { color: secondaryText }]}>
+                            3. Set File size limit to at least 20 MB; keep uploaded videos under 12 MB for fast autoplay.
                           </Text>
                         </View>
                       </View>
@@ -2526,12 +2970,78 @@ const styles = StyleSheet.create({
   iosIconLabel: { fontSize: 13, fontWeight: '700', marginTop: 8 },
   iosIconHint: { fontSize: 11, marginTop: 2 },
 
+  // Home Hero Video Upload Stage
+  videoPreviewStage: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+    backgroundColor: '#121215',
+    marginBottom: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  videoPreviewImg: {
+    width: '100%',
+    height: '100%',
+  },
+  videoPreviewEmpty: {
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoPreviewEmptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  videoPreviewEmptySub: {
+    fontSize: 12.5,
+    color: '#A1A1AA',
+    textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 380,
+  },
+  videoFieldTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  videoSectionDivider: {
+    height: 1,
+    width: '100%',
+    marginVertical: 20,
+  },
+  videoActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 18,
+  },
+  clearVideoBtn: {
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  clearVideoBtnTxt: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
   uploadIconBtn: {
     paddingVertical: 14,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     marginBottom: 14,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   uploadIconBtnTxt: { fontSize: 14, fontWeight: '700' },
   inputFieldLabel: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
@@ -2549,6 +3059,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     marginTop: 16,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
   saveBrandBtnTxt: { fontSize: 15, fontWeight: '800', color: '#18181B' },
   howToRefreshBox: {
