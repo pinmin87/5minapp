@@ -1,9 +1,10 @@
-// app/post-brief.tsx (15大本地全服务分类 + Carsome 黄统一版)
+// app/post-brief.tsx (Upwork-Style UI/UX & Typography Aligned with Buyer Orders / All Jobs + Full Dark/Light Theme + Responsive Editor & Invite Hall + 15 Local Service Categories)
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -15,20 +16,58 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { FONT_SANS, useTheme } from '../theme';
 
-const STANDARD_LANGUAGES = ['English', 'Mandarin', 'Malay', 'Tamil', 'Hindi', 'Spanish', 'French', 'German', 'Japanese', 'Korean', 'Arabic'];
-const PROFICIENCIES = ['Any level', 'Conversational or better', 'Fluent or better', 'Native/bilingual only'];
-const TIMEZONES = ['(GMT+08:00) Kuala Lumpur', '(GMT+08:00) Singapore', '(GMT-08:00) Pacific Time', '(GMT-05:00) Eastern Time', '(GMT+00:00) London', 'Any Timezone'];
+const STANDARD_LANGUAGES = [
+  'English',
+  'Mandarin',
+  'Malay',
+  'Tamil',
+  'Hindi',
+  'Spanish',
+  'French',
+  'German',
+  'Japanese',
+  'Korean',
+  'Arabic',
+];
+const PROFICIENCIES = [
+  'Any level',
+  'Conversational or better',
+  'Fluent or better',
+  'Native/bilingual only',
+];
+const TIMEZONES = [
+  '(GMT+08:00) Kuala Lumpur',
+  '(GMT+08:00) Singapore',
+  '(GMT-08:00) Pacific Time',
+  '(GMT-05:00) Eastern Time',
+  '(GMT+00:00) London',
+  'Any Timezone',
+];
 const VARIANCES = ['Exact match', '-/+ 1 hour', '-/+ 2 hours', '-/+ 3 hours'];
 const LOCATIONS = ['Malaysia', 'Singapore', 'Worldwide', 'United States', 'Europe', 'Asia'];
 const TIMELINE_NUMBERS = ['1', '2', '3', '4', '5', '6', '7'];
 const TIMELINE_UNITS = ['Days', 'Weeks', 'Months'];
-const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
-// 🎯 与首页、发布服务页、编辑页完全对齐的 15 大本地与专业服务分类
 const STANDARD_FULL_CATEGORIES = [
   'Home Services & Cleaning',
   'Construction & Renovation',
@@ -46,6 +85,80 @@ const STANDARD_FULL_CATEGORIES = [
   'Laundry & Garment Care',
   'Rental & Equipment Services',
 ];
+
+const MOCK_SELLERS = [
+  {
+    id: '1',
+    logo: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=100&q=80',
+    name: 'MASTER COOL AIRCOND & ELECTRICAL',
+    level: 'Level 2',
+    rating: '4.9',
+    reviews: '325',
+    type: 'Pro Team',
+    est: '2019',
+    location: 'Johor Bahru, Malaysia',
+    team: [
+      {
+        name: 'Tan K.W.',
+        role: 'Lead Technician',
+        avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=50&q=80',
+      },
+      {
+        name: 'Aiman',
+        role: 'Wiring Specialist',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80',
+      },
+    ],
+    tags: ['Chemical Cleaning', 'Aircond Servicing', 'Gas Refill', 'Wiring', '+5'],
+    portfolio: [
+      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=300&q=80',
+      'https://images.unsplash.com/photo-1522542843604-fe50449d7653?auto=format&fit=crop&w=300&q=80',
+    ],
+    price: 'From MYR 120/unit',
+    responsive: true,
+  },
+  {
+    id: '2',
+    logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=100&q=80',
+    name: 'JDI DIGITAL & CREATIVE STUDIO',
+    vetted: true,
+    rating: '4.8',
+    reviews: '187',
+    type: 'Agency',
+    est: '2017',
+    location: 'Kuala Lumpur, Malaysia',
+    team: [
+      {
+        name: 'Jigar',
+        role: 'Founder',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80',
+      },
+      {
+        name: 'Piya',
+        role: 'Project Mgr',
+        avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=50&q=80',
+      },
+    ],
+    tags: ['Offers hourly rates', 'Website Development', 'Logo Design', 'Digital Marketing', '+12'],
+    portfolio: [
+      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=300&q=80',
+      'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=300&q=80',
+    ],
+    price: 'From MYR 680/project',
+    responsive: true,
+  },
+];
+
+const webPointer = Platform.select({ web: { cursor: 'pointer' as any }, default: {} });
+const webNoOutline = Platform.select({ web: { outlineStyle: 'none' as any }, default: {} });
+
+const showNotice = (title: string, message: string) => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+};
 
 const generateCalendarGrid = (calDate: Date) => {
   const y = calDate.getFullYear();
@@ -65,17 +178,191 @@ const generateCalendarGrid = (calDate: Date) => {
   return days;
 };
 
+const formatBudgetDisplay = (budgetPrefs: any) => {
+  if (!budgetPrefs) return 'Not set';
+  if (budgetPrefs.type === 'Fixed price') {
+    return budgetPrefs.fixed ? `Up to MYR ${budgetPrefs.fixed}` : 'Up to MYR 0';
+  }
+  return `MYR ${budgetPrefs.hourlyFrom || 0} – ${budgetPrefs.hourlyTo || 0}/hr`;
+};
+
+const formatTimelineDisplay = (budgetPrefs: any) => {
+  if (!budgetPrefs) return 'Flexible';
+  if (budgetPrefs.timeline === 'specific') {
+    return budgetPrefs.date ? `By ${budgetPrefs.date}` : 'Specific date';
+  }
+  if (budgetPrefs.timeline === 'general') {
+    return `Within ${budgetPrefs.generalCount} ${budgetPrefs.generalUnit}`;
+  }
+  return 'Flexible schedule';
+};
+
+// Reusable form selection controls
+function RadioRow({
+  label,
+  selected,
+  onPress,
+  primaryText,
+  borderColor,
+  isDark,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  primaryText: string;
+  borderColor: string;
+  isDark: boolean;
+}) {
+  return (
+    <TouchableOpacity style={[styles.radioRow, webPointer]} onPress={onPress} activeOpacity={0.7}>
+      <View
+        style={[
+          styles.radioOuter,
+          { borderColor: selected ? (isDark ? '#FDCB02' : '#18181B') : borderColor },
+          selected && styles.radioOuterSelected,
+        ]}
+      />
+      <Text style={[styles.radioLabel, { color: primaryText }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function CheckboxRow({
+  label,
+  selected,
+  onPress,
+  primaryText,
+  borderColor,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  primaryText: string;
+  borderColor: string;
+}) {
+  return (
+    <TouchableOpacity style={[styles.radioRow, webPointer]} onPress={onPress} activeOpacity={0.7}>
+      <View
+        style={[
+          styles.checkboxOuter,
+          { borderColor: selected ? '#FDCB02' : borderColor },
+          selected && styles.checkboxOuterSelected,
+        ]}
+      >
+        {selected && <Text style={styles.checkMark}>✓</Text>}
+      </View>
+      <Text style={[styles.radioLabel, { color: primaryText }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function SummarySectionCard({
+  title,
+  required,
+  hasError,
+  onPress,
+  actionLabel,
+  children,
+  colors,
+  isDark,
+}: any) {
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const cardBg = isDark ? colors.surface : '#FFFFFF';
+  const borderCol = hasError
+    ? '#E11D48'
+    : isDark
+    ? colors.border
+    : '#E5E7EB';
+  const subtleBg = isDark ? colors.surfaceMuted : '#F4F4F5';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={onPress}
+      style={[
+        styles.sectionCard,
+        {
+          backgroundColor: hasError ? (isDark ? 'rgba(225, 29, 72, 0.08)' : '#FFF5F6') : cardBg,
+          borderColor: borderCol,
+          borderWidth: hasError ? 1.5 : 1,
+        },
+        !isDark && !hasError && styles.softCardShadow,
+        webPointer,
+      ]}
+    >
+      <View style={styles.sectionCardHeader}>
+        <View style={styles.sectionTitleRow}>
+          <Text style={[styles.sectionTitle, { color: primaryText }]}>{title}</Text>
+          <View
+            style={[
+              styles.reqPill,
+              {
+                backgroundColor: required
+                  ? hasError
+                    ? isDark
+                      ? 'rgba(225, 29, 72, 0.2)'
+                      : '#FFE4E6'
+                    : isDark
+                    ? 'rgba(253, 203, 2, 0.14)'
+                    : '#FEF9C3'
+                  : subtleBg,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.reqPillTxt,
+                {
+                  color: required
+                    ? hasError
+                      ? isDark
+                        ? '#FB7185'
+                        : '#BE123C'
+                      : isDark
+                      ? '#FDCB02'
+                      : '#854D0E'
+                    : secondaryText,
+                },
+              ]}
+            >
+              {required ? 'Required' : 'Optional'}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.editPillBtn,
+            { backgroundColor: subtleBg, borderColor: hairline },
+          ]}
+        >
+          <Text style={[styles.editPillTxt, { color: primaryText }]}>{actionLabel}</Text>
+        </View>
+      </View>
+
+      <View style={[styles.sectionCardBody, { borderTopColor: hairline }]}>{children}</View>
+    </TouchableOpacity>
+  );
+}
+
 // =====================================================================
-// 🟢 视图一：表单编辑页 (Job Editor)
+// Step 1: Job Editor Screen
 // =====================================================================
 function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
+  const isDesktopModal = width >= 640;
+  const scrollRef = useRef<ScrollView>(null);
+
   const [title, setTitle] = useState(initialData?.title || '');
   const [overview, setOverview] = useState(initialData?.overview || '');
   const [scopeOfWork, setScopeOfWork] = useState(initialData?.scopeOfWork || '');
 
   const [category, setCategory] = useState<string>(initialData?.category || '');
   const [categories, setCategories] = useState<string[]>(STANDARD_FULL_CATEGORIES);
-  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
 
   const [jobType, setJobType] = useState<'One-time' | 'Ongoing'>(initialData?.jobType || 'One-time');
   const [isJobTypeModalVisible, setJobTypeModalVisible] = useState(false);
@@ -139,7 +426,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
       : budgetPrefs.hourlyFrom.trim() !== '' && budgetPrefs.hourlyTo.trim() !== '';
 
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [calDate, setCalDate] = useState(new Date(2026, 11, 1));
+  const [calDate, setCalDate] = useState(() => new Date());
 
   const [isAttachmentModalVisible, setAttachmentModalVisible] = useState(false);
   const [attachments, setAttachments] = useState<string[]>(initialData?.attachments || []);
@@ -150,67 +437,90 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
     title: '',
     options: [] as string[],
     selectedValue: '',
-    onSelect: (val: string) => {},
+    onSelect: (_val: string) => {},
   });
-  const openPicker = (title: string, options: string[], selectedValue: string, onSelect: (val: string) => void) => {
-    setPickerConfig({ visible: true, title, options, selectedValue, onSelect });
+  const openPicker = (
+    pickerTitle: string,
+    options: string[],
+    selectedValue: string,
+    onSelect: (val: string) => void
+  ) => {
+    setPickerConfig({ visible: true, title: pickerTitle, options, selectedValue, onSelect });
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
 
-  // 直接锁定最新的 15 大本地全服务分类
   useEffect(() => {
     setCategories(STANDARD_FULL_CATEGORIES);
-    setIsLoadingCategories(false);
   }, []);
 
   const isTitleMissing = !title.trim();
   const isCategoryMissing = !category.trim();
   const isOverviewMissing = !overview.trim();
   const isScopeMissing = !scopeOfWork.trim();
-  const isBudgetCardMissing = !isBudgetSet || (budgetPrefs.timeline === 'specific' && !budgetPrefs.date.trim());
+  const isAmountMissing =
+    (budgetPrefs.type === 'Fixed price' && !budgetPrefs.fixed.trim()) ||
+    (budgetPrefs.type === 'Hourly rate' && (!budgetPrefs.hourlyFrom.trim() || !budgetPrefs.hourlyTo.trim()));
+  const isDateMissing = budgetPrefs.timeline === 'specific' && !budgetPrefs.date.trim();
+  const isBudgetCardMissing = isAmountMissing || isDateMissing;
 
-  let missing = 0;
-  if (isTitleMissing) missing++;
-  if (isCategoryMissing) missing++;
-  if (isOverviewMissing) missing++;
-  if (isScopeMissing) missing++;
-  if (budgetPrefs.type === 'Fixed price' && !budgetPrefs.fixed.trim()) missing++;
-  if (budgetPrefs.type === 'Hourly rate' && (!budgetPrefs.hourlyFrom.trim() || !budgetPrefs.hourlyTo.trim())) missing++;
-  if (budgetPrefs.timeline === 'specific' && !budgetPrefs.date.trim()) missing++;
+  const missingLabels: string[] = [];
+  if (isTitleMissing) missingLabels.push('Job title');
+  if (isCategoryMissing) missingLabels.push('Service category');
+  if (isOverviewMissing) missingLabels.push('Overview');
+  if (isScopeMissing) missingLabels.push('Scope of work');
+  if (isAmountMissing) missingLabels.push('Budget amount');
+  if (isDateMissing) missingLabels.push('Target date');
 
-  const missingFieldsCount = missing;
+  const missingFieldsCount = missingLabels.length;
   const isFormValid = missingFieldsCount === 0;
 
-  const handleShowMissingAlert = () => setShowValidationErrors(true);
+  const revealMissingFields = () => {
+    setShowValidationErrors(true);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
 
   const handlePostJob = async () => {
     if (!isFormValid) {
-      setShowValidationErrors(true);
+      revealMissingFields();
       return;
     }
     Keyboard.dismiss();
     setIsSubmitting(true);
+    const payload = {
+      title: title.trim(),
+      category,
+      jobType,
+      overview: overview.trim(),
+      scopeOfWork: scopeOfWork.trim(),
+      candidatePrefs,
+      budgetPrefs,
+      attachments,
+    };
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (session) {
-        // 尝试写入云端 job_posts（如表不存在则平滑降级进入邀约大厅）
         await supabase.from('job_posts').insert({
           buyer_id: session.user.id,
-          title: title.trim(),
-          category_name: category,
-          job_type: jobType,
-          overview: overview.trim(),
-          scope_of_work: scopeOfWork.trim(),
+          title: payload.title,
+          category_name: payload.category,
+          job_type: payload.jobType,
+          overview: payload.overview,
+          scope_of_work: payload.scopeOfWork,
           budget_type: budgetPrefs.type,
-          budget_amount: budgetPrefs.type === 'Fixed price' ? parseFloat(budgetPrefs.fixed) || 0 : parseFloat(budgetPrefs.hourlyFrom) || 0,
+          budget_amount:
+            budgetPrefs.type === 'Fixed price'
+              ? parseFloat(budgetPrefs.fixed) || 0
+              : parseFloat(budgetPrefs.hourlyFrom) || 0,
           status: 'open',
         });
       }
-      onComplete({ title, category, jobType, overview, scopeOfWork, candidatePrefs, budgetPrefs, attachments });
+      onComplete(payload);
     } catch {
-      onComplete({ title, category, jobType, overview, scopeOfWork, candidatePrefs, budgetPrefs, attachments });
+      onComplete(payload);
     } finally {
       setIsSubmitting(false);
     }
@@ -218,17 +528,17 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
 
   const handleChooseFiles = async () => {
     if (tempAttachments.length >= 20) {
-      alert('Maximum 20 files reached.');
+      showNotice('Limit Reached', 'You can attach up to 20 files per job post.');
       return;
     }
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: true });
       if (!result.canceled && result.assets) {
-        const newFileNames = result.assets.map(asset => asset.name);
-        setTempAttachments(prev => [...prev, ...newFileNames].slice(0, 20));
+        const newFileNames = result.assets.map((asset) => asset.name);
+        setTempAttachments((prev) => [...prev, ...newFileNames].slice(0, 20));
       }
     } catch {
-      alert('Failed to open file selector.');
+      showNotice('Upload Error', 'Failed to open the file selector. Please try again.');
     }
   };
 
@@ -236,100 +546,199 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
     setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() + offset, 1));
   };
 
-  const SectionCard = ({ title: secTitle, status, isClickable = false, onPress, children }: any) => {
-    const CardContent = (
-      <View style={[styles.sectionCard, isClickable && { borderColor: '#E2E8F0', backgroundColor: '#FAFAFA' }]}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>{secTitle}</Text>
-          <Text style={[styles.sectionStatus, status === 'Mandatory' ? styles.mandatoryTxt : styles.optionalTxt]}>({status})</Text>
-        </View>
-        {children}
-      </View>
-    );
-    if (isClickable) return <TouchableOpacity activeOpacity={0.8} onPress={onPress}>{CardContent}</TouchableOpacity>;
-    return CardContent;
-  };
+  // Theme tokens aligned with Buyer Orders / All Jobs
+  const pageBg = isDark ? colors.bg : '#FFFFFF';
+  const cardBg = isDark ? colors.surface : '#FFFFFF';
+  const subtleBg = isDark ? colors.surfaceMuted : '#F7F7F8';
+  const inputBg = isDark ? colors.surfaceElevated || colors.surface : '#FFFFFF';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const borderStrong = isDark ? colors.borderStrong : '#D4D4D8';
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const mutedText = colors.textMuted || '#95979D';
+  const errorColor = isDark ? '#FB7185' : '#E11D48';
+  const successColor = isDark ? '#4ADE80' : '#15803D';
 
-  const RadioRow = ({ label, selected, onPress }: any) => (
-    <TouchableOpacity style={styles.radioRow} onPress={onPress} activeOpacity={0.7}>
-      <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
-        {selected && <View style={styles.radioInner} />}
-      </View>
-      <Text style={styles.radioLabel}>{label}</Text>
-    </TouchableOpacity>
-  );
-
-  const CheckboxRow = ({ label, selected, onPress }: any) => (
-    <TouchableOpacity style={styles.radioRow} onPress={onPress} activeOpacity={0.7}>
-      <View style={[styles.checkboxOuter, selected && styles.checkboxOuterSelected]}>
-        {selected && <Text style={styles.checkMark}>✓</Text>}
-      </View>
-      <Text style={styles.radioLabel}>{label}</Text>
-    </TouchableOpacity>
-  );
+  const sheetContainerStyle = isDesktopModal
+    ? [styles.desktopModalCard, { backgroundColor: cardBg, borderColor: hairline }]
+    : [styles.bottomSheetCard, { backgroundColor: cardBg }];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]}>
       <KeyboardAvoidingView style={styles.flex1} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onCancel} style={styles.closeBtn} activeOpacity={0.6}>
-            <Text style={styles.closeIcon}>✕</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Post a Job Request</Text>
-          <View style={{ width: 40 }} />
+        {/* Top Bar */}
+        <View style={[styles.topBar, { backgroundColor: pageBg, borderBottomColor: hairline }]}>
+          <View style={styles.topBarInner}>
+            <TouchableOpacity
+              onPress={onCancel}
+              style={[styles.backBtn, webPointer]}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backBtnTxt, { color: primaryText }]}>← Cancel</Text>
+            </TouchableOpacity>
+
+            <View style={[styles.stepPill, { backgroundColor: subtleBg, borderColor: hairline }]}>
+              <Text style={[styles.stepPillTxt, { color: secondaryText }]}>Step 1 of 2 · Job brief</Text>
+            </View>
+
+            <View style={styles.topBarSpacer} />
+          </View>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          <View>
-            <View style={[styles.titleInputContainer, showValidationErrors && isTitleMissing && styles.titleErrorBorder]}>
+        <ScrollView
+          ref={scrollRef}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scrollContent, isWide && styles.scrollContentWide]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.editorContainer}>
+            {/* Page Heading */}
+            <View style={styles.pageHeaderBlock}>
+              <Text style={[styles.pageTitle, isWide && styles.pageTitleWide, { color: primaryText }]}>
+                {initialData ? 'Edit Job Post' : 'Post a Job'}
+              </Text>
+              <Text style={[styles.pageSubtitle, { color: secondaryText }]}>
+                Describe what you need and invite verified local providers to send free, tailored quotes.
+              </Text>
+            </View>
+
+            {/* Validation Summary Banner */}
+            {showValidationErrors && !isFormValid && (
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: isDark ? 'rgba(225, 29, 72, 0.12)' : '#FFF1F2',
+                    borderColor: isDark ? 'rgba(251, 113, 133, 0.35)' : '#FECDD3',
+                  },
+                ]}
+              >
+                <Text style={[styles.errorBannerTitle, { color: errorColor }]}>
+                  Please complete {missingFieldsCount} required {missingFieldsCount === 1 ? 'field' : 'fields'}
+                </Text>
+                <Text style={[styles.errorBannerSub, { color: secondaryText }]}>
+                  Missing: {missingLabels.join(' · ')}
+                </Text>
+              </View>
+            )}
+
+            {/* Job Title */}
+            <View style={styles.fieldBlock}>
+              <View style={styles.fieldLabelRow}>
+                <Text style={[styles.fieldLabel, { color: primaryText }]}>
+                  Job title <Text style={{ color: errorColor }}>*</Text>
+                </Text>
+                <Text style={[styles.charCount, { color: mutedText }]}>{title.length}/80</Text>
+              </View>
               <TextInput
-                style={styles.mainTitleInput}
+                style={[
+                  styles.titleInput,
+                  {
+                    backgroundColor: showValidationErrors && isTitleMissing
+                      ? isDark
+                        ? 'rgba(225, 29, 72, 0.08)'
+                        : '#FFF5F6'
+                      : inputBg,
+                    borderColor: showValidationErrors && isTitleMissing ? errorColor : borderStrong,
+                    color: primaryText,
+                  },
+                ]}
                 placeholder="e.g. 3 Aircond Units Chemical Cleaning / Logo Design"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={mutedText}
                 value={title}
                 onChangeText={setTitle}
                 maxLength={80}
-                autoFocus={!initialData}
+                autoFocus={!initialData && Platform.OS === 'web'}
               />
-              <Text style={styles.editIcon}>✏️</Text>
             </View>
 
-            <View style={styles.tagRow}>
-              <TouchableOpacity
-                style={[styles.tagBadge, showValidationErrors && isCategoryMissing && { borderColor: '#E11D48', backgroundColor: '#FEF2F2' }]}
-                activeOpacity={0.7}
-                onPress={() =>
-                  openPicker('Select Service Category', categories, category, (val) => {
-                    setCategory(val);
-                    setPickerConfig({ ...pickerConfig, visible: false });
-                  })
-                }
-              >
-                <Text style={[styles.tagBadgeTxt, showValidationErrors && isCategoryMissing && { color: '#E11D48' }]} numberOfLines={1}>
-                  {isLoadingCategories ? 'Loading...' : category || 'Select Category'} ⌄
+            {/* Category & Task Type Pills */}
+            <View style={[styles.selectorsRow, isWide && styles.selectorsRowWide]}>
+              <View style={styles.selectorCol}>
+                <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 8 }]}>
+                  Service category <Text style={{ color: errorColor }}>*</Text>
                 </Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.selectPillBtn,
+                    {
+                      backgroundColor: showValidationErrors && isCategoryMissing
+                        ? isDark
+                          ? 'rgba(225, 29, 72, 0.08)'
+                          : '#FFF5F6'
+                        : inputBg,
+                      borderColor: showValidationErrors && isCategoryMissing ? errorColor : borderStrong,
+                    },
+                    webPointer,
+                  ]}
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    openPicker('Select Service Category', categories, category, (val) => {
+                      setCategory(val);
+                      setPickerConfig((prev) => ({ ...prev, visible: false }));
+                    })
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.selectPillTxt,
+                      { color: category ? primaryText : mutedText },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {category || 'Choose a category'}
+                  </Text>
+                  <Text style={[styles.chevronTxt, { color: secondaryText }]}>⌄</Text>
+                </TouchableOpacity>
+              </View>
 
-              <TouchableOpacity
-                style={styles.tagBadge}
-                activeOpacity={0.7}
-                onPress={() => {
-                  setTempJobType(jobType);
-                  setJobTypeModalVisible(true);
-                }}
-              >
-                <Text style={styles.tagBadgeTxt}>{jobType} task ⌄</Text>
-              </TouchableOpacity>
+              <View style={[styles.selectorCol, isWide && { maxWidth: 240 }]}>
+                <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 8 }]}>
+                  Work type
+                </Text>
+                <TouchableOpacity
+                  style={[
+                    styles.selectPillBtn,
+                    { backgroundColor: inputBg, borderColor: borderStrong },
+                    webPointer,
+                  ]}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    setTempJobType(jobType);
+                    setJobTypeModalVisible(true);
+                  }}
+                >
+                  <Text style={[styles.selectPillTxt, { color: primaryText }]} numberOfLines={1}>
+                    {jobType} task
+                  </Text>
+                  <Text style={[styles.chevronTxt, { color: secondaryText }]}>⌄</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            <View style={styles.contentBlock}>
-              <Text style={styles.blockTitle}>
-                Overview <Text style={styles.mandatoryTxt}>(Mandatory)</Text>
+            {/* Overview */}
+            <View style={styles.fieldBlock}>
+              <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 4 }]}>
+                Overview <Text style={{ color: errorColor }}>*</Text>
+              </Text>
+              <Text style={[styles.fieldHint, { color: secondaryText }]}>
+                Briefly describe what you need, your area or location, and any preferred timing.
               </Text>
               <TextInput
-                style={[styles.multilineInput, showValidationErrors && isOverviewMissing && styles.inputErrorBorder]}
-                placeholder="Describe what service you need, your area/location (e.g. Johor Bahru / KL), and preferred timing..."
-                placeholderTextColor="#94A3B8"
+                style={[
+                  styles.multilineInput,
+                  {
+                    backgroundColor: showValidationErrors && isOverviewMissing
+                      ? isDark
+                        ? 'rgba(225, 29, 72, 0.08)'
+                        : '#FFF5F6'
+                      : inputBg,
+                    borderColor: showValidationErrors && isOverviewMissing ? errorColor : borderStrong,
+                    color: primaryText,
+                  },
+                ]}
+                placeholder="e.g. Looking for a reliable technician in Johor Bahru to chemical wash 3 wall-mounted aircond units..."
+                placeholderTextColor={mutedText}
                 multiline
                 textAlignVertical="top"
                 value={overview}
@@ -337,14 +746,30 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               />
             </View>
 
-            <View style={styles.contentBlock}>
-              <Text style={styles.blockTitle}>
-                Scope of work <Text style={styles.mandatoryTxt}>(Mandatory)</Text>
+            {/* Scope of work */}
+            <View style={styles.fieldBlock}>
+              <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 4 }]}>
+                Scope of work <Text style={{ color: errorColor }}>*</Text>
+              </Text>
+              <Text style={[styles.fieldHint, { color: secondaryText }]}>
+                List the specific tasks, quantities, materials, or expected deliverables.
               </Text>
               <TextInput
-                style={[styles.multilineInput, { minHeight: 140 }, showValidationErrors && isScopeMissing && styles.inputErrorBorder]}
+                style={[
+                  styles.multilineInput,
+                  {
+                    minHeight: 136,
+                    backgroundColor: showValidationErrors && isScopeMissing
+                      ? isDark
+                        ? 'rgba(225, 29, 72, 0.08)'
+                        : '#FFF5F6'
+                      : inputBg,
+                    borderColor: showValidationErrors && isScopeMissing ? errorColor : borderStrong,
+                    color: primaryText,
+                  },
+                ]}
                 placeholder="- Specific tasks or units required&#10;- Materials / equipment needed&#10;- Expected outcome"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={mutedText}
                 multiline
                 textAlignVertical="top"
                 value={scopeOfWork}
@@ -352,65 +777,14 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               />
             </View>
 
-            <SectionCard
-              title="Ideal provider"
-              status="Optional"
-              isClickable={true}
-              onPress={() => {
-                setTempSkills(candidatePrefs.skills);
-                setTempLang(candidatePrefs.lang);
-                setTempProficiency(candidatePrefs.proficiency);
-                setTempLocType(candidatePrefs.locType as any);
-                setTempLocation(candidatePrefs.location);
-                setTempBaseTz(candidatePrefs.baseTz);
-                setTempTzVariance(candidatePrefs.tzVariance);
-                setTempLevel(candidatePrefs.level);
-                setTempVetted(candidatePrefs.vetted);
-                setTempAgencies(candidatePrefs.agencies);
-                setCandidateModalVisible(true);
-              }}
-            >
-              <View style={styles.exposedDashboardContainer}>
-                <View style={styles.specGrid}>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Skills & Exp:</Text>
-                    <Text style={styles.specValue} numberOfLines={1}>
-                      {candidatePrefs.skills.trim() || 'Not specified (Any skilled worker)'}
-                    </Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Language:</Text>
-                    <Text style={styles.specValue}>
-                      {candidatePrefs.lang} ({candidatePrefs.proficiency})
-                    </Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Location:</Text>
-                    <Text style={styles.specValue} numberOfLines={1}>
-                      {candidatePrefs.locType === 'Location'
-                        ? candidatePrefs.location
-                        : `${candidatePrefs.baseTz} (Var: ${candidatePrefs.tzVariance})`}
-                    </Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Provider Level:</Text>
-                    <Text style={styles.specValue}>{candidatePrefs.level}</Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Vetted Pro:</Text>
-                    <Text style={styles.specValue}>{candidatePrefs.vetted ? 'Prioritized ⚡️' : 'No preference'}</Text>
-                  </View>
-                </View>
-                <View style={styles.editActionIndicatorBox}>
-                  <Text style={styles.editActionIndicatorText}>✏️ Edit Preferences</Text>
-                </View>
-              </View>
-            </SectionCard>
-
-            <SectionCard
-              title="Budget and timeline"
-              status="Mandatory"
-              isClickable={true}
+            {/* Required: Budget and timeline */}
+            <SummarySectionCard
+              title="Budget & timeline"
+              required={true}
+              hasError={showValidationErrors && isBudgetCardMissing}
+              actionLabel={isBudgetSet ? 'Edit' : 'Set budget'}
+              colors={colors}
+              isDark={isDark}
               onPress={() => {
                 setTempBudgetType(budgetPrefs.type);
                 setTempFixed(budgetPrefs.fixed);
@@ -425,157 +799,244 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                 setBudgetModalVisible(true);
               }}
             >
-              <View style={[styles.exposedDashboardContainer, showValidationErrors && isBudgetCardMissing && styles.inputErrorBorder]}>
-                <View style={styles.specGrid}>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Budget Model:</Text>
-                    <Text style={[styles.specValue, { fontWeight: '800' }]}>{budgetPrefs.type}</Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Amount/Rate:</Text>
-                    <Text
-                      style={[
-                        styles.specValue,
-                        budgetPrefs.type === 'Fixed price'
-                          ? budgetPrefs.fixed
-                            ? { color: '#15803D', fontWeight: '800' }
-                            : {}
-                          : budgetPrefs.hourlyFrom
-                          ? { color: '#15803D', fontWeight: '800' }
-                          : {},
-                      ]}
-                    >
-                      {budgetPrefs.type === 'Fixed price' ? (
-                        budgetPrefs.fixed ? (
-                          `Up to MYR ${budgetPrefs.fixed}`
-                        ) : (
-                          <Text style={styles.missingWarningTxt}>Not set yet ⚠️</Text>
-                        )
-                      ) : budgetPrefs.hourlyFrom ? (
-                        `MYR ${budgetPrefs.hourlyFrom} - MYR ${budgetPrefs.hourlyTo} / hour`
-                      ) : (
-                        <Text style={styles.missingWarningTxt}>Not set yet ⚠️</Text>
-                      )}
-                    </Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Schedule:</Text>
-                    <Text style={styles.specValue}>
-                      {budgetPrefs.timeline === 'specific' ? (
-                        budgetPrefs.date ? (
-                          `Done by ${budgetPrefs.date}`
-                        ) : (
-                          <Text style={styles.missingWarningTxt}>Date missing ⚠️</Text>
-                        )
-                      ) : budgetPrefs.timeline === 'general' ? (
-                        `Within ${budgetPrefs.generalCount} ${budgetPrefs.generalUnit}`
-                      ) : (
-                        'Flexible schedule'
-                      )}
-                    </Text>
-                  </View>
-                  <View style={styles.specRow}>
-                    <Text style={styles.specLabel}>Repeat Work:</Text>
-                    <Text style={styles.specValue}>
-                      {budgetPrefs.collab ? 'Yes, potential for ongoing work ⚡️' : 'One-off service'}
-                    </Text>
-                  </View>
+              <View style={styles.specGrid}>
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Budget model</Text>
+                  <Text style={[styles.specValue, { color: primaryText }]}>{budgetPrefs.type}</Text>
                 </View>
-                <View style={styles.editActionIndicatorBox}>
-                  <Text style={styles.editActionIndicatorText}>✏️ Edit Budget & Timeline</Text>
+
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Estimated rate</Text>
+                  {isBudgetSet ? (
+                    <Text style={[styles.specValue, { color: successColor, fontVariant: ['tabular-nums'] }]}>
+                      {formatBudgetDisplay(budgetPrefs)}
+                    </Text>
+                  ) : (
+                    <Text style={[styles.specValue, { color: showValidationErrors ? errorColor : mutedText }]}>
+                      Not set yet
+                    </Text>
+                  )}
+                </View>
+
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Schedule</Text>
+                  {isDateMissing ? (
+                    <Text style={[styles.specValue, { color: showValidationErrors ? errorColor : mutedText }]}>
+                      Date required
+                    </Text>
+                  ) : (
+                    <Text style={[styles.specValue, { color: primaryText }]}>
+                      {formatTimelineDisplay(budgetPrefs)}
+                    </Text>
+                  )}
+                </View>
+
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Repeat work</Text>
+                  <Text style={[styles.specValue, { color: primaryText }]}>
+                    {budgetPrefs.collab ? 'Potential ongoing work' : 'One-off service'}
+                  </Text>
                 </View>
               </View>
-            </SectionCard>
+            </SummarySectionCard>
 
-            <SectionCard
+            {/* Optional: Ideal provider */}
+            <SummarySectionCard
+              title="Ideal provider"
+              required={false}
+              hasError={false}
+              actionLabel="Edit"
+              colors={colors}
+              isDark={isDark}
+              onPress={() => {
+                setTempSkills(candidatePrefs.skills);
+                setTempLang(candidatePrefs.lang);
+                setTempProficiency(candidatePrefs.proficiency);
+                setTempLocType(candidatePrefs.locType as any);
+                setTempLocation(candidatePrefs.location);
+                setTempBaseTz(candidatePrefs.baseTz);
+                setTempTzVariance(candidatePrefs.tzVariance);
+                setTempLevel(candidatePrefs.level);
+                setTempVetted(candidatePrefs.vetted);
+                setTempAgencies(candidatePrefs.agencies);
+                setCandidateModalVisible(true);
+              }}
+            >
+              <View style={styles.specGrid}>
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Skills &amp; experience</Text>
+                  <Text style={[styles.specValue, { color: candidatePrefs.skills.trim() ? primaryText : mutedText }]} numberOfLines={2}>
+                    {candidatePrefs.skills.trim() || 'Any skilled provider'}
+                  </Text>
+                </View>
+
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Language</Text>
+                  <Text style={[styles.specValue, { color: primaryText }]}>
+                    {candidatePrefs.lang} ({candidatePrefs.proficiency})
+                  </Text>
+                </View>
+
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Location</Text>
+                  <Text style={[styles.specValue, { color: primaryText }]} numberOfLines={1}>
+                    {candidatePrefs.locType === 'Location'
+                      ? candidatePrefs.location
+                      : `${candidatePrefs.baseTz} (${candidatePrefs.tzVariance})`}
+                  </Text>
+                </View>
+
+                <View style={styles.specItem}>
+                  <Text style={[styles.specLabel, { color: secondaryText }]}>Provider level</Text>
+                  <Text style={[styles.specValue, { color: primaryText }]}>
+                    {candidatePrefs.level}
+                    {candidatePrefs.vetted ? ' · Vetted Pro prioritized' : ''}
+                  </Text>
+                </View>
+              </View>
+            </SummarySectionCard>
+
+            {/* Optional: Attachments */}
+            <SummarySectionCard
               title="Attachments"
-              status="Optional"
-              isClickable={true}
+              required={false}
+              hasError={false}
+              actionLabel={attachments.length > 0 ? `Manage (${attachments.length})` : 'Add files'}
+              colors={colors}
+              isDark={isDark}
               onPress={() => {
                 setTempAttachments(attachments);
                 setAttachmentModalVisible(true);
               }}
             >
-              <View style={styles.exposedDashboardContainer}>
-                {attachments.length > 0 ? (
-                  <View style={styles.specGrid}>
-                    {attachments.map((file, idx) => (
-                      <View key={idx} style={styles.specRow}>
-                        <Text style={[styles.specLabel, { width: 30 }]}>📎</Text>
-                        <Text style={[styles.specValue, { color: '#2563EB', textDecorationLine: 'underline' }]} numberOfLines={1}>
-                          {file}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <Text style={[styles.previewEmptyTxt, { marginBottom: 0 }]}>No reference photos or documents attached...</Text>
-                )}
-                <View style={[styles.editActionIndicatorBox, { borderTopWidth: attachments.length > 0 ? 1 : 0, paddingTop: attachments.length > 0 ? 8 : 0 }]}>
-                  <Text style={styles.editActionIndicatorText}>📤 {attachments.length > 0 ? 'Manage Files' : 'Upload Photos / Files'}</Text>
+              {attachments.length > 0 ? (
+                <View style={styles.attachedChipsWrap}>
+                  {attachments.map((file, idx) => (
+                    <View
+                      key={`${file}_${idx}`}
+                      style={[styles.attachedChip, { backgroundColor: subtleBg, borderColor: hairline }]}
+                    >
+                      <Text style={{ fontSize: 12 }}>📎</Text>
+                      <Text style={[styles.attachedChipTxt, { color: primaryText }]} numberOfLines={1}>
+                        {file}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
-              </View>
-            </SectionCard>
-            <View style={{ height: 60 }} />
+              ) : (
+                <Text style={[styles.emptyInlineTxt, { color: mutedText }]}>
+                  No site photos, floor plans, or reference files attached yet.
+                </Text>
+              )}
+            </SummarySectionCard>
           </View>
         </ScrollView>
 
-        <View style={styles.footer}>
-          {!isFormValid && (
-            <TouchableOpacity onPress={handleShowMissingAlert} activeOpacity={0.6}>
-              <Text style={styles.missingTxt}>
-                {missingFieldsCount} missing {missingFieldsCount === 1 ? 'field' : 'fields'} ⓘ
-              </Text>
-            </TouchableOpacity>
-          )}
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#1E293B', marginRight: 12 }}>Next, invite providers</Text>
+        {/* Sticky Bottom Footer */}
+        <View
+          style={[
+            styles.footer,
+            { backgroundColor: pageBg, borderTopColor: hairline },
+          ]}
+        >
+          <View style={styles.footerInner}>
+            <View style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
+              {!isFormValid ? (
+                <TouchableOpacity onPress={revealMissingFields} activeOpacity={0.7} style={webPointer}>
+                  <Text style={[styles.missingTxt, { color: errorColor }]}>
+                    {missingFieldsCount} missing {missingFieldsCount === 1 ? 'field' : 'fields'}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={[styles.readyTxt, { color: secondaryText }]} numberOfLines={1}>
+                  Ready · Next, invite matching providers
+                </Text>
+              )}
+            </View>
+
             <TouchableOpacity
-              style={[styles.postBtn, !isFormValid && styles.postBtnDisabled]}
-              disabled={!isFormValid || isSubmitting}
+              style={[
+                styles.postBtn,
+                !isFormValid && {
+                  backgroundColor: isDark ? colors.surfaceMuted : '#E4E4E7',
+                },
+                webPointer,
+              ]}
+              disabled={isSubmitting}
               onPress={handlePostJob}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#1E1E1E" />
+                <ActivityIndicator size="small" color="#18181B" />
               ) : (
-                <Text style={[styles.postBtnTxt, !isFormValid && styles.postBtnTxtDisabled]}>Invite Providers</Text>
+                <Text
+                  style={[
+                    styles.postBtnTxt,
+                    !isFormValid && { color: secondaryText },
+                  ]}
+                >
+                  {isWide ? 'Next: Invite Providers →' : 'Invite Providers →'}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* --- 表单弹窗系列 --- */}
-        <Modal visible={isJobTypeModalVisible} transparent animationType="fade">
+        {/* --- Modal 1: Job Type --- */}
+        <Modal
+          visible={isJobTypeModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setJobTypeModalVisible(false)}
+        >
           <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <Text style={styles.modalMainTitle}>What best describes your needs?</Text>
+            <View style={[styles.modalCard, { backgroundColor: cardBg, borderColor: hairline }]}>
+              <Text style={[styles.modalMainTitle, { color: primaryText }]}>
+                What best describes your needs?
+              </Text>
               <View style={styles.modalOptionsRow}>
-                <TouchableOpacity
-                  style={[styles.typeOptionCard, tempJobType === 'Ongoing' && styles.typeOptionCardSelected]}
-                  activeOpacity={0.7}
-                  onPress={() => setTempJobType('Ongoing')}
-                >
-                  <Text style={styles.typeIcon}>🔄</Text>
-                  <Text style={styles.typeTitle}>Ongoing</Text>
-                  <Text style={styles.typeSub}>Regular / recurring service</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.typeOptionCard, tempJobType === 'One-time' && styles.typeOptionCardSelected]}
-                  activeOpacity={0.7}
-                  onPress={() => setTempJobType('One-time')}
-                >
-                  <Text style={styles.typeIcon}>📅</Text>
-                  <Text style={styles.typeTitle}>One-time</Text>
-                  <Text style={styles.typeSub}>Single job or appointment</Text>
-                </TouchableOpacity>
+                {(
+                  [
+                    { key: 'One-time', icon: '📅', title: 'One-time', sub: 'Single job or appointment' },
+                    { key: 'Ongoing', icon: '🔄', title: 'Ongoing', sub: 'Regular or recurring service' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = tempJobType === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[
+                        styles.typeOptionCard,
+                        {
+                          backgroundColor: selected
+                            ? isDark
+                              ? 'rgba(253, 203, 2, 0.10)'
+                              : '#FFFDF2'
+                            : subtleBg,
+                          borderColor: selected ? '#FDCB02' : hairline,
+                          borderWidth: selected ? 1.5 : 1,
+                        },
+                        webPointer,
+                      ]}
+                      activeOpacity={0.75}
+                      onPress={() => setTempJobType(opt.key)}
+                    >
+                      <Text style={styles.typeIcon}>{opt.icon}</Text>
+                      <Text style={[styles.typeTitle, { color: primaryText }]}>{opt.title}</Text>
+                      <Text style={[styles.typeSub, { color: secondaryText }]}>{opt.sub}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
               <View style={styles.modalFooterActions}>
-                <TouchableOpacity style={styles.modalCancelTextBtn} onPress={() => setJobTypeModalVisible(false)}>
-                  <Text style={styles.modalCancelTextBtnTxt}>Cancel</Text>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, webPointer]}
+                  onPress={() => setJobTypeModalVisible(false)}
+                >
+                  <Text style={[styles.modalCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={styles.modalSaveBtn}
+                  style={[styles.modalSaveBtn, webPointer]}
                   onPress={() => {
                     setJobType(tempJobType);
                     setJobTypeModalVisible(false);
@@ -588,139 +1049,215 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
           </View>
         </Modal>
 
-        <Modal visible={isCandidateModalVisible} transparent animationType="slide">
-          <View style={[styles.modalOverlay, { justifyContent: 'flex-end', padding: 0 }]}>
-            <View style={styles.bottomSheetCard}>
-              <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>What are you looking for in your ideal provider?</Text>
-                <TouchableOpacity onPress={() => setCandidateModalVisible(false)} style={{ padding: 5 }}>
-                  <Text style={{ fontSize: 20, color: '#64748B' }}>✕</Text>
+        {/* --- Modal 2: Ideal Provider Preferences --- */}
+        <Modal
+          visible={isCandidateModalVisible}
+          transparent
+          animationType={isDesktopModal ? 'fade' : 'slide'}
+          onRequestClose={() => setCandidateModalVisible(false)}
+        >
+          <View style={[styles.modalOverlay, !isDesktopModal && styles.modalOverlayBottom]}>
+            <View style={sheetContainerStyle}>
+              <View style={[styles.sheetHeader, { borderBottomColor: hairline }]}>
+                <Text style={[styles.sheetTitle, { color: primaryText }]}>Ideal provider preferences</Text>
+                <TouchableOpacity
+                  onPress={() => setCandidateModalVisible(false)}
+                  style={[styles.modalCloseBtn, webPointer]}
+                >
+                  <Text style={[styles.modalCloseTxt, { color: secondaryText }]}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 24, paddingBottom: 40 }}>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.sheetScrollBody}
+                keyboardShouldPersistTaps="handled"
+              >
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>Skills, license & experience</Text>
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>
+                    Skills, license &amp; experience
+                  </Text>
                   <TextInput
-                    style={styles.sheetMultilineInput}
+                    style={[
+                      styles.sheetMultilineInput,
+                      { backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                    ]}
                     placeholder="e.g. Experienced aircond technician with own tools and ladder..."
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor={mutedText}
                     multiline
                     textAlignVertical="top"
                     value={tempSkills}
                     onChangeText={setTempSkills}
                   />
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>Provider speaks</Text>
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>Provider speaks</Text>
                   <View style={styles.langRow}>
                     <TouchableOpacity
-                      style={[styles.dropdownBtn, { flex: 1 }]}
+                      style={[
+                        styles.dropdownBtn,
+                        { flex: 1, backgroundColor: inputBg, borderColor: borderStrong },
+                        webPointer,
+                      ]}
                       onPress={() =>
                         openPicker('Select Language', STANDARD_LANGUAGES, tempLang, (val) => {
                           setTempLang(val);
-                          setPickerConfig({ ...pickerConfig, visible: false });
+                          setPickerConfig((prev) => ({ ...prev, visible: false }));
                         })
                       }
                     >
-                      <Text style={styles.dropdownTxt}>{tempLang}</Text>
-                      <Text style={styles.dropdownArrow}>⌄</Text>
+                      <Text style={[styles.dropdownTxt, { color: primaryText }]}>{tempLang}</Text>
+                      <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.dropdownBtn, { flex: 1 }]}
+                      style={[
+                        styles.dropdownBtn,
+                        { flex: 1, backgroundColor: inputBg, borderColor: borderStrong },
+                        webPointer,
+                      ]}
                       onPress={() =>
                         openPicker('Select Proficiency', PROFICIENCIES, tempProficiency, (val) => {
                           setTempProficiency(val);
-                          setPickerConfig({ ...pickerConfig, visible: false });
+                          setPickerConfig((prev) => ({ ...prev, visible: false }));
                         })
                       }
                     >
-                      <Text style={styles.dropdownTxt} numberOfLines={1}>
+                      <Text style={[styles.dropdownTxt, { color: primaryText }]} numberOfLines={1}>
                         {tempProficiency}
                       </Text>
-                      <Text style={styles.dropdownArrow}>⌄</Text>
+                      <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>Location or time zone</Text>
-                  <View style={styles.segmentControl}>
-                    <TouchableOpacity
-                      style={[styles.segmentBtn, tempLocType === 'Location' && styles.segmentBtnActive]}
-                      onPress={() => setTempLocType('Location')}
-                    >
-                      <Text style={[styles.segmentBtnTxt, tempLocType === 'Location' && styles.segmentBtnTxtActive]}>Location</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.segmentBtn, tempLocType === 'Time zone' && styles.segmentBtnActive]}
-                      onPress={() => setTempLocType('Time zone')}
-                    >
-                      <Text style={[styles.segmentBtnTxt, tempLocType === 'Time zone' && styles.segmentBtnTxtActive]}>Time zone</Text>
-                    </TouchableOpacity>
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>
+                    Location or time zone
+                  </Text>
+                  <View style={[styles.segmentControl, { backgroundColor: subtleBg }]}>
+                    {(['Location', 'Time zone'] as const).map((seg) => {
+                      const active = tempLocType === seg;
+                      return (
+                        <TouchableOpacity
+                          key={seg}
+                          style={[
+                            styles.segmentBtn,
+                            active && { backgroundColor: isDark ? '#27272E' : '#FFFFFF' },
+                            active && !isDark && styles.softCardShadow,
+                            webPointer,
+                          ]}
+                          onPress={() => setTempLocType(seg)}
+                        >
+                          <Text
+                            style={[
+                              styles.segmentBtnTxt,
+                              { color: active ? primaryText : secondaryText },
+                              active && { fontWeight: '600' },
+                            ]}
+                          >
+                            {seg}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
+
                   {tempLocType === 'Location' ? (
-                    <View style={styles.langRow}>
-                      <TouchableOpacity
-                        style={[styles.dropdownBtn, { flex: 1 }]}
-                        onPress={() =>
-                          openPicker('Select Location', LOCATIONS, tempLocation, (val) => {
-                            setTempLocation(val);
-                            setPickerConfig({ ...pickerConfig, visible: false });
-                          })
-                        }
-                      >
-                        <Text style={styles.dropdownTxt}>{tempLocation}</Text>
-                        <Text style={styles.dropdownArrow}>⌄</Text>
-                      </TouchableOpacity>
-                    </View>
+                    <TouchableOpacity
+                      style={[
+                        styles.dropdownBtn,
+                        { backgroundColor: inputBg, borderColor: borderStrong },
+                        webPointer,
+                      ]}
+                      onPress={() =>
+                        openPicker('Select Location', LOCATIONS, tempLocation, (val) => {
+                          setTempLocation(val);
+                          setPickerConfig((prev) => ({ ...prev, visible: false }));
+                        })
+                      }
+                    >
+                      <Text style={[styles.dropdownTxt, { color: primaryText }]}>{tempLocation}</Text>
+                      <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
+                    </TouchableOpacity>
                   ) : (
                     <View style={styles.langRow}>
                       <TouchableOpacity
-                        style={[styles.dropdownBtn, { flex: 3 }]}
+                        style={[
+                          styles.dropdownBtn,
+                          { flex: 3, backgroundColor: inputBg, borderColor: borderStrong },
+                          webPointer,
+                        ]}
                         onPress={() =>
                           openPicker('Select Time Zone', TIMEZONES, tempBaseTz, (val) => {
                             setTempBaseTz(val);
-                            setPickerConfig({ ...pickerConfig, visible: false });
+                            setPickerConfig((prev) => ({ ...prev, visible: false }));
                           })
                         }
                       >
-                        <Text style={styles.dropdownTxt} numberOfLines={1}>
+                        <Text style={[styles.dropdownTxt, { color: primaryText }]} numberOfLines={1}>
                           {tempBaseTz}
                         </Text>
-                        <Text style={styles.dropdownArrow}>⌄</Text>
+                        <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.dropdownBtn, { flex: 2 }]}
+                        style={[
+                          styles.dropdownBtn,
+                          { flex: 2, backgroundColor: inputBg, borderColor: borderStrong },
+                          webPointer,
+                        ]}
                         onPress={() =>
                           openPicker('Select Variance', VARIANCES, tempTzVariance, (val) => {
                             setTempTzVariance(val);
-                            setPickerConfig({ ...pickerConfig, visible: false });
+                            setPickerConfig((prev) => ({ ...prev, visible: false }));
                           })
                         }
                       >
-                        <Text style={styles.dropdownTxt}>{tempTzVariance}</Text>
-                        <Text style={styles.dropdownArrow}>⌄</Text>
+                        <Text style={[styles.dropdownTxt, { color: primaryText }]} numberOfLines={1}>
+                          {tempTzVariance}
+                        </Text>
+                        <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
                       </TouchableOpacity>
                     </View>
                   )}
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>5minute level</Text>
-                  <RadioRow label="Any level" selected={tempLevel === 'Any level'} onPress={() => setTempLevel('Any level')} />
-                  <RadioRow label="At least Level 1" selected={tempLevel === 'At least Level 1'} onPress={() => setTempLevel('At least Level 1')} />
-                  <RadioRow label="At least Level 2" selected={tempLevel === 'At least Level 2'} onPress={() => setTempLevel('At least Level 2')} />
-                  <RadioRow label="Top Rated" selected={tempLevel === 'Top Rated'} onPress={() => setTempLevel('Top Rated')} />
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>5minute level</Text>
+                  {['Any level', 'At least Level 1', 'At least Level 2', 'Top Rated'].map((lvl) => (
+                    <RadioRow
+                      key={lvl}
+                      label={lvl}
+                      selected={tempLevel === lvl}
+                      onPress={() => setTempLevel(lvl)}
+                      primaryText={primaryText}
+                      borderColor={borderStrong}
+                      isDark={isDark}
+                    />
+                  ))}
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>Vetted Pro</Text>
-                  <CheckboxRow label="Prioritize Vetted Pro providers" selected={tempVetted} onPress={() => setTempVetted(!tempVetted)} />
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>Vetted Pro</Text>
+                  <CheckboxRow
+                    label="Prioritize Vetted Pro providers"
+                    selected={tempVetted}
+                    onPress={() => setTempVetted(!tempVetted)}
+                    primaryText={primaryText}
+                    borderColor={borderStrong}
+                  />
                 </View>
               </ScrollView>
-              <View style={styles.sheetFooter}>
-                <TouchableOpacity style={styles.modalCancelTextBtn} onPress={() => setCandidateModalVisible(false)}>
-                  <Text style={styles.modalCancelTextBtnTxt}>Cancel</Text>
+
+              <View style={[styles.sheetFooter, { borderTopColor: hairline, backgroundColor: cardBg }]}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, webPointer]}
+                  onPress={() => setCandidateModalVisible(false)}
+                >
+                  <Text style={[styles.modalCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={styles.modalSaveBtn}
+                  style={[styles.modalSaveBtn, webPointer]}
                   onPress={() => {
                     setCandidatePrefs({
                       skills: tempSkills,
@@ -744,49 +1281,87 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
           </View>
         </Modal>
 
-        <Modal visible={isBudgetModalVisible} transparent animationType="slide">
-          <View style={[styles.modalOverlay, { justifyContent: 'flex-end', padding: 0 }]}>
-            <View style={styles.bottomSheetCard}>
-              <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>How would you like to set your budget?</Text>
-                <TouchableOpacity onPress={() => setBudgetModalVisible(false)} style={{ padding: 5 }}>
-                  <Text style={{ fontSize: 20, color: '#64748B' }}>✕</Text>
+        {/* --- Modal 3: Budget & Timeline --- */}
+        <Modal
+          visible={isBudgetModalVisible}
+          transparent
+          animationType={isDesktopModal ? 'fade' : 'slide'}
+          onRequestClose={() => setBudgetModalVisible(false)}
+        >
+          <View style={[styles.modalOverlay, !isDesktopModal && styles.modalOverlayBottom]}>
+            <View style={sheetContainerStyle}>
+              <View style={[styles.sheetHeader, { borderBottomColor: hairline }]}>
+                <Text style={[styles.sheetTitle, { color: primaryText }]}>Budget &amp; timeline</Text>
+                <TouchableOpacity
+                  onPress={() => setBudgetModalVisible(false)}
+                  style={[styles.modalCloseBtn, webPointer]}
+                >
+                  <Text style={[styles.modalCloseTxt, { color: secondaryText }]}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.sheetScrollBody}
+                keyboardShouldPersistTaps="handled"
+              >
                 <View style={styles.modalOptionsRow}>
-                  <TouchableOpacity
-                    style={[styles.typeOptionCard, tempBudgetType === 'Fixed price' && styles.typeOptionCardSelected, { padding: 16 }]}
-                    activeOpacity={0.7}
-                    onPress={() => setTempBudgetType('Fixed price')}
-                  >
-                    <Text style={styles.typeIcon}>🧾</Text>
-                    <Text style={styles.typeTitle}>Fixed price</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.typeOptionCard, tempBudgetType === 'Hourly rate' && styles.typeOptionCardSelected, { padding: 16 }]}
-                    activeOpacity={0.7}
-                    onPress={() => setTempBudgetType('Hourly rate')}
-                  >
-                    <Text style={styles.typeIcon}>⏱️</Text>
-                    <Text style={styles.typeTitle}>Hourly rate</Text>
-                  </TouchableOpacity>
+                  {(
+                    [
+                      { key: 'Fixed price', icon: '🧾', title: 'Fixed price', sub: 'Total for the job' },
+                      { key: 'Hourly rate', icon: '⏱️', title: 'Hourly rate', sub: 'Pay per hour' },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = tempBudgetType === opt.key;
+                    return (
+                      <TouchableOpacity
+                        key={opt.key}
+                        style={[
+                          styles.typeOptionCard,
+                          {
+                            padding: 16,
+                            backgroundColor: selected
+                              ? isDark
+                                ? 'rgba(253, 203, 2, 0.10)'
+                                : '#FFFDF2'
+                              : subtleBg,
+                            borderColor: selected ? '#FDCB02' : hairline,
+                            borderWidth: selected ? 1.5 : 1,
+                          },
+                          webPointer,
+                        ]}
+                        activeOpacity={0.75}
+                        onPress={() => setTempBudgetType(opt.key)}
+                      >
+                        <Text style={styles.typeIcon}>{opt.icon}</Text>
+                        <Text style={[styles.typeTitle, { color: primaryText }]}>{opt.title}</Text>
+                        <Text style={[styles.typeSub, { color: secondaryText }]}>{opt.sub}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetDesc}>
+                  <Text style={[styles.sheetDesc, { color: secondaryText }]}>
                     {tempBudgetType === 'Fixed price'
                       ? 'Set your estimated budget for the entire job.'
                       : 'Set your hourly budget range to align expectations.'}
                   </Text>
+
                   {tempBudgetType === 'Fixed price' ? (
-                    <View style={{ marginTop: 15 }}>
-                      <Text style={styles.inputLabel}>Up to</Text>
-                      <View style={styles.budgetInputWrapper}>
-                        <Text style={styles.budgetCurrencyPrefix}>MYR</Text>
+                    <View>
+                      <Text style={[styles.inputLabel, { color: primaryText }]}>Up to</Text>
+                      <View
+                        style={[
+                          styles.budgetInputWrapper,
+                          { backgroundColor: inputBg, borderColor: borderStrong },
+                        ]}
+                      >
+                        <Text style={[styles.budgetCurrencyPrefix, { color: secondaryText }]}>MYR</Text>
                         <TextInput
-                          style={styles.budgetInputField}
+                          style={[styles.budgetInputField, { color: primaryText }]}
                           placeholder="350"
-                          placeholderTextColor="#94A3B8"
+                          placeholderTextColor={mutedText}
                           keyboardType="numeric"
                           value={tempFixed}
                           onChangeText={setTempFixed}
@@ -794,118 +1369,153 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       </View>
                     </View>
                   ) : (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 15, gap: 15 }}>
+                    <View style={styles.hourlyRow}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.inputLabel}>From</Text>
-                        <View style={styles.budgetInputWrapper}>
-                          <Text style={styles.budgetCurrencyPrefix}>MYR</Text>
+                        <Text style={[styles.inputLabel, { color: primaryText }]}>From</Text>
+                        <View
+                          style={[
+                            styles.budgetInputWrapper,
+                            { backgroundColor: inputBg, borderColor: borderStrong },
+                          ]}
+                        >
+                          <Text style={[styles.budgetCurrencyPrefix, { color: secondaryText }]}>MYR</Text>
                           <TextInput
-                            style={styles.budgetInputField}
+                            style={[styles.budgetInputField, { color: primaryText }]}
                             placeholder="50"
-                            placeholderTextColor="#94A3B8"
+                            placeholderTextColor={mutedText}
                             keyboardType="numeric"
                             value={tempHourlyFrom}
                             onChangeText={setTempHourlyFrom}
                           />
                         </View>
                       </View>
-                      <Text style={{ color: '#94A3B8', marginTop: 30, fontWeight: '800' }}>-</Text>
+                      <Text style={[styles.hourlyDash, { color: mutedText }]}>–</Text>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.inputLabel}>To</Text>
-                        <View style={styles.budgetInputWrapper}>
-                          <Text style={styles.budgetCurrencyPrefix}>MYR</Text>
+                        <Text style={[styles.inputLabel, { color: primaryText }]}>To</Text>
+                        <View
+                          style={[
+                            styles.budgetInputWrapper,
+                            { backgroundColor: inputBg, borderColor: borderStrong },
+                          ]}
+                        >
+                          <Text style={[styles.budgetCurrencyPrefix, { color: secondaryText }]}>MYR</Text>
                           <TextInput
-                            style={styles.budgetInputField}
+                            style={[styles.budgetInputField, { color: primaryText }]}
                             placeholder="100"
-                            placeholderTextColor="#94A3B8"
+                            placeholderTextColor={mutedText}
                             keyboardType="numeric"
                             value={tempHourlyTo}
                             onChangeText={setTempHourlyTo}
                           />
                         </View>
                       </View>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: '#334155', marginTop: 30 }}>/hr</Text>
+                      <Text style={[styles.hourlyUnit, { color: secondaryText }]}>/hr</Text>
                     </View>
                   )}
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>What is your preferred schedule?</Text>
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>
+                    Preferred schedule
+                  </Text>
                   <RadioRow
                     label="I need it done by a specific date"
                     selected={tempTimeline === 'specific'}
                     onPress={() => setTempTimeline('specific')}
+                    primaryText={primaryText}
+                    borderColor={borderStrong}
+                    isDark={isDark}
                   />
                   {tempTimeline === 'specific' && (
                     <View>
                       <TouchableOpacity
-                        style={styles.datePickerSimBox}
+                        style={[
+                          styles.datePickerSimBox,
+                          { backgroundColor: inputBg, borderColor: borderStrong },
+                          webPointer,
+                        ]}
                         activeOpacity={0.8}
                         onPress={() => {
                           Keyboard.dismiss();
-                          setShowDatePicker(!showDatePicker);
+                          setShowDatePicker((prev) => !prev);
                         }}
                       >
-                        <TextInput
-                          style={styles.dateInput}
-                          placeholder="15/12/2026"
-                          placeholderTextColor="#94A3B8"
-                          value={tempDate}
-                          editable={false}
-                          pointerEvents="none"
-                        />
-                        <Text style={{ fontSize: 16, color: '#64748B' }}>📅</Text>
+                        <Text style={[styles.dateInputTxt, { color: tempDate ? primaryText : mutedText }]}>
+                          {tempDate || 'Select date (DD/MM/YYYY)'}
+                        </Text>
+                        <Text style={{ fontSize: 15 }}>📅</Text>
                       </TouchableOpacity>
                       {showDatePicker && (
-                        <View style={styles.inlineCalendarBox}>
+                        <View
+                          style={[
+                            styles.inlineCalendarBox,
+                            { backgroundColor: cardBg, borderColor: borderStrong },
+                          ]}
+                        >
                           <View style={styles.calHeaderRow}>
-                            <TouchableOpacity onPress={() => changeMonthClick(-1)}>
-                              <Text style={styles.calArrow}>〈</Text>
+                            <TouchableOpacity
+                              onPress={() => changeMonthClick(-1)}
+                              style={webPointer}
+                            >
+                              <Text style={[styles.calArrow, { color: primaryText }]}>〈</Text>
                             </TouchableOpacity>
-                            <Text style={styles.calMonthTxt}>
-                              {monthNames[calDate.getMonth()]} {calDate.getFullYear()}
+                            <Text style={[styles.calMonthTxt, { color: primaryText }]}>
+                              {MONTH_NAMES[calDate.getMonth()]} {calDate.getFullYear()}
                             </Text>
-                            <TouchableOpacity onPress={() => changeMonthClick(1)}>
-                              <Text style={styles.calArrow}>〉</Text>
+                            <TouchableOpacity
+                              onPress={() => changeMonthClick(1)}
+                              style={webPointer}
+                            >
+                              <Text style={[styles.calArrow, { color: primaryText }]}>〉</Text>
                             </TouchableOpacity>
                           </View>
                           <View style={styles.calDaysHeader}>
-                            {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(d => (
-                              <Text key={d} style={styles.calDayLabel}>
+                            {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => (
+                              <Text key={d} style={[styles.calDayLabel, { color: secondaryText }]}>
                                 {d}
                               </Text>
                             ))}
                           </View>
                           <View style={styles.calGrid}>
-                            {generateCalendarGrid(calDate).map((d: any, i: number) => (
-                              <TouchableOpacity
-                                key={i}
-                                style={styles.calCell}
-                                disabled={!d.current}
-                                onPress={() => {
-                                  if (d.current) {
-                                    setTempDate(d.dateStr);
-                                    setShowDatePicker(false);
-                                  }
-                                }}
-                              >
-                                <View style={[styles.calDayCircle, tempDate === d.dateStr ? styles.calDayCircleActive : null]}>
-                                  <Text
+                            {generateCalendarGrid(calDate).map((d: any, i: number) => {
+                              const isSelected = d.current && tempDate === d.dateStr;
+                              return (
+                                <TouchableOpacity
+                                  key={i}
+                                  style={[styles.calCell, d.current && webPointer]}
+                                  disabled={!d.current}
+                                  onPress={() => {
+                                    if (d.current) {
+                                      setTempDate(d.dateStr);
+                                      setShowDatePicker(false);
+                                    }
+                                  }}
+                                >
+                                  <View
                                     style={[
-                                      styles.calDayTxt,
-                                      !d.current && styles.calDayTxtDisabled,
-                                      tempDate === d.dateStr && { color: '#1E1E1E', fontWeight: '900' },
+                                      styles.calDayCircle,
+                                      isSelected && styles.calDayCircleActive,
                                     ]}
                                   >
-                                    {d.day}
-                                  </Text>
-                                </View>
-                              </TouchableOpacity>
-                            ))}
+                                    <Text
+                                      style={[
+                                        styles.calDayTxt,
+                                        { color: d.current ? primaryText : mutedText },
+                                        isSelected && { color: '#18181B', fontWeight: '700' },
+                                      ]}
+                                    >
+                                      {d.day}
+                                    </Text>
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
                           </View>
                         </View>
                       )}
                     </View>
                   )}
+
                   <RadioRow
                     label="I have a general timeline (e.g. within 2 weeks)"
                     selected={tempTimeline === 'general'}
@@ -913,36 +1523,52 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       setTempTimeline('general');
                       setShowDatePicker(false);
                     }}
+                    primaryText={primaryText}
+                    borderColor={borderStrong}
+                    isDark={isDark}
                   />
                   {tempTimeline === 'general' && (
                     <View style={styles.generalTimelineRow}>
-                      <Text style={styles.inputLabelRow}>Within</Text>
+                      <Text style={[styles.inputLabelRow, { color: secondaryText }]}>Within</Text>
                       <TouchableOpacity
-                        style={[styles.dropdownBtn, { flex: 1 }]}
+                        style={[
+                          styles.dropdownBtn,
+                          { flex: 1, backgroundColor: inputBg, borderColor: borderStrong },
+                          webPointer,
+                        ]}
                         onPress={() =>
                           openPicker('Select Number', TIMELINE_NUMBERS, tempGeneralCount, (val) => {
                             setTempGeneralCount(val);
-                            setPickerConfig({ ...pickerConfig, visible: false });
+                            setPickerConfig((prev) => ({ ...prev, visible: false }));
                           })
                         }
                       >
-                        <Text style={styles.dropdownTxt}>{tempGeneralCount}</Text>
-                        <Text style={styles.dropdownArrow}>⌄</Text>
+                        <Text style={[styles.dropdownTxt, { color: primaryText }]}>
+                          {tempGeneralCount}
+                        </Text>
+                        <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.dropdownBtn, { flex: 1.5 }]}
+                        style={[
+                          styles.dropdownBtn,
+                          { flex: 1.5, backgroundColor: inputBg, borderColor: borderStrong },
+                          webPointer,
+                        ]}
                         onPress={() =>
                           openPicker('Select Unit', TIMELINE_UNITS, tempGeneralUnit, (val) => {
                             setTempGeneralUnit(val);
-                            setPickerConfig({ ...pickerConfig, visible: false });
+                            setPickerConfig((prev) => ({ ...prev, visible: false }));
                           })
                         }
                       >
-                        <Text style={styles.dropdownTxt}>{tempGeneralUnit}</Text>
-                        <Text style={styles.dropdownArrow}>⌄</Text>
+                        <Text style={[styles.dropdownTxt, { color: primaryText }]}>
+                          {tempGeneralUnit}
+                        </Text>
+                        <Text style={[styles.dropdownArrow, { color: secondaryText }]}>⌄</Text>
                       </TouchableOpacity>
                     </View>
                   )}
+
                   <RadioRow
                     label="I'm flexible"
                     selected={tempTimeline === 'flexible'}
@@ -950,23 +1576,35 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       setTempTimeline('flexible');
                       setShowDatePicker(false);
                     }}
+                    primaryText={primaryText}
+                    borderColor={borderStrong}
+                    isDark={isDark}
                   />
                 </View>
+
                 <View style={styles.sheetSection}>
-                  <Text style={styles.sheetSectionTitle}>Repeat service potential</Text>
+                  <Text style={[styles.sheetSectionTitle, { color: primaryText }]}>
+                    Repeat service potential
+                  </Text>
                   <CheckboxRow
                     label="Indicate to providers this could lead to ongoing maintenance or extra work."
                     selected={tempCollab}
                     onPress={() => setTempCollab(!tempCollab)}
+                    primaryText={primaryText}
+                    borderColor={borderStrong}
                   />
                 </View>
               </ScrollView>
-              <View style={styles.sheetFooter}>
-                <TouchableOpacity style={styles.modalCancelTextBtn} onPress={() => setBudgetModalVisible(false)}>
-                  <Text style={styles.modalCancelTextBtnTxt}>Cancel</Text>
+
+              <View style={[styles.sheetFooter, { borderTopColor: hairline, backgroundColor: cardBg }]}>
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, webPointer]}
+                  onPress={() => setBudgetModalVisible(false)}
+                >
+                  <Text style={[styles.modalCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={styles.modalSaveBtn}
+                  style={[styles.modalSaveBtn, webPointer]}
                   onPress={() => {
                     setBudgetPrefs({
                       type: tempBudgetType,
@@ -989,41 +1627,105 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
           </View>
         </Modal>
 
-        <Modal visible={isAttachmentModalVisible} transparent animationType="slide">
-          <View style={[styles.modalOverlay, { justifyContent: 'flex-end', padding: 0 }]}>
-            <View style={styles.bottomSheetCard}>
-              <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>Attachments</Text>
-                <TouchableOpacity onPress={() => setAttachmentModalVisible(false)} style={{ padding: 5 }}>
-                  <Text style={{ fontSize: 20, color: '#64748B' }}>✕</Text>
+        {/* --- Modal 4: Attachments --- */}
+        <Modal
+          visible={isAttachmentModalVisible}
+          transparent
+          animationType={isDesktopModal ? 'fade' : 'slide'}
+          onRequestClose={() => setAttachmentModalVisible(false)}
+        >
+          <View style={[styles.modalOverlay, !isDesktopModal && styles.modalOverlayBottom]}>
+            <View style={sheetContainerStyle}>
+              <View style={[styles.sheetHeader, { borderBottomColor: hairline }]}>
+                <Text style={[styles.sheetTitle, { color: primaryText }]}>Attachments</Text>
+                <TouchableOpacity
+                  onPress={() => setAttachmentModalVisible(false)}
+                  style={[styles.modalCloseBtn, webPointer]}
+                >
+                  <Text style={[styles.modalCloseTxt, { color: secondaryText }]}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="always">
-                <View style={styles.uploadDropzone}>
-                  <Text style={styles.uploadDropzoneTitle}>Upload photos or reference files</Text>
-                  <TouchableOpacity style={styles.uploadActionBtn} activeOpacity={0.7} onPress={handleChooseFiles}>
-                    <Text style={styles.uploadActionIcon}>📤</Text>
-                    <Text style={styles.uploadActionTxt}>Choose files</Text>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.sheetScrollBody}
+                keyboardShouldPersistTaps="always"
+              >
+                <View
+                  style={[
+                    styles.uploadDropzone,
+                    { backgroundColor: subtleBg, borderColor: borderStrong },
+                  ]}
+                >
+                  <Text style={[styles.uploadDropzoneTitle, { color: primaryText }]}>
+                    Upload photos or reference files
+                  </Text>
+                  <Text style={[styles.uploadDropzoneSub, { color: secondaryText }]}>
+                    Attach site photos, floor plans, or briefs (up to 20 files).
+                  </Text>
+                  <TouchableOpacity
+                    style={[
+                      styles.uploadActionBtn,
+                      { backgroundColor: cardBg, borderColor: borderStrong },
+                      webPointer,
+                    ]}
+                    activeOpacity={0.75}
+                    onPress={handleChooseFiles}
+                  >
+                    <Text style={{ fontSize: 15 }}>📤</Text>
+                    <Text style={[styles.uploadActionTxt, { color: primaryText }]}>Choose files</Text>
                   </TouchableOpacity>
-                  <Text style={styles.uploadDropzoneSub}>Attach site photos, floor plans, or briefs (up to 20 files)</Text>
-                  {tempAttachments.length > 0 && (
-                    <View style={styles.fileListWrapper}>
-                      {tempAttachments.map((file, idx) => (
-                        <View key={idx} style={styles.fileItemRow}>
-                          <Text style={{ color: '#15803D', marginRight: 8, fontWeight: '900' }}>✓</Text>
-                          <Text style={styles.fileItemTxt}>{file}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
                 </View>
+
+                {tempAttachments.length > 0 && (
+                  <View style={styles.fileListWrapper}>
+                    <Text style={[styles.fileListHeading, { color: secondaryText }]}>
+                      Selected files ({tempAttachments.length}/20)
+                    </Text>
+                    {tempAttachments.map((file, idx) => (
+                      <View
+                        key={`${file}_${idx}`}
+                        style={[
+                          styles.fileItemRow,
+                          { backgroundColor: subtleBg, borderColor: hairline },
+                        ]}
+                      >
+                        <Text style={{ color: successColor, fontWeight: '700' }}>✓</Text>
+                        <Text style={[styles.fileItemTxt, { color: primaryText }]} numberOfLines={1}>
+                          {file}
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() =>
+                            setTempAttachments((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          style={[styles.fileRemoveBtn, webPointer]}
+                          accessibilityLabel={`Remove ${file}`}
+                        >
+                          <Text style={{ fontSize: 12, color: secondaryText }}>✕</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </ScrollView>
-              <View style={styles.sheetFooter}>
-                <TouchableOpacity style={styles.modalCancelTextBtn} onPress={() => setTempAttachments([])}>
-                  <Text style={[styles.modalCancelTextBtnTxt, { color: '#1E293B', fontWeight: '800' }]}>Remove All</Text>
+
+              <View style={[styles.sheetFooter, { borderTopColor: hairline, backgroundColor: cardBg }]}>
+                {tempAttachments.length > 0 ? (
+                  <TouchableOpacity
+                    style={[styles.modalCancelBtn, { marginRight: 'auto' }, webPointer]}
+                    onPress={() => setTempAttachments([])}
+                  >
+                    <Text style={[styles.modalCancelBtnTxt, { color: errorColor }]}>Remove all</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  style={[styles.modalCancelBtn, webPointer]}
+                  onPress={() => setAttachmentModalVisible(false)}
+                >
+                  <Text style={[styles.modalCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={styles.modalSaveBtn}
+                  style={[styles.modalSaveBtn, webPointer]}
                   onPress={() => {
                     setAttachments(tempAttachments);
                     setAttachmentModalVisible(false);
@@ -1036,22 +1738,62 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
           </View>
         </Modal>
 
-        <Modal visible={pickerConfig.visible} transparent animationType="fade">
+        {/* --- Modal 5: Generic Option Picker --- */}
+        <Modal
+          visible={pickerConfig.visible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
+        >
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalCard, { padding: 0, maxHeight: '80%' }]}>
-              <View style={{ backgroundColor: '#F8FAFC', padding: 16, borderBottomWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderColor: '#E2E8F0' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', textAlign: 'center', color: '#1E293B' }}>{pickerConfig.title}</Text>
+            <View
+              style={[
+                styles.pickerModalCard,
+                { backgroundColor: cardBg, borderColor: hairline },
+              ]}
+            >
+              <View style={[styles.pickerHeader, { borderBottomColor: hairline }]}>
+                <Text style={[styles.pickerHeaderTxt, { color: primaryText }]}>
+                  {pickerConfig.title}
+                </Text>
               </View>
-              <ScrollView style={{ paddingHorizontal: 16 }} showsVerticalScrollIndicator={true}>
-                {pickerConfig.options.map(opt => (
-                  <TouchableOpacity key={opt} style={styles.pickerOptionBtn} onPress={() => pickerConfig.onSelect(opt)}>
-                    <Text style={[styles.pickerOptionTxt, pickerConfig.selectedValue === opt && styles.pickerOptionTxtSelected]}>{opt}</Text>
-                    {pickerConfig.selectedValue === opt && <Text style={styles.pickerOptionCheck}>✓</Text>}
-                  </TouchableOpacity>
-                ))}
+              <ScrollView style={styles.pickerScroll} showsVerticalScrollIndicator={true}>
+                {pickerConfig.options.map((opt) => {
+                  const selected = pickerConfig.selectedValue === opt;
+                  return (
+                    <TouchableOpacity
+                      key={opt}
+                      style={[
+                        styles.pickerOptionBtn,
+                        { borderBottomColor: hairline },
+                        selected && { backgroundColor: isDark ? 'rgba(253, 203, 2, 0.08)' : '#FFFDF2' },
+                        webPointer,
+                      ]}
+                      onPress={() => pickerConfig.onSelect(opt)}
+                    >
+                      <Text
+                        style={[
+                          styles.pickerOptionTxt,
+                          { color: primaryText },
+                          selected && { fontWeight: '600' },
+                        ]}
+                      >
+                        {opt}
+                      </Text>
+                      {selected && (
+                        <Text style={[styles.pickerOptionCheck, { color: isDark ? '#FDCB02' : '#18181B' }]}>
+                          ✓
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
               </ScrollView>
-              <TouchableOpacity style={styles.pickerCancelBtn} onPress={() => setPickerConfig({ ...pickerConfig, visible: false })}>
-                <Text style={styles.pickerCancelBtnTxt}>Cancel</Text>
+              <TouchableOpacity
+                style={[styles.pickerCancelBtn, { backgroundColor: subtleBg, borderTopColor: hairline }, webPointer]}
+                onPress={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
+              >
+                <Text style={[styles.pickerCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1062,278 +1804,430 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
 }
 
 // =====================================================================
-// 🟢 视图三：邀约大厅 (Invite Sellers Screen)
+// Step 2: Responsive Invite Providers Hall
 // =====================================================================
-const MOCK_SELLERS = [
-  {
-    id: '1',
-    logo: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=100&q=80',
-    name: 'MASTER COOL AIRCOND & ELECTRICAL',
-    level: 'Level 2 ◆◆◆',
-    rating: '4.9',
-    reviews: '325',
-    type: 'Pro Team',
-    est: '2019',
-    location: 'Johor Bahru, Malaysia',
-    team: [
-      { name: 'Tan K.W.', role: 'Lead Technician', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=50&q=80' },
-      { name: 'Aiman', role: 'Wiring Specialist', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80' },
-    ],
-    tags: ['Chemical Cleaning', 'Aircond Servicing', 'Gas Refill', 'Wiring', '+5'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=300&q=80',
-      'https://images.unsplash.com/photo-1522542843604-fe50449d7653?auto=format&fit=crop&w=300&q=80',
-    ],
-    price: 'From MYR 120/unit',
-    responsive: true,
-  },
-  {
-    id: '2',
-    logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=100&q=80',
-    name: 'JDI DIGITAL & CREATIVE STUDIO',
-    vetted: true,
-    rating: '4.8',
-    reviews: '187',
-    type: 'Agency',
-    est: '2017',
-    location: 'Kuala Lumpur, Malaysia',
-    team: [
-      { name: 'Jigar', role: 'Founder', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80' },
-      { name: 'Piya', role: 'Project Mgr', avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=50&q=80' },
-    ],
-    tags: ['Offers hourly rates', 'Website Development', 'Logo Design', 'Digital Marketing', '+12'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=300&q=80',
-      'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=300&q=80',
-    ],
-    price: 'From MYR 680/project',
-    responsive: true,
-  },
-];
-
 function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const isSplit = width >= 860;
+  const isWide = width >= 768;
+
   const [activeTab, setActiveTab] = useState<'invite' | 'offers'>('invite');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [invitedIds, setInvitedIds] = useState<string[]>([]);
 
-  let budgetDisplay = '';
-  if (jobData.budgetPrefs.type === 'Fixed price') {
-    budgetDisplay = `Up to MYR ${jobData.budgetPrefs.fixed || 0}`;
-  } else {
-    budgetDisplay = `MYR ${jobData.budgetPrefs.hourlyFrom || 0} - ${jobData.budgetPrefs.hourlyTo || 0}/hr`;
-  }
+  const pageBg = isDark ? colors.bg : '#FFFFFF';
+  const cardBg = isDark ? colors.surface : '#FFFFFF';
+  const subtleBg = isDark ? colors.surfaceMuted : '#F7F7F8';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const cardBorder = isDark ? colors.border : '#E5E7EB';
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const mutedText = colors.textMuted || '#95979D';
+  const activeUnderline = isDark ? '#FDCB02' : '#18181B';
+  const successColor = isDark ? '#4ADE80' : '#15803D';
 
-  let timelineDisplay = '';
-  if (jobData.budgetPrefs.timeline === 'specific') {
-    timelineDisplay = jobData.budgetPrefs.date || 'Specific date';
-  } else if (jobData.budgetPrefs.timeline === 'general') {
-    timelineDisplay = `Up to ${jobData.budgetPrefs.generalCount} ${jobData.budgetPrefs.generalUnit}`;
-  } else {
-    timelineDisplay = 'Flexible';
-  }
+  const budgetDisplay = formatBudgetDisplay(jobData?.budgetPrefs);
+  const timelineDisplay = formatTimelineDisplay(jobData?.budgetPrefs);
+
+  const progressSteps = [
+    { label: 'Job posted', note: '(Just now)', state: 'done' as const },
+    { label: 'Send invitations', state: invitedIds.length > 0 ? ('done' as const) : ('current' as const) },
+    { label: 'Offers received', state: invitedIds.length > 0 ? ('current' as const) : ('future' as const) },
+    { label: 'Provider hired', state: 'future' as const },
+  ];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={styles.inviteContainer}>
-          <View style={styles.sidebar}>
-            <TouchableOpacity style={{ marginBottom: 30 }} onPress={onBack}>
-              <Text style={{ fontSize: 14, fontWeight: '700', color: '#334155' }}>← All Job Posts</Text>
-            </TouchableOpacity>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]}>
+      {/* Top Bar */}
+      <View style={[styles.topBar, { backgroundColor: pageBg, borderBottomColor: hairline }]}>
+        <View style={[styles.topBarInner, { maxWidth: 1160 }]}>
+          <TouchableOpacity onPress={onBack} style={[styles.backBtn, webPointer]} activeOpacity={0.7}>
+            <Text style={[styles.backBtnTxt, { color: primaryText }]}>← All Job Posts</Text>
+          </TouchableOpacity>
 
-            <View style={styles.sidebarTitleRow}>
-              <Text style={styles.sidebarTitle}>{jobData.title || 'Untitled Job'}</Text>
-              <TouchableOpacity onPress={() => setIsMenuOpen(true)}>
-                <Text style={styles.menuIcon}>•••</Text>
+          <View style={[styles.stepPill, { backgroundColor: subtleBg, borderColor: hairline }]}>
+            <Text style={[styles.stepPillTxt, { color: secondaryText }]}>Step 2 of 2 · Invite providers</Text>
+          </View>
+
+          <View style={styles.topBarSpacer} />
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.inviteScrollContent, isWide && styles.inviteScrollContentWide]}
+      >
+        <View style={[styles.inviteContainer, isSplit && styles.inviteContainerSplit]}>
+          {/* Left Summary Sidebar */}
+          <View
+            style={[
+              styles.sidebar,
+              isSplit && styles.sidebarSplit,
+              { backgroundColor: subtleBg, borderColor: cardBorder },
+            ]}
+          >
+            <View style={styles.sidebarHeaderRow}>
+              <View
+                style={[
+                  styles.statusTag,
+                  {
+                    backgroundColor:
+                      invitedIds.length > 0
+                        ? isDark
+                          ? 'rgba(34, 197, 94, 0.14)'
+                          : '#ECFDF5'
+                        : isDark
+                        ? 'rgba(253, 203, 2, 0.14)'
+                        : '#FEF9C3',
+                    borderColor:
+                      invitedIds.length > 0
+                        ? isDark
+                          ? 'rgba(34, 197, 94, 0.32)'
+                          : '#BBF7D0'
+                        : isDark
+                        ? 'rgba(253, 203, 2, 0.32)'
+                        : '#FDE68A',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusTagTxt,
+                    {
+                      color:
+                        invitedIds.length > 0
+                          ? successColor
+                          : isDark
+                          ? '#FDCB02'
+                          : '#854D0E',
+                    },
+                  ]}
+                >
+                  {invitedIds.length > 0 ? `${invitedIds.length} INVITED` : 'OPEN FOR QUOTES'}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setIsMenuOpen(true)}
+                style={[styles.moreBtn, { borderColor: hairline, backgroundColor: cardBg }, webPointer]}
+                accessibilityLabel="Job post actions"
+              >
+                <Text style={[styles.moreBtnTxt, { color: primaryText }]}>•••</Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.statusTag}>
-              <Text style={styles.statusTagTxt}>
-                {invitedIds.length > 0 ? `${invitedIds.length} INVITED` : 'NO INVITES SENT'}
-              </Text>
-            </View>
+            <Text style={[styles.sidebarTitle, { color: primaryText }]}>
+              {jobData?.title || 'Untitled Job'}
+            </Text>
+            {jobData?.category ? (
+              <Text style={[styles.sidebarCategory, { color: secondaryText }]}>{jobData.category}</Text>
+            ) : null}
 
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{jobData.category}</Text>
-              <Text style={styles.sidebarMetaLabel}>Category</Text>
-            </View>
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{jobData.jobType} task</Text>
-              <Text style={styles.sidebarMetaLabel}>Work type</Text>
-            </View>
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{budgetDisplay}</Text>
-              <Text style={styles.sidebarMetaLabel}>Budget</Text>
-            </View>
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{timelineDisplay}</Text>
-              <Text style={styles.sidebarMetaLabel}>Schedule</Text>
-            </View>
+            <View style={[styles.sidebarDivider, { backgroundColor: hairline }]} />
 
-            <View style={{ marginTop: 40 }}>
-              <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 20 }}>Your progress</Text>
-              <View style={styles.progressItem}>
-                <View style={styles.progressDotCheck}>
-                  <Text style={{ color: '#1E1E1E', fontSize: 10, fontWeight: '900' }}>✓</Text>
-                </View>
-                <Text style={styles.progressTxtActive}>
-                  Job posted <Text style={{ color: '#94A3B8', fontWeight: '400' }}>(Now)</Text>
+            <View style={styles.sidebarMetaList}>
+              <View style={styles.sidebarMetaBlock}>
+                <Text style={[styles.sidebarMetaLabel, { color: secondaryText }]}>Work type</Text>
+                <Text style={[styles.sidebarMetaVal, { color: primaryText }]}>
+                  {jobData?.jobType || 'One-time'} task
                 </Text>
               </View>
-              <View style={styles.progressLine} />
-              <View style={styles.progressItem}>
-                <View style={styles.progressDotCurrent}>
-                  <View style={styles.progressDotInner} />
+              <View style={styles.sidebarMetaBlock}>
+                <Text style={[styles.sidebarMetaLabel, { color: secondaryText }]}>Budget</Text>
+                <Text style={[styles.sidebarMetaVal, { color: primaryText, fontVariant: ['tabular-nums'] }]}>
+                  {budgetDisplay}
+                </Text>
+              </View>
+              <View style={styles.sidebarMetaBlock}>
+                <Text style={[styles.sidebarMetaLabel, { color: secondaryText }]}>Schedule</Text>
+                <Text style={[styles.sidebarMetaVal, { color: primaryText }]}>{timelineDisplay}</Text>
+              </View>
+            </View>
+
+            <View style={[styles.sidebarDivider, { backgroundColor: hairline }]} />
+
+            <Text style={[styles.progressHeading, { color: primaryText }]}>Your progress</Text>
+            <View style={styles.progressList}>
+              {progressSteps.map((st, idx) => (
+                <View key={st.label}>
+                  <View style={styles.progressItem}>
+                    <View
+                      style={[
+                        styles.progressDot,
+                        st.state === 'done' && { backgroundColor: '#FDCB02' },
+                        st.state === 'current' && { backgroundColor: isDark ? '#FDCB02' : '#18181B' },
+                        st.state === 'future' && { backgroundColor: isDark ? '#3F3F46' : '#E4E4E7' },
+                      ]}
+                    >
+                      {st.state === 'done' ? (
+                        <Text style={{ color: '#18181B', fontSize: 10, fontWeight: '800' }}>✓</Text>
+                      ) : st.state === 'current' ? (
+                        <View style={[styles.progressDotInner, { backgroundColor: isDark ? '#18181B' : '#FDCB02' }]} />
+                      ) : null}
+                    </View>
+                    <Text
+                      style={[
+                        styles.progressTxt,
+                        {
+                          color: st.state === 'future' ? mutedText : primaryText,
+                          fontWeight: st.state === 'current' ? '600' : '400',
+                        },
+                      ]}
+                    >
+                      {st.label}{' '}
+                      {st.note ? <Text style={{ color: mutedText, fontWeight: '400' }}>{st.note}</Text> : null}
+                    </Text>
+                  </View>
+                  {idx < progressSteps.length - 1 && (
+                    <View
+                      style={[
+                        styles.progressLine,
+                        {
+                          backgroundColor:
+                            st.state === 'done' ? '#FDCB02' : isDark ? '#3F3F46' : '#E4E4E7',
+                        },
+                      ]}
+                    />
+                  )}
                 </View>
-                <Text style={styles.progressTxtCurrent}>Send invitations</Text>
-              </View>
-              <View style={styles.progressLineGray} />
-              <View style={styles.progressItem}>
-                <View style={styles.progressDotFuture} />
-                <Text style={styles.progressTxtFuture}>Offers received</Text>
-              </View>
-              <View style={styles.progressLineGray} />
-              <View style={styles.progressItem}>
-                <View style={styles.progressDotFuture} />
-                <Text style={styles.progressTxtFuture}>Provider hired</Text>
-              </View>
+              ))}
             </View>
           </View>
 
+          {/* Right Main Area */}
           <View style={styles.mainArea}>
-            <View style={styles.tabsHeader}>
-              <TouchableOpacity style={[styles.tabItem, activeTab === 'invite' && styles.tabItemActive]} onPress={() => setActiveTab('invite')}>
-                <Text style={[styles.tabTxt, activeTab === 'invite' && styles.tabTxtActive]}>Invite providers</Text>
+            <View style={[styles.tabsHeader, { borderBottomColor: hairline }]}>
+              <TouchableOpacity
+                style={[
+                  styles.tabItem,
+                  activeTab === 'invite' && { borderBottomColor: activeUnderline },
+                  webPointer,
+                ]}
+                onPress={() => setActiveTab('invite')}
+              >
+                <Text
+                  style={[
+                    styles.tabTxt,
+                    { color: activeTab === 'invite' ? primaryText : secondaryText },
+                    activeTab === 'invite' && { fontWeight: '600' },
+                  ]}
+                >
+                  Invite providers ({MOCK_SELLERS.length})
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.tabItem, activeTab === 'offers' && styles.tabItemActive]} onPress={() => setActiveTab('offers')}>
-                <Text style={[styles.tabTxt, activeTab === 'offers' && styles.tabTxtActive]}>Offers</Text>
+              <TouchableOpacity
+                style={[
+                  styles.tabItem,
+                  activeTab === 'offers' && { borderBottomColor: activeUnderline },
+                  webPointer,
+                ]}
+                onPress={() => setActiveTab('offers')}
+              >
+                <Text
+                  style={[
+                    styles.tabTxt,
+                    { color: activeTab === 'offers' ? primaryText : secondaryText },
+                    activeTab === 'offers' && { fontWeight: '600' },
+                  ]}
+                >
+                  Offers (0)
+                </Text>
               </TouchableOpacity>
             </View>
 
             {activeTab === 'invite' ? (
-              <ScrollView style={{ flex: 1, backgroundColor: '#F8FAFC' }} contentContainerStyle={{ padding: 30 }}>
-                <View style={styles.infoBanner}>
-                  <Text style={{ fontSize: 16, marginRight: 10 }}>⚡️</Text>
-                  <View>
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#1E293B', marginBottom: 4 }}>
-                      Invite verified service providers that match your needs
+              <View style={{ marginTop: 20 }}>
+                <View
+                  style={[
+                    styles.infoBanner,
+                    {
+                      backgroundColor: isDark ? 'rgba(253, 203, 2, 0.10)' : '#FFFDF2',
+                      borderColor: isDark ? 'rgba(253, 203, 2, 0.30)' : '#FDE68A',
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 16 }}>⚡️</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.infoBannerTitle, { color: primaryText }]}>
+                      Invite verified local providers matching your brief
                     </Text>
-                    <Text style={{ fontSize: 14, color: '#475569' }}>View incoming quotes in the 'Offers' tab.</Text>
+                    <Text style={[styles.infoBannerSub, { color: secondaryText }]}>
+                      Incoming quotes will appear in the &apos;Offers&apos; tab.
+                    </Text>
                   </View>
                 </View>
 
-                <Text style={{ fontSize: 14, color: '#475569', marginBottom: 20 }}>Found {MOCK_SELLERS.length} matching providers</Text>
+                <Text style={[styles.matchCountTxt, { color: secondaryText }]}>
+                  Found {MOCK_SELLERS.length} matching providers
+                </Text>
 
-                {MOCK_SELLERS.map(sl => {
-                  const isInvited = invitedIds.includes(sl.id);
-                  return (
-                    <View key={sl.id} style={styles.flCard}>
-                      <View style={styles.flHeader}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                          <Image source={{ uri: sl.logo }} style={styles.flLogo} />
-                          <View style={{ marginLeft: 15 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                              <Text style={{ fontSize: 16, fontWeight: '900', color: '#1E293B', marginRight: 10 }}>{sl.name}</Text>
-                              {sl.level && <Text style={styles.flBadgeGray}>{sl.level}</Text>}
-                              {sl.vetted && <Text style={styles.flBadgePro}>Vetted Pro</Text>}
-                              <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E293B', marginLeft: 10 }}>
-                                ★ {sl.rating} <Text style={{ color: '#94A3B8', fontWeight: '400' }}>({sl.reviews})</Text>
+                <View style={{ gap: 16 }}>
+                  {MOCK_SELLERS.map((sl) => {
+                    const isInvited = invitedIds.includes(sl.id);
+                    return (
+                      <View
+                        key={sl.id}
+                        style={[
+                          styles.flCard,
+                          { backgroundColor: cardBg, borderColor: cardBorder },
+                          !isDark && styles.softCardShadow,
+                        ]}
+                      >
+                        <View style={styles.flHeader}>
+                          <View style={styles.flIdentity}>
+                            <Image source={{ uri: sl.logo }} style={[styles.flLogo, { backgroundColor: subtleBg }]} />
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <View style={styles.flNameRow}>
+                                <Text style={[styles.flName, { color: primaryText }]} numberOfLines={1}>
+                                  {sl.name}
+                                </Text>
+                                {sl.vetted ? (
+                                  <View style={[styles.flMiniBadge, { backgroundColor: isDark ? 'rgba(253, 203, 2, 0.15)' : '#FEF9C3' }]}>
+                                    <Text style={[styles.flMiniBadgeTxt, { color: isDark ? '#FDCB02' : '#854D0E' }]}>
+                                      Vetted Pro
+                                    </Text>
+                                  </View>
+                                ) : sl.level ? (
+                                  <View style={[styles.flMiniBadge, { backgroundColor: subtleBg }]}>
+                                    <Text style={[styles.flMiniBadgeTxt, { color: secondaryText }]}>
+                                      {sl.level}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              <Text style={[styles.flMeta, { color: secondaryText }]} numberOfLines={2}>
+                                ★ {sl.rating} ({sl.reviews}) · {sl.type} · Est. {sl.est} · {sl.location}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 13, color: '#475569' }}>
-                              👥 {sl.type} · 📅 Est. {sl.est} · 📍 {sl.location}
+                          </View>
+
+                          <TouchableOpacity
+                            style={[
+                              styles.flSendBtn,
+                              isInvited && {
+                                backgroundColor: subtleBg,
+                                borderWidth: 1,
+                                borderColor: cardBorder,
+                              },
+                              webPointer,
+                            ]}
+                            disabled={isInvited}
+                            onPress={() => setInvitedIds((prev) => [...prev, sl.id])}
+                          >
+                            <Text style={[styles.flSendBtnTxt, isInvited && { color: secondaryText }]}>
+                              {isInvited ? '✓ Invitation sent' : 'Send invitation'}
                             </Text>
-                          </View>
+                          </TouchableOpacity>
                         </View>
-                        <TouchableOpacity
-                          style={[styles.flSendBtn, isInvited && { backgroundColor: '#E2E8F0' }]}
-                          disabled={isInvited}
-                          onPress={() => setInvitedIds([...invitedIds, sl.id])}
-                        >
-                          <Text style={[styles.flSendBtnTxt, isInvited && { color: '#64748B' }]}>
-                            {isInvited ? 'Invitation Sent ✓' : 'Send invitation'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                      <View style={styles.flTeamRow}>
-                        {sl.team.map((member, i) => (
-                          <View key={i} style={styles.flMember}>
-                            <Image source={{ uri: member.avatar }} style={styles.flAvatar} />
-                            <View style={{ marginLeft: 8 }}>
-                              <Text style={{ fontSize: 13, fontWeight: '700', color: '#1E293B' }}>{member.name}</Text>
-                              <Text style={{ fontSize: 11, color: '#64748B' }}>{member.role}</Text>
+
+                        <View style={styles.flTeamRow}>
+                          {sl.team.map((member, i) => (
+                            <View key={i} style={[styles.flMember, { backgroundColor: subtleBg, borderColor: hairline }]}>
+                              <Image source={{ uri: member.avatar }} style={styles.flAvatar} />
+                              <View>
+                                <Text style={[styles.flMemberName, { color: primaryText }]}>{member.name}</Text>
+                                <Text style={[styles.flMemberRole, { color: secondaryText }]}>{member.role}</Text>
+                              </View>
                             </View>
-                          </View>
-                        ))}
+                          ))}
+                        </View>
+
+                        <View style={styles.flTagsRow}>
+                          {sl.tags.map((tag, i) => (
+                            <View key={i} style={[styles.flTag, { backgroundColor: subtleBg, borderColor: hairline }]}>
+                              <Text style={[styles.flTagTxt, { color: secondaryText }]}>{tag}</Text>
+                            </View>
+                          ))}
+                        </View>
+
+                        <View style={styles.flPortfolioRow}>
+                          {sl.portfolio.map((img, i) => (
+                            <Image key={i} source={{ uri: img }} style={[styles.flPortfolioImg, { backgroundColor: subtleBg }]} />
+                          ))}
+                        </View>
+
+                        <View style={[styles.flFooter, { borderTopColor: hairline }]}>
+                          {sl.responsive ? (
+                            <Text style={[styles.flResponsiveTxt, { color: successColor }]}>
+                              ● Usually responds quickly
+                            </Text>
+                          ) : (
+                            <View />
+                          )}
+                          <Text style={[styles.flPrice, { color: primaryText, fontVariant: ['tabular-nums'] }]}>
+                            {sl.price}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={styles.flTagsRow}>
-                        {sl.tags.map((t, i) => (
-                          <View key={i} style={styles.flTag}>
-                            <Text style={styles.flTagTxt}>{t}</Text>
-                          </View>
-                        ))}
-                      </View>
-                      <View style={styles.flPortfolioRow}>
-                        {sl.portfolio.map((img, i) => (
-                          <Image key={i} source={{ uri: img}} style={styles.flPortfolioImg} />
-                        ))}
-                      </View>
-                      <View style={styles.flFooter}>
-                        {sl.responsive ? (
-                          <View style={styles.flResponsiveBadge}>
-                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#1E293B' }}>⚡️ Highly responsive</Text>
-                          </View>
-                        ) : (
-                          <View />
-                        )}
-                        <Text style={{ fontSize: 15, color: '#475569' }}>
-                          <Text style={{ fontWeight: '800', color: '#1E293B' }}>{sl.price}</Text>
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </ScrollView>
+                    );
+                  })}
+                </View>
+              </View>
             ) : (
-              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 6 }}>No offers yet</Text>
-                <Text style={{ fontSize: 13, color: '#64748B' }}>Providers you invite will send their quotations here.</Text>
+              <View style={styles.emptyOffersBox}>
+                <Text style={{ fontSize: 38, marginBottom: 12 }}>📬</Text>
+                <Text style={[styles.emptyOffersTitle, { color: primaryText }]}>No offers yet</Text>
+                <Text style={[styles.emptyOffersSub, { color: secondaryText }]}>
+                  Providers you invite will send their quotations here for you to compare.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.flSendBtn, { marginTop: 18 }, webPointer]}
+                  onPress={() => setActiveTab('invite')}
+                >
+                  <Text style={styles.flSendBtnTxt}>Browse matching providers</Text>
+                </TouchableOpacity>
               </View>
             )}
           </View>
         </View>
       </ScrollView>
 
-      <Modal visible={isMenuOpen} transparent animationType="fade">
-        <TouchableOpacity style={styles.popoverOverlay} activeOpacity={1} onPress={() => setIsMenuOpen(false)}>
-          <View style={styles.popoverContent}>
+      {/* Responsive Action Modal (replaces fixed-coordinate popover) */}
+      <Modal
+        visible={isMenuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsMenuOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setIsMenuOpen(false)}
+        >
+          <View style={[styles.actionMenuCard, { backgroundColor: cardBg, borderColor: hairline }]}>
             <TouchableOpacity
-              style={styles.popoverItem}
+              style={[styles.actionMenuItem, { borderBottomColor: hairline }, webPointer]}
               onPress={() => {
                 setIsMenuOpen(false);
                 onEdit();
               }}
             >
-              <Text style={styles.popoverItemTxt}>Edit</Text>
+              <Text style={[styles.actionMenuTxt, { color: primaryText }]}>Edit job post</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.popoverItem}
+              style={[styles.actionMenuItem, { borderBottomColor: hairline }, webPointer]}
               onPress={() => {
                 setIsMenuOpen(false);
-                alert('Job duplicated successfully.');
+                showNotice('Duplicated', 'Job post duplicated successfully.');
               }}
             >
-              <Text style={styles.popoverItemTxt}>Duplicate</Text>
+              <Text style={[styles.actionMenuTxt, { color: primaryText }]}>Duplicate</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.popoverItem}
+              style={[styles.actionMenuItem, { borderBottomColor: hairline }, webPointer]}
               onPress={() => {
                 setIsMenuOpen(false);
                 onBack();
               }}
             >
-              <Text style={[styles.popoverItemTxt, { color: '#E11D48' }]}>Delete job post</Text>
+              <Text style={[styles.actionMenuTxt, { color: '#E11D48' }]}>Delete job post</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionMenuCancel, { backgroundColor: subtleBg }, webPointer]}
+              onPress={() => setIsMenuOpen(false)}
+            >
+              <Text style={[styles.actionMenuTxt, { color: secondaryText, textAlign: 'center' }]}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -1343,14 +2237,28 @@ function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
 }
 
 // =====================================================================
-// 🟢 主入口
+// Main Entry
 // =====================================================================
-export default function MainApp() {
+export default function PostBriefScreen() {
   const [currentStep, setCurrentStep] = useState<'editor' | 'invite'>('editor');
   const [jobData, setJobData] = useState<any>(null);
 
+  const handleSafeExit = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/search' as any);
+    }
+  };
+
   if (currentStep === 'invite') {
-    return <InviteSellersScreen jobData={jobData} onBack={() => router.back()} onEdit={() => setCurrentStep('editor')} />;
+    return (
+      <InviteSellersScreen
+        jobData={jobData}
+        onBack={handleSafeExit}
+        onEdit={() => setCurrentStep('editor')}
+      />
+    );
   }
 
   return (
@@ -1360,200 +2268,1183 @@ export default function MainApp() {
         setJobData(data);
         setCurrentStep('invite');
       }}
-      onCancel={() => router.back()}
+      onCancel={handleSafeExit}
     />
   );
 }
 
-// =====================================================================
-// 🎯 跨平台统一样式集 (100% React Native 原生规范)
-// =====================================================================
-const webNoOutline = Platform.select({
-  web: { outlineStyle: 'none' as any },
-  default: {},
-});
-
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#FFF' },
+  safeArea: { flex: 1 },
   flex1: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  closeBtn: { padding: 5 },
-  closeIcon: { fontSize: 20, color: '#334155', fontWeight: 'bold' },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
-  scrollContent: { padding: 24, paddingBottom: 50 },
-  titleInputContainer: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', marginBottom: 12, minHeight: 60 },
-  mainTitleInput: { flex: 1, fontSize: 22, fontWeight: '900', color: '#1E293B', paddingVertical: 10, ...webNoOutline },
-  editIcon: { fontSize: 18, color: '#94A3B8', marginLeft: 10 },
 
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 30 },
-  tagBadge: { backgroundColor: '#F8FAFC', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0' },
-  tagBadgeTxt: { fontSize: 13, fontWeight: '800', color: '#1E293B' },
+  softCardShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
 
-  contentBlock: { marginBottom: 30 },
-  blockTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 10 },
-  multilineInput: { fontSize: 15, color: '#334155', lineHeight: 24, minHeight: 120, backgroundColor: '#FAFAFA', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', ...webNoOutline },
-  sectionCard: { backgroundColor: '#FAFAFA', borderRadius: 12, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: '#F1F5F9' },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 15 },
-  sectionTitle: { fontSize: 16, fontWeight: '900', color: '#1E293B' },
-  sectionStatus: { fontSize: 13, fontWeight: '600' },
-  mandatoryTxt: { color: '#64748B', fontWeight: '500', fontSize: 13 },
-  optionalTxt: { color: '#94A3B8', fontWeight: '500', fontSize: 13 },
+  // Top Bar
+  topBar: {
+    width: '100%',
+    borderBottomWidth: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  topBarInner: {
+    width: '100%',
+    maxWidth: 820,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  backBtn: {
+    minWidth: 96,
+    paddingVertical: 4,
+  },
+  backBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  stepPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  stepPillTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  topBarSpacer: {
+    minWidth: 96,
+  },
 
-  exposedDashboardContainer: { backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', padding: 16 },
-  specGrid: { flexDirection: 'column', gap: 12 },
-  specRow: { flexDirection: 'row', alignItems: 'flex-start', borderBottomWidth: 1, borderBottomColor: '#F8FAFC', paddingBottom: 8 },
-  specLabel: { width: 110, fontSize: 14, fontWeight: '800', color: '#64748B' },
-  specValue: { flex: 1, fontSize: 14, color: '#1E293B', fontWeight: '600' },
-  editActionIndicatorBox: { alignItems: 'flex-end', width: '100%', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
-  editActionIndicatorText: { fontSize: 13, fontWeight: '900', color: '#1E1E1E', backgroundColor: '#FEF9C3', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
+  // Editor Scroll & Heading
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 64,
+  },
+  scrollContentWide: {
+    paddingHorizontal: 32,
+    paddingTop: 34,
+    paddingBottom: 80,
+  },
+  editorContainer: {
+    width: '100%',
+    maxWidth: 820,
+    alignSelf: 'center',
+  },
+  pageHeaderBlock: {
+    marginBottom: 28,
+  },
+  pageTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 24,
+    fontWeight: '500',
+    letterSpacing: -0.6,
+    lineHeight: 30,
+  },
+  pageTitleWide: {
+    fontSize: 30,
+    letterSpacing: -0.8,
+    lineHeight: 36,
+  },
+  pageSubtitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    fontWeight: '400',
+    lineHeight: 21,
+    marginTop: 6,
+  },
 
-  inputErrorBorder: { borderColor: '#E11D48', borderWidth: 2, backgroundColor: '#FEF2F2' },
-  titleErrorBorder: { borderBottomColor: '#E11D48', borderBottomWidth: 2, backgroundColor: '#FEF2F2', borderRadius: 12, paddingHorizontal: 16 },
-  missingWarningTxt: { color: '#E11D48', fontWeight: '800' },
+  errorBanner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 22,
+  },
+  errorBannerTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  errorBannerSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
 
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 20, paddingVertical: 15, backgroundColor: '#FFF', borderTopWidth: 1, borderTopColor: '#E2E8F0', shadowColor: '#000', shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 10 },
-  missingTxt: { fontSize: 13, fontWeight: '800', color: '#E11D48', marginRight: 16, textDecorationLine: 'underline' },
-  postBtn: { backgroundColor: '#FDCB02', paddingVertical: 14, paddingHorizontal: 24, borderRadius: 8, minWidth: 150, alignItems: 'center' },
-  postBtnDisabled: { backgroundColor: '#E2E8F0' },
-  postBtnTxt: { color: '#1E1E1E', fontSize: 14, fontWeight: '900' },
-  postBtnTxtDisabled: { color: '#94A3B8' },
+  // Form Fields
+  fieldBlock: {
+    marginBottom: 22,
+  },
+  fieldLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  fieldLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  charCount: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  fieldHint: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 8,
+  },
+  titleInput: {
+    fontFamily: FONT_SANS,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    height: 48,
+    fontSize: 15,
+    ...webNoOutline,
+  },
+  selectorsRow: {
+    flexDirection: 'column',
+    gap: 16,
+    marginBottom: 22,
+  },
+  selectorsRowWide: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  selectorCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  selectPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    height: 46,
+    gap: 8,
+  },
+  selectPillTxt: {
+    fontFamily: FONT_SANS,
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '400',
+  },
+  chevronTxt: {
+    fontSize: 14,
+    marginTop: -2,
+  },
+  multilineInput: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    lineHeight: 22,
+    minHeight: 112,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    ...webNoOutline,
+  },
 
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalCard: { width: '100%', maxWidth: 500, backgroundColor: '#FFF', borderRadius: 16, padding: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
-  modalMainTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', marginBottom: 24 },
-  modalOptionsRow: { flexDirection: 'row', gap: 15, marginBottom: 30 },
-  typeOptionCard: { flex: 1, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 20 },
-  typeOptionCardSelected: { borderColor: '#FDCB02', backgroundColor: '#FEFCE8', borderWidth: 2 },
-  typeIcon: { fontSize: 24, marginBottom: 12 },
-  typeTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 6 },
-  typeSub: { fontSize: 13, color: '#64748B', lineHeight: 18 },
-  modalFooterActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 15 },
-  modalCancelTextBtn: { paddingVertical: 10, paddingHorizontal: 15 },
-  modalCancelTextBtnTxt: { fontSize: 15, fontWeight: '800', color: '#64748B' },
-  modalSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 12, paddingHorizontal: 24, borderRadius: 8 },
-  modalSaveBtnTxt: { fontSize: 15, fontWeight: '900', color: '#1E1E1E' },
+  // Summary Section Cards
+  sectionCard: {
+    borderRadius: 14,
+    padding: 20,
+    marginBottom: 16,
+  },
+  sectionCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    flexWrap: 'wrap',
+  },
+  sectionTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  reqPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  reqPillTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  editPillBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  editPillTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  sectionCardBody: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  specGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+  specItem: {
+    minWidth: 150,
+    flexGrow: 1,
+    flexBasis: '44%',
+  },
+  specLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    fontWeight: '400',
+    marginBottom: 3,
+  },
+  specValue: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '500',
+    lineHeight: 20,
+  },
+  attachedChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  attachedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    maxWidth: '100%',
+  },
+  attachedChipTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '500',
+    maxWidth: 220,
+  },
+  emptyInlineTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+  },
 
-  bottomSheetCard: { width: '100%', height: '90%', backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, shadowColor: '#000', shadowOffset: { width: 0, height: -10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 20 },
-  sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 18, fontWeight: '900', color: '#1E293B', flex: 1, marginRight: 20 },
-  sheetSection: { marginBottom: 30 },
-  sheetSectionTitle: { fontSize: 15, fontWeight: '800', color: '#1E293B', marginBottom: 12 },
-  sheetDesc: { fontSize: 13, color: '#64748B', marginBottom: 15, lineHeight: 18 },
-  sheetMultilineInput: { fontSize: 14, color: '#334155', lineHeight: 22, minHeight: 100, backgroundColor: '#FAFAFA', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', ...webNoOutline },
+  // Sticky Footer
+  footer: {
+    width: '100%',
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  footerInner: {
+    width: '100%',
+    maxWidth: 820,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  missingTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
+  readyTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '400',
+  },
+  postBtn: {
+    backgroundColor: '#FDCB02',
+    height: 44,
+    paddingHorizontal: 24,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  postBtnTxt: {
+    fontFamily: FONT_SANS,
+    color: '#18181B',
+    fontSize: 14,
+    fontWeight: '600',
+  },
 
-  inputLabel: { fontSize: 14, fontWeight: '800', color: '#1E293B', marginBottom: 10 },
-  budgetInputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 12, backgroundColor: '#FFF', height: 48 },
-  budgetCurrencyPrefix: { fontSize: 15, fontWeight: '800', color: '#64748B', marginRight: 8 },
-  budgetInputField: { flex: 1, fontSize: 16, fontWeight: '700', color: '#1E293B', height: '100%', ...webNoOutline },
+  // Modals & Responsive Sheets
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalOverlayBottom: {
+    justifyContent: 'flex-end',
+    padding: 0,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 480,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 24,
+  },
+  desktopModalCard: {
+    width: '100%',
+    maxWidth: 560,
+    maxHeight: '86%',
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  bottomSheetCard: {
+    width: '100%',
+    height: '88%',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    overflow: 'hidden',
+  },
+  modalMainTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 19,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+    marginBottom: 20,
+  },
+  modalOptionsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 24,
+  },
+  typeOptionCard: {
+    flex: 1,
+    borderRadius: 14,
+    padding: 18,
+  },
+  typeIcon: {
+    fontSize: 22,
+    marginBottom: 10,
+  },
+  typeTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  typeSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  modalFooterActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
+  },
+  modalCancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+  },
+  modalCancelBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  modalSaveBtn: {
+    backgroundColor: '#FDCB02',
+    paddingVertical: 10,
+    paddingHorizontal: 22,
+    borderRadius: 999,
+  },
+  modalSaveBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#18181B',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+  },
+  sheetTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+    flex: 1,
+    marginRight: 16,
+  },
+  modalCloseBtn: {
+    padding: 6,
+  },
+  modalCloseTxt: {
+    fontSize: 17,
+    fontWeight: '500',
+  },
+  sheetScrollBody: {
+    padding: 24,
+    paddingBottom: 32,
+  },
+  sheetSection: {
+    marginBottom: 24,
+  },
+  sheetSectionTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    fontWeight: '600',
+    marginBottom: 10,
+  },
+  sheetDesc: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+  sheetMultilineInput: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    lineHeight: 21,
+    minHeight: 96,
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    ...webNoOutline,
+  },
+  sheetFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderTopWidth: 1,
+  },
 
-  datePickerSimBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 12, marginTop: 10, marginLeft: 32, maxWidth: 220 },
-  dateInput: { flex: 1, paddingVertical: 12, fontSize: 14, color: '#1E293B', ...webNoOutline },
-  generalTimelineRow: { flexDirection: 'row', alignItems: 'center', marginLeft: 32, marginTop: 10, gap: 10 },
-  inputLabelRow: { fontSize: 14, color: '#334155', marginRight: 5 },
-  inlineCalendarBox: { backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginTop: 10, marginLeft: 32, width: 260, padding: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 5 },
-  calHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  calArrow: { fontSize: 16, color: '#94A3B8', paddingHorizontal: 10 },
-  calMonthTxt: { fontSize: 15, fontWeight: '800', color: '#1E293B' },
-  calDaysHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  calDayLabel: { flex: 1, textAlign: 'center', fontSize: 13, fontWeight: '800', color: '#1E293B' },
-  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  calCell: { width: '14.28%', aspectRatio: 1, justifyContent: 'center', alignItems: 'center' },
-  calDayCircle: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  calDayCircleActive: { backgroundColor: '#FDCB02' },
-  calDayTxt: { fontSize: 14, color: '#334155', fontWeight: '500' },
-  calDayTxtDisabled: { color: '#CBD5E1', textDecorationLine: 'line-through' },
-  langRow: { flexDirection: 'row', gap: 10 },
-  dropdownBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', padding: 12, borderRadius: 8 },
-  dropdownTxt: { fontSize: 14, color: '#1E293B', fontWeight: '500' },
-  dropdownArrow: { fontSize: 14, color: '#64748B', fontWeight: 'bold' },
-  segmentControl: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 8, padding: 4, marginBottom: 15 },
-  segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 6 },
-  segmentBtnActive: { backgroundColor: '#FFF', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 2 },
-  segmentBtnTxt: { fontSize: 13, fontWeight: '600', color: '#64748B' },
-  segmentBtnTxtActive: { color: '#1E293B', fontWeight: '800' },
-  radioRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
-  radioOuter: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#CBD5E1', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  radioOuterSelected: { borderColor: '#1E1E1E', borderWidth: 6 },
-  radioInner: { width: 0, height: 0 },
-  radioLabel: { fontSize: 14, color: '#334155', fontWeight: '500' },
-  checkboxOuter: { width: 20, height: 20, borderRadius: 4, borderWidth: 2, borderColor: '#CBD5E1', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  checkboxOuterSelected: { borderColor: '#FDCB02', backgroundColor: '#FDCB02' },
-  checkMark: { color: '#1E1E1E', fontSize: 12, fontWeight: '900' },
-  sheetFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 15, padding: 20, borderTopWidth: 1, borderTopColor: '#E2E8F0', backgroundColor: '#FFF' },
-  pickerOptionBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderColor: '#F1F5F9' },
-  pickerOptionTxt: { fontSize: 15, color: '#334155' },
-  pickerOptionTxtSelected: { color: '#1E1E1E', fontWeight: '900' },
-  pickerOptionCheck: { color: '#1E1E1E', fontWeight: '900', fontSize: 16 },
-  pickerCancelBtn: { padding: 16, backgroundColor: '#F1F5F9', borderBottomLeftRadius: 16, borderBottomRightRadius: 16, alignItems: 'center' },
-  pickerCancelBtnTxt: { fontSize: 15, fontWeight: '800', color: '#64748B' },
+  // Budget & Calendar Inputs
+  inputLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '500',
+    marginBottom: 7,
+  },
+  budgetInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 44,
+  },
+  budgetCurrencyPrefix: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+    marginRight: 8,
+  },
+  budgetInputField: {
+    fontFamily: FONT_SANS,
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    height: '100%',
+    fontVariant: ['tabular-nums'],
+    ...webNoOutline,
+  },
+  hourlyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  hourlyDash: {
+    fontSize: 16,
+    paddingBottom: 11,
+  },
+  hourlyUnit: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '500',
+    paddingBottom: 12,
+  },
+  datePickerSimBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    height: 42,
+    marginTop: 6,
+    marginLeft: 30,
+    maxWidth: 240,
+  },
+  dateInputTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontVariant: ['tabular-nums'],
+  },
+  generalTimelineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 30,
+    marginTop: 8,
+    gap: 10,
+  },
+  inputLabelRow: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+  },
+  inlineCalendarBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 10,
+    marginLeft: 30,
+    width: 268,
+    padding: 14,
+  },
+  calHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  calArrow: {
+    fontSize: 15,
+    paddingHorizontal: 8,
+  },
+  calMonthTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  calDaysHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  calDayLabel: {
+    fontFamily: FONT_SANS,
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  calGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calCell: {
+    width: '14.28%',
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  calDayCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  calDayCircleActive: {
+    backgroundColor: '#FDCB02',
+  },
+  calDayTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+  },
 
-  uploadDropzone: { width: '100%', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, backgroundColor: '#FAFAFA', padding: 40, alignItems: 'center', justifyContent: 'center' },
-  uploadDropzoneTitle: { fontSize: 18, fontWeight: '800', color: '#1E293B', marginBottom: 20 },
-  uploadActionBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E2E8F0', paddingVertical: 12, paddingHorizontal: 20, borderRadius: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, marginBottom: 20 },
-  uploadActionIcon: { fontSize: 18, marginRight: 8 },
-  uploadActionTxt: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
-  uploadDropzoneSub: { fontSize: 14, color: '#64748B', fontWeight: '500', textAlign: 'center' },
-  fileListWrapper: { marginTop: 25, width: '100%', borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 15 },
-  fileItemRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  fileItemTxt: { fontSize: 14, color: '#334155', fontWeight: '600' },
-  previewEmptyTxt: { fontSize: 14, color: '#94A3B8', fontStyle: 'italic' },
+  langRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  dropdownBtn: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    height: 42,
+    borderRadius: 10,
+    gap: 6,
+  },
+  dropdownTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    flex: 1,
+  },
+  dropdownArrow: {
+    fontSize: 13,
+    marginTop: -2,
+  },
+  segmentControl: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    padding: 3,
+    marginBottom: 14,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 999,
+  },
+  segmentBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  radioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    marginRight: 12,
+  },
+  radioOuterSelected: {
+    borderWidth: 5,
+  },
+  radioLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    lineHeight: 20,
+    flex: 1,
+  },
+  checkboxOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  checkboxOuterSelected: {
+    backgroundColor: '#FDCB02',
+  },
+  checkMark: {
+    color: '#18181B',
+    fontSize: 11,
+    fontWeight: '800',
+  },
 
-  inviteContainer: { minWidth: 900, flex: 1, flexDirection: 'row', backgroundColor: '#F8FAFC' },
-  sidebar: { width: 320, backgroundColor: '#FAFAFA', borderRightWidth: 1, borderColor: '#E2E8F0', padding: 24, height: '100%', zIndex: 10 },
-  sidebarTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
-  sidebarTitle: { flex: 1, fontSize: 22, fontWeight: '900', color: '#1E293B', lineHeight: 28, marginRight: 10 },
-  menuIcon: { fontSize: 20, fontWeight: '900', color: '#1E293B', letterSpacing: 2 },
+  // Picker Modal
+  pickerModalCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '78%',
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  pickerHeader: {
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+  },
+  pickerHeaderTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  pickerScroll: {
+    maxHeight: 380,
+  },
+  pickerOptionBtn: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+  },
+  pickerOptionTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    flex: 1,
+  },
+  pickerOptionCheck: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  pickerCancelBtn: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderTopWidth: 1,
+  },
+  pickerCancelBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
 
-  popoverOverlay: { flex: 1 },
-  popoverContent: { position: 'absolute', top: 120, left: 180, backgroundColor: '#FFF', borderRadius: 8, paddingVertical: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 5, borderWidth: 1, borderColor: '#E2E8F0', width: 160 },
-  popoverItem: { paddingVertical: 12, paddingHorizontal: 20 },
-  popoverItemTxt: { fontSize: 14, color: '#1E293B', fontWeight: '600' },
+  // Attachments Dropzone
+  uploadDropzone: {
+    width: '100%',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+  },
+  uploadDropzoneTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  uploadDropzoneSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  uploadActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+  },
+  uploadActionTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  fileListWrapper: {
+    marginTop: 22,
+    gap: 8,
+  },
+  fileListHeading: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginBottom: 4,
+  },
+  fileItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  fileItemTxt: {
+    fontFamily: FONT_SANS,
+    flex: 1,
+    fontSize: 13.5,
+  },
+  fileRemoveBtn: {
+    padding: 4,
+  },
 
-  statusTag: { backgroundColor: '#FEF9C3', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, alignSelf: 'flex-start', marginBottom: 30 },
-  statusTagTxt: { fontSize: 11, fontWeight: '900', color: '#854D0E' },
-  sidebarMetaBlock: { marginBottom: 20 },
-  sidebarMetaVal: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
-  sidebarMetaLabel: { fontSize: 13, color: '#64748B', marginTop: 2 },
+  // Step 2: Responsive Invite Hall
+  inviteScrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 64,
+  },
+  inviteScrollContentWide: {
+    paddingHorizontal: 32,
+    paddingTop: 30,
+  },
+  inviteContainer: {
+    width: '100%',
+    maxWidth: 1160,
+    alignSelf: 'center',
+    flexDirection: 'column',
+    gap: 24,
+  },
+  inviteContainerSplit: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 28,
+  },
+  sidebar: {
+    width: '100%',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 22,
+  },
+  sidebarSplit: {
+    width: 320,
+    flexShrink: 0,
+  },
+  sidebarHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  statusTag: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusTagTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  moreBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreBtnTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  sidebarTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: -0.35,
+    lineHeight: 26,
+  },
+  sidebarCategory: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    marginTop: 6,
+  },
+  sidebarDivider: {
+    height: 1,
+    width: '100%',
+    marginVertical: 18,
+  },
+  sidebarMetaList: {
+    gap: 14,
+  },
+  sidebarMetaBlock: {
+    gap: 2,
+  },
+  sidebarMetaLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+  },
+  sidebarMetaVal: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  progressHeading: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 14,
+  },
+  progressList: {},
+  progressItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  progressDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  progressDotInner: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  progressTxt: {
+    fontFamily: FONT_SANS,
+    marginLeft: 12,
+    fontSize: 13.5,
+  },
+  progressLine: {
+    width: 2,
+    height: 20,
+    marginLeft: 8,
+    marginVertical: 2,
+  },
 
-  progressItem: { flexDirection: 'row', alignItems: 'center' },
-  progressDotCheck: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#FDCB02', justifyContent: 'center', alignItems: 'center', zIndex: 2 },
-  progressDotCurrent: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#1E1E1E', justifyContent: 'center', alignItems: 'center', zIndex: 2 },
-  progressDotInner: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FDCB02' },
-  progressDotFuture: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#E2E8F0', zIndex: 2 },
-  progressTxtActive: { marginLeft: 12, fontSize: 15, color: '#1E293B', fontWeight: '500' },
-  progressTxtCurrent: { marginLeft: 12, fontSize: 15, fontWeight: '800', color: '#1E293B' },
-  progressTxtFuture: { marginLeft: 12, fontSize: 15, color: '#94A3B8', fontWeight: '500' },
-  progressLine: { width: 2, height: 30, backgroundColor: '#FDCB02', marginLeft: 7, marginTop: -5, marginBottom: -5, zIndex: 1 },
-  progressLineGray: { width: 2, height: 30, backgroundColor: '#E2E8F0', marginLeft: 7, marginTop: -5, marginBottom: -5, zIndex: 1 },
+  mainArea: {
+    flex: 1,
+    minWidth: 0,
+  },
+  tabsHeader: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+  },
+  tabItem: {
+    paddingVertical: 12,
+    marginRight: 26,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  tabTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    fontWeight: '400',
+  },
+  infoBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 18,
+  },
+  infoBannerTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  infoBannerSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+  },
+  matchCountTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    marginBottom: 14,
+  },
 
-  mainArea: { flex: 1, backgroundColor: '#FFF' },
-  tabsHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 30 },
-  tabItem: { paddingVertical: 16, marginRight: 30, borderBottomWidth: 2, borderColor: 'transparent' },
-  tabItemActive: { borderColor: '#FDCB02' },
-  tabTxt: { fontSize: 16, fontWeight: '600', color: '#94A3B8' },
-  tabTxtActive: { color: '#1E293B', fontWeight: '800' },
+  flCard: {
+    borderRadius: 14,
+    padding: 20,
+    borderWidth: 1,
+  },
+  flHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 16,
+  },
+  flIdentity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 220,
+    gap: 14,
+  },
+  flLogo: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+  },
+  flNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 3,
+  },
+  flName: {
+    fontFamily: FONT_SANS,
+    fontSize: 15.5,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  flMiniBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  flMiniBadgeTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  flMeta: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  flSendBtn: {
+    backgroundColor: '#FDCB02',
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  flSendBtnTxt: {
+    fontFamily: FONT_SANS,
+    color: '#18181B',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  flTeamRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 14,
+  },
+  flMember: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    paddingLeft: 6,
+    paddingRight: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  flAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+  },
+  flMemberName: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  flMemberRole: {
+    fontFamily: FONT_SANS,
+    fontSize: 11,
+  },
+  flTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  flTag: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  flTagTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+  },
+  flPortfolioRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  flPortfolioImg: {
+    flex: 1,
+    height: 118,
+    borderRadius: 10,
+  },
+  flFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  flResponsiveTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  flPrice: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+  },
 
-  infoBanner: { flexDirection: 'row', backgroundColor: '#FEFCE8', padding: 16, borderRadius: 8, borderWidth: 1, borderColor: '#FDCB02', marginBottom: 20 },
+  emptyOffersBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 68,
+    paddingHorizontal: 20,
+  },
+  emptyOffersTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  emptyOffersSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    maxWidth: 360,
+  },
 
-  flCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 24, marginBottom: 20, borderWidth: 1, borderColor: '#E2E8F0', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.02, shadowRadius: 8, elevation: 2 },
-  flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  flLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#F1F5F9' },
-  flBadgeGray: { backgroundColor: '#F1F5F9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, fontSize: 11, fontWeight: '700', color: '#475569', overflow: 'hidden' },
-  flBadgePro: { backgroundColor: '#FEF9C3', color: '#854D0E', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, fontSize: 11, fontWeight: '800', marginLeft: 6, overflow: 'hidden' },
-  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 6 },
-  flSendBtnTxt: { color: '#1E1E1E', fontSize: 13, fontWeight: '900' },
-
-  flTeamRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 15, marginBottom: 20 },
-  flMember: { flexDirection: 'row', alignItems: 'center' },
-  flAvatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#E2E8F0' },
-
-  flTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
-  flTag: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  flTagTxt: { fontSize: 12, color: '#475569', fontWeight: '600' },
-
-  flPortfolioRow: { flexDirection: 'row', gap: 10, marginBottom: 20 },
-  flPortfolioImg: { flex: 1, height: 120, borderRadius: 8, backgroundColor: '#F1F5F9' },
-
-  flFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 16, borderTopWidth: 1, borderColor: '#F1F5F9' },
-  flResponsiveBadge: { backgroundColor: '#FEF9C3', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+  actionMenuCard: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  actionMenuItem: {
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+  },
+  actionMenuCancel: {
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+  },
+  actionMenuTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14.5,
+    fontWeight: '500',
+  },
 });
