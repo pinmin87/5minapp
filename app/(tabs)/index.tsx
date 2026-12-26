@@ -1,5 +1,5 @@
-// app/(tabs)/index.tsx (Dynamic Home Hero Video via platform_settings — Pure Auto-Loop Muted Background Video without Controls + Local Cache + Upwork Web Typography & UI/UX)
-import { router, useFocusEffect } from 'expo-router';
+// app/(tabs)/index.tsx (Web Logged-Out Landing Page Only: Auto-Redirects Logged-In Web Users to /(tabs)/search + Dynamic Home Hero Video via platform_settings + Pure Auto-Loop Muted Background Video + Local Cache + Upwork Web Typography & UI/UX)
+import { router, useFocusEffect, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -1496,6 +1496,7 @@ export default function HomeScreen() {
   const { colors, isDark } = useTheme();
   const { isDesktop, containerMaxWidth, bottomSafeSpace } = useResponsiveUI();
   const { width: rawWidth } = useWindowDimensions();
+  const pathname = usePathname();
   const viewportWidth = rawWidth > 0 ? rawWidth : 390;
   const { lang, setLang } = useAppLanguage();
   const t = HOME_TRANSLATIONS[lang];
@@ -1514,26 +1515,48 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authChecked, setAuthChecked] = useState(Platform.OS !== 'web');
+  const [isFocused, setIsFocused] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const hasRedirectedRef = useRef(false);
 
+  const isLandingPath = pathname === '/' || pathname === '/index';
+  const shouldHideWebLanding = Platform.OS === 'web' && (!authChecked || isLoggedIn);
   const showWebTopControls = Platform.OS === 'web' && viewportWidth >= 768;
   const currentLangOption =
     LANGUAGE_OPTIONS.find((opt) => opt.key === lang) || LANGUAGE_OPTIONS[0];
+
+  // Track active tab focus separately so background token refreshes never yank users off other tabs
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => {
+        setIsFocused(false);
+        hasRedirectedRef.current = false;
+      };
+    }, [])
+  );
 
   useEffect(() => {
     let mounted = true;
     const syncAuth = async () => {
       try {
         const { data } = await supabase.auth.getSession();
-        if (mounted) setIsLoggedIn(!!data?.session?.user);
-      } catch {}
+        if (!mounted) return;
+        setIsLoggedIn(!!data?.session?.user);
+        setAuthChecked(true);
+      } catch {
+        if (mounted) setAuthChecked(true);
+      }
     };
     syncAuth();
 
     let subscription: { unsubscribe?: () => void } | undefined;
     try {
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-        if (mounted) setIsLoggedIn(!!session?.user);
+        if (!mounted) return;
+        setIsLoggedIn(!!session?.user);
+        setAuthChecked(true);
       });
       subscription = data?.subscription;
     } catch {}
@@ -1543,6 +1566,18 @@ export default function HomeScreen() {
       subscription?.unsubscribe?.();
     };
   }, []);
+
+  // On Web, logged-in users land on /(tabs)/search instead of the public marketing landing page
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !authChecked || !isLoggedIn || !isFocused || !isLandingPath) {
+      hasRedirectedRef.current = false;
+      return;
+    }
+    if (!hasRedirectedRef.current) {
+      hasRedirectedRef.current = true;
+      router.replace('/(tabs)/search');
+    }
+  }, [authChecked, isLoggedIn, isFocused, isLandingPath]);
 
   // Load dynamic Home Hero Video & Poster saved via Control Panel -> Settings -> Home Video
   const fetchHomeHeroMedia = useCallback(async () => {
@@ -1616,24 +1651,31 @@ export default function HomeScreen() {
   }, [fetchHomeHeroMedia]);
 
   useEffect(() => {
+    if (shouldHideWebLanding) return;
     fetchAllMarketData();
-  }, [fetchAllMarketData]);
+  }, [shouldHideWebLanding, fetchAllMarketData]);
 
-  // Immediately reflect changes when returning from Control Panel -> Settings -> Home Video
+  // Immediately reflect hero video changes when returning to the landing page
   useFocusEffect(
     useCallback(() => {
+      if (shouldHideWebLanding) return;
       const cachedVid = readStringCache(HERO_VIDEO_CACHE_KEY);
       const cachedPoster = readStringCache(HERO_POSTER_CACHE_KEY);
       if (cachedVid !== heroVideoUrl) setHeroVideoUrl(cachedVid);
       if (cachedPoster !== heroPosterUrl) setHeroPosterUrl(cachedPoster);
       fetchHomeHeroMedia();
-    }, [fetchHomeHeroMedia, heroVideoUrl, heroPosterUrl])
+    }, [shouldHideWebLanding, fetchHomeHeroMedia, heroVideoUrl, heroPosterUrl])
   );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchAllMarketData();
   }, [fetchAllMarketData]);
+
+  // Hold clean canvas on Web while checking session or redirecting logged-in users to Search
+  if (shouldHideWebLanding) {
+    return <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]} />;
+  }
 
   const activeProProviders = proProviders.filter(
     (p) => !!p.is_subscribed && p.account_status !== 'deactivated'

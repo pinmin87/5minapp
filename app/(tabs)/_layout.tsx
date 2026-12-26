@@ -1,5 +1,5 @@
-// app/(tabs)/_layout.tsx (Web Desktop >= 1024px non-touch: 6-Tab Upwork-Style Left Sidebar Rail with Hover Flyout Menus + Dynamic Buyer/Provider Role Tab + Mobile/Tablet/Native 5-Tab Bar Completely Unchanged)
-import { router, Tabs } from 'expo-router';
+// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus + Mobile/Tablet/Native Preserved)
+import { router, Tabs, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { supabase } from '../../lib/supabase';
 import { FONT_SANS, ThemeProvider, useTheme } from '../../theme';
 
 const g = global as any;
@@ -57,6 +58,13 @@ const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as 
 
 type GlyphKind = 'home' | 'inbox' | 'search' | 'workspace' | 'orders' | 'profile';
 type AppRole = 'buyer' | 'seller';
+
+type TabDef = {
+  name: string;
+  kind: GlyphKind;
+  label: string;
+  showBadge?: boolean;
+};
 
 type FlyoutEntry =
   | {
@@ -109,13 +117,8 @@ interface DeviceTabProfile {
   expandSpringSpeed: number;
 }
 
-// Mobile / Tablet / Native: keep original 5 tabs
-const VISIBLE_TABS: Array<{
-  name: string;
-  kind: GlyphKind;
-  label: string;
-  showBadge?: boolean;
-}> = [
+// Logged-out Mobile Web & Native iOS/Android: original 5 tabs
+const VISIBLE_TABS: TabDef[] = [
   { name: 'index', kind: 'home', label: 'Home' },
   { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
   { name: 'search', kind: 'search', label: 'Search' },
@@ -123,16 +126,28 @@ const VISIBLE_TABS: Array<{
   { name: 'two', kind: 'profile', label: 'Profile' },
 ];
 
-// Web Desktop (>= 1024px non-touch): 6 tabs; the `workspace` route displays dynamically as Buyer or Provider
-const DESKTOP_VISIBLE_TABS: Array<{
-  name: string;
-  kind: GlyphKind;
-  label: string;
-  showBadge?: boolean;
-}> = [
+// Logged-in Mobile / Tablet Web: Search acts as Home (no duplicate button)
+const MOBILE_WEB_LOGGED_IN_TABS: TabDef[] = [
+  { name: 'search', kind: 'home', label: 'Home' },
+  { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
+  { name: 'orders', kind: 'orders', label: 'Orders' },
+  { name: 'two', kind: 'profile', label: 'Profile' },
+];
+
+// Logged-out Web Desktop (>= 1024px non-touch, when browsing inner pages like /search): 6 tabs
+const DESKTOP_VISIBLE_TABS: TabDef[] = [
   { name: 'index', kind: 'home', label: 'Home' },
   { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
   { name: 'search', kind: 'search', label: 'Search' },
+  { name: 'workspace', kind: 'workspace', label: 'Buyer' },
+  { name: 'orders', kind: 'orders', label: 'Orders' },
+  { name: 'two', kind: 'profile', label: 'Profile' },
+];
+
+// Logged-in Web Desktop: Search acts as Home (no duplicate button); `workspace` switches Buyer/Provider dynamically
+const DESKTOP_LOGGED_IN_TABS: TabDef[] = [
+  { name: 'search', kind: 'home', label: 'Home' },
+  { name: 'inbox', kind: 'inbox', label: 'Inbox', showBadge: true },
   { name: 'workspace', kind: 'workspace', label: 'Buyer' },
   { name: 'orders', kind: 'orders', label: 'Orders' },
   { name: 'two', kind: 'profile', label: 'Profile' },
@@ -554,7 +569,17 @@ function SidebarSvgIcon({
 }
 
 // Upwork-style fixed left sidebar rail with hover flyout menus for Web Desktop (>= 1024px non-touch)
-function DesktopSidebarRail({ state, navigation, role }: { state: any; navigation: any; role: AppRole }) {
+function DesktopSidebarRail({
+  state,
+  navigation,
+  role,
+  isLoggedIn,
+}: {
+  state: any;
+  navigation: any;
+  role: AppRole;
+  isLoggedIn: boolean;
+}) {
   const { colors, isDark } = useTheme();
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
   const [openFlyout, setOpenFlyout] = useState<{ tabName: string; top: number } | null>(null);
@@ -563,6 +588,9 @@ function DesktopSidebarRail({ state, navigation, role }: { state: any; navigatio
 
   const itemRefs = useRef<Record<string, any>>({});
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const visibleTabs = isLoggedIn ? DESKTOP_LOGGED_IN_TABS : DESKTOP_VISIBLE_TABS;
+  const homeRouteName = isLoggedIn ? 'search' : 'index';
 
   const railBg = isDark ? '#121215' : '#F7F7F7';
   const railBorder = isDark ? colors.border : '#E5E7EB';
@@ -604,24 +632,27 @@ function DesktopSidebarRail({ state, navigation, role }: { state: any; navigatio
     }, FLYOUT_CLOSE_DELAY_MS);
   }, [cancelClose]);
 
-  const computeFlyoutTop = useCallback((tabName: string, entryList: FlyoutEntry[]) => {
-    const winH = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
-    const estH = estimateFlyoutHeight(entryList);
-    const node = itemRefs.current[tabName];
-    const rect = typeof node?.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+  const computeFlyoutTop = useCallback(
+    (tabName: string, entryList: FlyoutEntry[]) => {
+      const winH = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
+      const estH = estimateFlyoutHeight(entryList);
+      const node = itemRefs.current[tabName];
+      const rect = typeof node?.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
 
-    if (!rect) {
-      const idx = Math.max(0, DESKTOP_VISIBLE_TABS.findIndex((t) => t.name === tabName));
-      const fallbackTop = 82 + idx * 68;
-      return Math.max(12, Math.min(fallbackTop, winH - estH - 16));
-    }
+      if (!rect) {
+        const idx = Math.max(0, visibleTabs.findIndex((t) => t.name === tabName));
+        const fallbackTop = 82 + idx * 68;
+        return Math.max(12, Math.min(fallbackTop, winH - estH - 16));
+      }
 
-    // Align near the hovered item; clamp cleanly so lower items stay inside the viewport
-    const preferBottomAlign = rect.top + estH > winH - 20;
-    const rawTop = preferBottomAlign ? rect.bottom - estH + 4 : rect.top - 8;
-    const maxTop = Math.max(12, winH - estH - 16);
-    return Math.max(12, Math.min(Math.round(rawTop), maxTop));
-  }, []);
+      // Align near the hovered item; clamp cleanly so lower items stay inside the viewport
+      const preferBottomAlign = rect.top + estH > winH - 20;
+      const rawTop = preferBottomAlign ? rect.bottom - estH + 4 : rect.top - 8;
+      const maxTop = Math.max(12, winH - estH - 16);
+      return Math.max(12, Math.min(Math.round(rawTop), maxTop));
+    },
+    [visibleTabs]
+  );
 
   const handleTabMouseEnter = useCallback(
     (tabName: string) => {
@@ -739,7 +770,7 @@ function DesktopSidebarRail({ state, navigation, role }: { state: any; navigatio
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="5minute Home"
-          onPress={() => navigateToRoute('index')}
+          onPress={() => navigateToRoute(homeRouteName)}
           style={[
             styles.sidebarLogoBtn,
             webStyle({
@@ -761,9 +792,9 @@ function DesktopSidebarRail({ state, navigation, role }: { state: any; navigatio
           <Text style={styles.sidebarLogoTxt}>5</Text>
         </TouchableOpacity>
 
-        {/* 6 Stacked Navigation Items */}
+        {/* Stacked Navigation Items */}
         <View style={styles.sidebarNavList}>
-          {DESKTOP_VISIBLE_TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const route = state.routes.find((r: any) => r.name === tab.name);
             if (!route) return null;
             const routeIndex = state.routes.indexOf(route);
@@ -824,7 +855,7 @@ function DesktopSidebarRail({ state, navigation, role }: { state: any; navigatio
                       size={20}
                       role={role}
                     />
-                    {tab.showBadge && !isFocused && (
+                    {tab.showBadge && isLoggedIn && !isFocused && (
                       <View
                         style={[
                           styles.sidebarBadge,
@@ -1108,7 +1139,9 @@ function FloatingTabBar({
   viewport,
   isTouchWeb,
   showDesktopSidebar,
+  hideNavBar,
   role,
+  isLoggedIn,
 }: any) {
   const isWeb = Platform.OS === 'web';
   const { colors, isDark } = useTheme();
@@ -1178,7 +1211,7 @@ function FloatingTabBar({
     }
   }, [isWeb, collapseAnim]);
 
-  // Immediately restore expanded 5-button bar when moving to a non-minimizing profile
+  // Immediately restore expanded bar when moving to a non-minimizing profile
   useEffect(() => {
     if ((!profile.canMinimize || showDesktopSidebar) && isMinimizedRef.current) {
       isMinimizedRef.current = false;
@@ -1227,6 +1260,7 @@ function FloatingTabBar({
       !viewport.ready ||
       !profile.canMinimize ||
       showDesktopSidebar ||
+      hideNavBar ||
       typeof window === 'undefined' ||
       typeof document === 'undefined'
     ) {
@@ -1296,16 +1330,29 @@ function FloatingTabBar({
     return () => {
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [isWeb, viewport.ready, profile.canMinimize, showDesktopSidebar, minimizeBar]);
+  }, [isWeb, viewport.ready, profile.canMinimize, showDesktopSidebar, hideNavBar, minimizeBar]);
+
+  // Hide desktop navigation on the logged-out landing page (/) so it renders full-width
+  if (hideNavBar) {
+    return null;
+  }
 
   // WEB DESKTOP: Render Upwork-style fixed left sidebar rail with hover flyout menus
   if (showDesktopSidebar) {
-    return <DesktopSidebarRail state={state} navigation={navigation} role={role} />;
+    return (
+      <DesktopSidebarRail
+        state={state}
+        navigation={navigation}
+        role={role}
+        isLoggedIn={isLoggedIn}
+      />
+    );
   }
 
   const isTop = profile.positionMode === 'top';
   const showMinimized = profile.canMinimize && isMinimized;
   const shellKeySuffix = profile.positionMode;
+  const activeVisibleTabs = isWeb && isLoggedIn ? MOBILE_WEB_LOGGED_IN_TABS : VISIBLE_TABS;
 
   const renderTabIcon = (kind: GlyphKind, focused: boolean, showBadge = false) => (
     <View
@@ -1334,7 +1381,7 @@ function FloatingTabBar({
     </View>
   );
 
-  const tabButtons = VISIBLE_TABS.map((tab) => {
+  const tabButtons = activeVisibleTabs.map((tab) => {
     const route = state.routes.find((r: any) => r.name === tab.name);
     if (!route) return null;
     const routeIndex = state.routes.indexOf(route);
@@ -1370,12 +1417,12 @@ function FloatingTabBar({
         onLongPress={onLongPress}
         style={styles.tabItem}
       >
-        {renderTabIcon(tab.kind, isFocused, !!tab.showBadge)}
+        {renderTabIcon(tab.kind, isFocused, !!tab.showBadge && isLoggedIn)}
       </TouchableOpacity>
     );
   });
 
-  // WEB PWA (Mobile / Tablet): Plain View + CSS transition (UNCHANGED)
+  // WEB PWA (Mobile / Tablet): Plain View + CSS transition
   if (isWeb) {
     const shellPositionStyle = viewport.ready
       ? {
@@ -1424,7 +1471,7 @@ function FloatingTabBar({
           webShellTransition,
         ]}
       >
-        {/* Full 5-Button Row */}
+        {/* Full Button Row */}
         <View
           style={[
             styles.expandedRow,
@@ -1612,12 +1659,50 @@ function FloatingTabBar({
 
 function TabsInner() {
   const { colors } = useTheme();
+  const pathname = usePathname();
   const viewport = useViewportSize();
   const isTouchWeb = useIsTouchWeb();
   const [role, setRole] = useState<AppRole>(g.CatDoesStore.role || 'buyer');
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authChecked, setAuthChecked] = useState(Platform.OS !== 'web');
 
-  const showDesktopSidebar =
+  useEffect(() => {
+    let mounted = true;
+    const syncAuth = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!mounted) return;
+        setIsLoggedIn(!!data?.session?.user);
+        setAuthChecked(true);
+      } catch {
+        if (mounted) setAuthChecked(true);
+      }
+    };
+    syncAuth();
+
+    let subscription: { unsubscribe?: () => void } | undefined;
+    try {
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (!mounted) return;
+        setIsLoggedIn(!!session?.user);
+        setAuthChecked(true);
+      });
+      subscription = data?.subscription;
+    } catch {}
+
+    return () => {
+      mounted = false;
+      subscription?.unsubscribe?.();
+    };
+  }, []);
+
+  const isLandingRoute = pathname === '/' || pathname === '/index';
+  const isWebDesktop =
     Platform.OS === 'web' && viewport.ready && !isTouchWeb && viewport.width >= 1024;
+  // On desktop Web, keep the logged-out landing page full-width without the app sidebar
+  const hideDesktopNavOnLanding =
+    isWebDesktop && isLandingRoute && (!authChecked || !isLoggedIn);
+  const showDesktopSidebar = isWebDesktop && !hideDesktopNavOnLanding;
 
   useEffect(() => {
     const unsubscribe = g.CatDoesStore.subscribe((newRole: AppRole) => {
@@ -1658,10 +1743,12 @@ function TabsInner() {
         viewport={viewport}
         isTouchWeb={isTouchWeb}
         showDesktopSidebar={showDesktopSidebar}
+        hideNavBar={hideDesktopNavOnLanding}
         role={role}
+        isLoggedIn={isLoggedIn}
       />
     ),
-    [viewport, isTouchWeb, showDesktopSidebar, role]
+    [viewport, isTouchWeb, showDesktopSidebar, hideDesktopNavOnLanding, role, isLoggedIn]
   );
 
   return (
@@ -1809,7 +1896,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
   },
 
-  // Mobile / Tablet / Native Floating Tab Bar (UNCHANGED)
+  // Mobile / Tablet / Native Floating Tab Bar
   barShell: {
     position: 'absolute',
     borderWidth: 1,
