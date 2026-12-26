@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Shared AccountHubScreen: Removed Duplicate My Orders + Upwork-Style All Jobs & Invite Providers + Buyer Avatar Upload + Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch Buyer/Provider Split)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Hide Desktop Workspace Header on All Jobs + Removed Duplicate My Orders + Upwork-Style All Jobs & Invite Providers + Buyer Avatar Upload + Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch Buyer/Provider Split)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -3384,7 +3384,9 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
         ]}
       >
         {/* Header: Desktop dynamic Buyer/Provider header vs Profile/Unified header */}
-        {isWorkspaceDesktop ? (
+        {isWorkspaceDesktop && activeView === 'all_jobs' ? (
+          <View style={{ height: 10 }} />
+        ) : isWorkspaceDesktop ? (
           <View
             style={[
               styles.workspaceHeaderWrap,
