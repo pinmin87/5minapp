@@ -1,4 +1,4 @@
-// app/post-brief.tsx (Tap-to-Select Overview & Scope of Work + Quick Title Suggestions + Upwork-Style UI/UX & Typography + Full Dark/Light Theme + Responsive Editor & Invite Hall + 15 Local Service Categories)
+// app/post-brief.tsx (Unified Dropdown Selectors for Overview & Scope of Work Matching Service Category + Single/Multi-Select Searchable Picker Modal + Quick Title Suggestions + Upwork-Style UI/UX & Typography + Full Dark/Light Theme + Responsive Editor & Invite Hall)
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -66,7 +66,7 @@ const REMOTE_FIRST_CATEGORIES = new Set([
   'Business & Professional Services',
 ]);
 
-// --- Overview Quick-Select Options ---
+// --- Overview Dropdown Options ---
 const OVERVIEW_GOALS = [
   'New installation / setup',
   'Repair / fix an issue',
@@ -107,7 +107,7 @@ const SERVICE_MODES = [
   'Online / remote',
   "At provider's shop / studio",
   'Pick-up & delivery',
-] as const;
+];
 
 const PROPERTY_TYPES = [
   'Condo / Apartment',
@@ -410,76 +410,124 @@ const formatTimelineDisplay = (budgetPrefs: any) => {
 const toggleArrayItem = (list: string[], item: string) =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
-// Reusable selectable chip
-function OptionChip({
+// Unified Dropdown Field matching `Service category` (supports single & multi-select with removable summary tags)
+function DropdownField({
   label,
-  selected,
+  hint,
+  required,
+  valueText,
+  placeholder,
+  countBadge,
+  selectedTags,
+  onRemoveTag,
+  hasError,
   onPress,
   isDark,
   colors,
-  accent = 'brand',
-  prefix,
 }: {
   label: string;
-  selected: boolean;
+  hint?: string;
+  required?: boolean;
+  valueText: string;
+  placeholder: string;
+  countBadge?: number;
+  selectedTags?: string[];
+  onRemoveTag?: (tag: string) => void;
+  hasError?: boolean;
   onPress: () => void;
   isDark: boolean;
   colors: any;
-  accent?: 'brand' | 'ink';
-  prefix?: string;
 }) {
-  const activeBg =
-    accent === 'ink'
-      ? isDark
-        ? '#FDCB02'
-        : '#18181B'
-      : isDark
-      ? 'rgba(253, 203, 2, 0.16)'
-      : '#FEF9C3';
-  const activeBorder =
-    accent === 'ink'
-      ? isDark
-        ? '#FDCB02'
-        : '#18181B'
-      : '#FDCB02';
-  const activeTxt =
-    accent === 'ink'
-      ? isDark
-        ? '#18181B'
-        : '#FFFFFF'
-      : isDark
-      ? '#FDCB02'
-      : '#18181B';
-  const idleBg = isDark ? colors.surfaceMuted : '#F7F7F8';
-  const idleBorder = isDark ? colors.border : '#E4E4E7';
-  const idleTxt = isDark ? colors.textSecondary : '#3F3F46';
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const mutedText = colors.textMuted || '#95979D';
+  const inputBg = isDark ? colors.surfaceElevated || colors.surface : '#FFFFFF';
+  const borderStrong = isDark ? colors.borderStrong : '#D4D4D8';
+  const subtleBg = isDark ? colors.surfaceMuted : '#F4F4F5';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const errorColor = isDark ? '#FB7185' : '#E11D48';
+
+  const hasValue = Boolean(valueText && valueText.trim().length > 0);
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.78}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      style={[
-        styles.chip,
-        {
-          backgroundColor: selected ? activeBg : idleBg,
-          borderColor: selected ? activeBorder : idleBorder,
-        },
-        webPointer,
-      ]}
-    >
-      <Text
+    <View style={styles.dropdownFieldWrap}>
+      <View style={styles.subGroupHeader}>
+        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+          {label}
+          {required ? <Text style={{ color: errorColor }}> *</Text> : null}
+        </Text>
+        {hint ? <Text style={[styles.subGroupMeta, { color: mutedText }]}>{hint}</Text> : null}
+      </View>
+
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={onPress}
         style={[
-          styles.chipTxt,
-          { color: selected ? activeTxt : idleTxt },
-          selected && styles.chipTxtSelected,
+          styles.selectPillBtn,
+          {
+            backgroundColor: hasError
+              ? isDark
+                ? 'rgba(225, 29, 72, 0.08)'
+                : '#FFF5F6'
+              : inputBg,
+            borderColor: hasError ? errorColor : borderStrong,
+          },
+          webPointer,
         ]}
       >
-        {selected ? '✓ ' : prefix ? `${prefix} ` : ''}
-        {label}
-      </Text>
-    </TouchableOpacity>
+        <Text
+          style={[styles.selectPillTxt, { color: hasValue ? primaryText : mutedText }]}
+          numberOfLines={1}
+        >
+          {hasValue ? valueText : placeholder}
+        </Text>
+        <View style={styles.selectRightGroup}>
+          {typeof countBadge === 'number' && countBadge > 0 && (
+            <View
+              style={[
+                styles.selectCountBadge,
+                { backgroundColor: isDark ? 'rgba(253, 203, 2, 0.18)' : '#FEF9C3' },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.selectCountBadgeTxt,
+                  { color: isDark ? '#FDCB02' : '#854D0E' },
+                ]}
+              >
+                {countBadge}
+              </Text>
+            </View>
+          )}
+          <Text style={[styles.chevronTxt, { color: secondaryText }]}>⌄</Text>
+        </View>
+      </TouchableOpacity>
+
+      {selectedTags && selectedTags.length > 0 && onRemoveTag ? (
+        <View style={styles.selectedTagsWrap}>
+          {selectedTags.map((tag) => (
+            <TouchableOpacity
+              key={tag}
+              activeOpacity={0.75}
+              onPress={() => onRemoveTag(tag)}
+              style={[
+                styles.selectedMiniTag,
+                {
+                  backgroundColor: isDark ? subtleBg : '#FFFDF2',
+                  borderColor: isDark ? borderStrong : '#FDE68A',
+                },
+                webPointer,
+              ]}
+            >
+              <Text style={[styles.selectedMiniTagTxt, { color: primaryText }]} numberOfLines={1}>
+                {tag}
+              </Text>
+              <Text style={[styles.selectedMiniTagX, { color: secondaryText }]}>✕</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -624,7 +672,7 @@ function SummarySectionCard({
 }
 
 // =====================================================================
-// Step 1: Job Editor Screen (Tap-to-Select)
+// Step 1: Job Editor Screen (Unified Dropdown Selectors)
 // =====================================================================
 function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const { colors, isDark } = useTheme();
@@ -644,7 +692,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const [isJobTypeModalVisible, setJobTypeModalVisible] = useState(false);
   const [tempJobType, setTempJobType] = useState<'One-time' | 'Ongoing'>(jobType);
 
-  // Overview tap-to-select state
+  // Overview dropdown state
   const [overviewGoals, setOverviewGoals] = useState<string[]>(initOv.goals || []);
   const [overviewUrgency, setOverviewUrgency] = useState<string>(initOv.urgency || '');
   const [overviewTimeSlots, setOverviewTimeSlots] = useState<string[]>(initOv.timeSlots || []);
@@ -658,7 +706,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const [overviewNote, setOverviewNote] = useState<string>(initOv.note || '');
   const [showOverviewNote, setShowOverviewNote] = useState<boolean>(Boolean(initOv.note));
 
-  // Scope of work tap-to-select state
+  // Scope of work dropdown state
   const [selectedTasks, setSelectedTasks] = useState<string[]>(initSc.tasks || []);
   const [scopeQuantity, setScopeQuantity] = useState<string>(initSc.quantity || '');
   const [scopeMaterial, setScopeMaterial] = useState<string>(initSc.material || SCOPE_MATERIALS[0]);
@@ -731,21 +779,83 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const [attachments, setAttachments] = useState<string[]>(initialData?.attachments || []);
   const [tempAttachments, setTempAttachments] = useState<string[]>(attachments);
 
-  const [pickerConfig, setPickerConfig] = useState({
+  // Unified Picker Modal state (supports both single-select and multi-select with search)
+  const [pickerConfig, setPickerConfig] = useState<{
+    visible: boolean;
+    title: string;
+    options: string[];
+    multi: boolean;
+    selectedValue: string;
+    selectedValues: string[];
+    allowClear: boolean;
+    onSelect: (val: string) => void;
+    onConfirmMulti: (vals: string[]) => void;
+  }>({
     visible: false,
     title: '',
-    options: [] as string[],
+    options: [],
+    multi: false,
     selectedValue: '',
-    onSelect: (_val: string) => {},
+    selectedValues: [],
+    allowClear: false,
+    onSelect: () => {},
+    onConfirmMulti: () => {},
   });
+  const [pickerSearch, setPickerSearch] = useState('');
+
+  const closePicker = () => {
+    setPickerSearch('');
+    setPickerConfig((prev) => ({ ...prev, visible: false }));
+  };
+
   const openPicker = (
     pickerTitle: string,
     options: string[],
     selectedValue: string,
-    onSelect: (val: string) => void
+    onSelect: (val: string) => void,
+    allowClear = false
   ) => {
-    setPickerConfig({ visible: true, title: pickerTitle, options, selectedValue, onSelect });
+    Keyboard.dismiss();
+    setPickerSearch('');
+    setPickerConfig({
+      visible: true,
+      title: pickerTitle,
+      options,
+      multi: false,
+      selectedValue,
+      selectedValues: [],
+      allowClear,
+      onSelect,
+      onConfirmMulti: () => {},
+    });
   };
+
+  const openMultiPicker = (
+    pickerTitle: string,
+    options: string[],
+    selectedValues: string[],
+    onConfirmMulti: (vals: string[]) => void
+  ) => {
+    Keyboard.dismiss();
+    setPickerSearch('');
+    setPickerConfig({
+      visible: true,
+      title: pickerTitle,
+      options,
+      multi: true,
+      selectedValue: '',
+      selectedValues: [...selectedValues],
+      allowClear: true,
+      onSelect: () => {},
+      onConfirmMulti,
+    });
+  };
+
+  const filteredPickerOptions = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    if (!q) return pickerConfig.options;
+    return pickerConfig.options.filter((opt) => opt.toLowerCase().includes(q));
+  }, [pickerConfig.options, pickerSearch]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
@@ -765,7 +875,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
     return [pickedArea, jobState, jobCountry].filter(Boolean).join(', ');
   }, [isRemoteMode, customArea, jobArea, jobState, jobCountry]);
 
-  // Compose readable Overview text from selected chips
+  // Compose readable Overview text from selected dropdown values
   const composedOverview = useMemo(() => {
     const lines: string[] = [];
     if (overviewGoals.length > 0) lines.push(`Goal: ${overviewGoals.join(', ')}`);
@@ -782,7 +892,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
     isRemoteMode, resolvedLocationText, propertyType, accessNotes, overviewNote,
   ]);
 
-  // Compose readable Scope of Work text from selected chips
+  // Compose readable Scope of Work text from selected dropdown values
   const composedScope = useMemo(() => {
     const lines: string[] = [];
     selectedTasks.forEach((task) => lines.push(`- ${task}`));
@@ -821,10 +931,10 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
         setServiceMode(SERVICE_MODES[0]);
       }
     }
-    setPickerConfig((prev) => ({ ...prev, visible: false }));
+    closePicker();
   };
 
-  // Validation (zero typing required for Overview & Scope of work)
+  // Validation
   const isTitleMissing = !title.trim();
   const isCategoryMissing = !category.trim();
   const isOverviewMissing = overviewGoals.length === 0 && !overviewUrgency && !overviewNote.trim();
@@ -838,8 +948,8 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const missingLabels: string[] = [];
   if (isTitleMissing) missingLabels.push('Job title');
   if (isCategoryMissing) missingLabels.push('Service category');
-  if (isOverviewMissing) missingLabels.push('Overview (pick at least 1 option)');
-  if (isScopeMissing) missingLabels.push('Scope of work (pick at least 1 task)');
+  if (isOverviewMissing) missingLabels.push('Overview (select at least 1 option)');
+  if (isScopeMissing) missingLabels.push('Scope of work (select at least 1 task)');
   if (isAmountMissing) missingLabels.push('Budget amount');
   if (isDateMissing) missingLabels.push('Target date');
 
@@ -988,7 +1098,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                 {initialData ? 'Edit Job Post' : 'Post a Job'}
               </Text>
               <Text style={[styles.pageSubtitle, { color: secondaryText }]}>
-                Just tap the options that fit your job — no long typing needed.
+                Pick your requirements from the dropdowns below — fast, clear, and no long typing needed.
               </Text>
             </View>
 
@@ -1012,58 +1122,35 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               </View>
             )}
 
-            {/* Category & Work Type first so Scope options match immediately */}
+            {/* Category & Work Type */}
             <View style={[styles.selectorsRow, isWide && styles.selectorsRowWide]}>
               <View style={styles.selectorCol}>
-                <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 8 }]}>
-                  Service category <Text style={{ color: errorColor }}>*</Text>
-                </Text>
-                <TouchableOpacity
-                  style={[
-                    styles.selectPillBtn,
-                    {
-                      backgroundColor:
-                        showValidationErrors && isCategoryMissing
-                          ? isDark
-                            ? 'rgba(225, 29, 72, 0.08)'
-                            : '#FFF5F6'
-                          : inputBg,
-                      borderColor: showValidationErrors && isCategoryMissing ? errorColor : borderStrong,
-                    },
-                    webPointer,
-                  ]}
-                  activeOpacity={0.75}
+                <DropdownField
+                  label="Service category"
+                  required={true}
+                  valueText={category}
+                  placeholder="Choose a category"
+                  hasError={showValidationErrors && isCategoryMissing}
                   onPress={() =>
                     openPicker('Select Service Category', categories, category, handleSelectCategory)
                   }
-                >
-                  <Text
-                    style={[styles.selectPillTxt, { color: category ? primaryText : mutedText }]}
-                    numberOfLines={1}
-                  >
-                    {category || 'Choose a category'}
-                  </Text>
-                  <Text style={[styles.chevronTxt, { color: secondaryText }]}>⌄</Text>
-                </TouchableOpacity>
+                  isDark={isDark}
+                  colors={colors}
+                />
               </View>
 
               <View style={[styles.selectorCol, isWide && { maxWidth: 240 }]}>
-                <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 8 }]}>
-                  Work type
-                </Text>
-                <TouchableOpacity
-                  style={[styles.selectPillBtn, { backgroundColor: inputBg, borderColor: borderStrong }, webPointer]}
-                  activeOpacity={0.75}
+                <DropdownField
+                  label="Work type"
+                  valueText={`${jobType} task`}
+                  placeholder="Select work type"
                   onPress={() => {
                     setTempJobType(jobType);
                     setJobTypeModalVisible(true);
                   }}
-                >
-                  <Text style={[styles.selectPillTxt, { color: primaryText }]} numberOfLines={1}>
-                    {jobType} task
-                  </Text>
-                  <Text style={[styles.chevronTxt, { color: secondaryText }]}>⌄</Text>
-                </TouchableOpacity>
+                  isDark={isDark}
+                  colors={colors}
+                />
               </View>
             </View>
 
@@ -1118,7 +1205,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               )}
             </View>
 
-            {/* ==================== OVERVIEW (CHIP SELECTOR) ==================== */}
+            {/* ==================== OVERVIEW (DROPDOWNS) ==================== */}
             <View
               style={[
                 styles.sectionCard,
@@ -1167,240 +1254,234 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                     </Text>
                   </View>
                 </View>
-                <Text style={[styles.countHint, { color: secondaryText }]}>Tap to select</Text>
+                <Text style={[styles.countHint, { color: secondaryText }]}>Choose from dropdowns</Text>
               </View>
 
-              <View style={[styles.sectionCardBody, { borderTopColor: hairline, gap: 20 }]}>
-                {/* 1. Goal / Reason */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      What do you need help with?
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>
-                      Multi-select{overviewGoals.length > 0 ? ` · ${overviewGoals.length}` : ''}
-                    </Text>
+              <View style={[styles.sectionCardBody, { borderTopColor: hairline, gap: 16 }]}>
+                {/* Row 1: Goal & Urgency */}
+                <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                  <View style={styles.gridCol}>
+                    <DropdownField
+                      label="What do you need help with?"
+                      hint="Multi-select"
+                      valueText={overviewGoals.join(', ')}
+                      placeholder="Choose one or more goals"
+                      countBadge={overviewGoals.length}
+                      selectedTags={overviewGoals}
+                      onRemoveTag={(tag) => setOverviewGoals((prev) => prev.filter((x) => x !== tag))}
+                      hasError={overviewHasError && overviewGoals.length === 0}
+                      onPress={() =>
+                        openMultiPicker('What do you need help with?', OVERVIEW_GOALS, overviewGoals, setOverviewGoals)
+                      }
+                      isDark={isDark}
+                      colors={colors}
+                    />
                   </View>
-                  <View style={styles.chipsWrap}>
-                    {OVERVIEW_GOALS.map((goal) => (
-                      <OptionChip
-                        key={goal}
-                        label={goal}
-                        selected={overviewGoals.includes(goal)}
-                        onPress={() => setOverviewGoals((prev) => toggleArrayItem(prev, goal))}
-                        isDark={isDark}
-                        colors={colors}
-                      />
-                    ))}
+
+                  <View style={styles.gridCol}>
+                    <DropdownField
+                      label="How soon do you need it?"
+                      hint="Single-select"
+                      valueText={overviewUrgency}
+                      placeholder="Select urgency"
+                      hasError={overviewHasError && !overviewUrgency}
+                      onPress={() =>
+                        openPicker(
+                          'How soon do you need it?',
+                          OVERVIEW_URGENCY,
+                          overviewUrgency,
+                          (val) => {
+                            setOverviewUrgency(val);
+                            closePicker();
+                          },
+                          true
+                        )
+                      }
+                      isDark={isDark}
+                      colors={colors}
+                    />
                   </View>
                 </View>
 
-                {/* 2. Urgency */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      How soon do you need it?
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Pick one</Text>
+                {/* Row 2: Preferred Time & Service Mode */}
+                <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                  <View style={styles.gridCol}>
+                    <DropdownField
+                      label="Preferred time slot"
+                      hint="Multi-select"
+                      valueText={overviewTimeSlots.join(', ')}
+                      placeholder="Choose preferred times"
+                      countBadge={overviewTimeSlots.length}
+                      selectedTags={overviewTimeSlots}
+                      onRemoveTag={(tag) => setOverviewTimeSlots((prev) => prev.filter((x) => x !== tag))}
+                      onPress={() =>
+                        openMultiPicker('Preferred time slot', OVERVIEW_TIME_SLOTS, overviewTimeSlots, setOverviewTimeSlots)
+                      }
+                      isDark={isDark}
+                      colors={colors}
+                    />
                   </View>
-                  <View style={styles.chipsWrap}>
-                    {OVERVIEW_URGENCY.map((urg) => (
-                      <OptionChip
-                        key={urg}
-                        label={urg}
-                        selected={overviewUrgency === urg}
-                        onPress={() => setOverviewUrgency((prev) => (prev === urg ? '' : urg))}
-                        isDark={isDark}
-                        colors={colors}
-                        accent="ink"
-                      />
-                    ))}
+
+                  <View style={styles.gridCol}>
+                    <DropdownField
+                      label="Service mode"
+                      hint="Single-select"
+                      valueText={serviceMode}
+                      placeholder="Choose service mode"
+                      onPress={() =>
+                        openPicker('Select Service Mode', SERVICE_MODES, serviceMode, (val) => {
+                          setServiceMode(val);
+                          closePicker();
+                        })
+                      }
+                      isDark={isDark}
+                      colors={colors}
+                    />
                   </View>
                 </View>
 
-                {/* 3. Preferred Time Slot */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      Preferred time slot
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Multi-select</Text>
-                  </View>
-                  <View style={styles.chipsWrap}>
-                    {OVERVIEW_TIME_SLOTS.map((slot) => (
-                      <OptionChip
-                        key={slot}
-                        label={slot}
-                        selected={overviewTimeSlots.includes(slot)}
-                        onPress={() => setOverviewTimeSlots((prev) => toggleArrayItem(prev, slot))}
-                        isDark={isDark}
-                        colors={colors}
-                      />
-                    ))}
-                  </View>
-                </View>
-
-                {/* 4. Service Mode & Location */}
-                <View>
-                  <Text style={[styles.subGroupLabel, { color: primaryText, marginBottom: 8 }]}>
-                    Service mode &amp; location
-                  </Text>
-                  <View style={[styles.chipsWrap, { marginBottom: isRemoteMode ? 0 : 12 }]}>
-                    {SERVICE_MODES.map((mode) => (
-                      <OptionChip
-                        key={mode}
-                        label={mode}
-                        selected={serviceMode === mode}
-                        onPress={() => setServiceMode(mode)}
-                        isDark={isDark}
-                        colors={colors}
-                        accent="ink"
-                      />
-                    ))}
-                  </View>
-
-                  {!isRemoteMode && (
-                    <View
-                      style={[
-                        styles.locationBox,
-                        { backgroundColor: subtleBg, borderColor: hairline },
-                      ]}
-                    >
-                      {/* Country pills */}
-                      <View style={[styles.chipsWrap, { marginBottom: 10 }]}>
-                        {(['Malaysia', 'Singapore'] as const).map((c) => (
-                          <OptionChip
-                            key={c}
-                            label={c}
-                            selected={jobCountry === c}
-                            onPress={() => {
-                              setJobCountry(c);
-                              const nextStates = Object.keys(REGION_AREAS[c]);
+                {/* Row 3 & 4: Location (on-site / non-remote only) */}
+                {!isRemoteMode && (
+                  <>
+                    <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                      <View style={styles.gridCol}>
+                        <DropdownField
+                          label="Country"
+                          valueText={jobCountry}
+                          placeholder="Select country"
+                          onPress={() =>
+                            openPicker('Select Country', ['Malaysia', 'Singapore'], jobCountry, (val) => {
+                              const nextC = val as 'Malaysia' | 'Singapore';
+                              setJobCountry(nextC);
+                              const nextStates = Object.keys(REGION_AREAS[nextC]);
                               setJobState(nextStates[0]);
                               setJobArea('');
                               setCustomArea('');
-                            }}
-                            isDark={isDark}
-                            colors={colors}
-                            accent="ink"
-                          />
-                        ))}
+                              closePicker();
+                            })
+                          }
+                          isDark={isDark}
+                          colors={colors}
+                        />
                       </View>
 
-                      {/* State / Region pills */}
-                      <Text style={[styles.miniLabel, { color: secondaryText }]}>
-                        {jobCountry === 'Malaysia' ? 'State' : 'Region'}
-                      </Text>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.horizontalChipsRow}
-                        style={{ marginBottom: 10 }}
-                      >
-                        {availableStates.map((st) => (
-                          <OptionChip
-                            key={st}
-                            label={st}
-                            selected={jobState === st}
-                            onPress={() => {
-                              setJobState(st);
-                              setJobArea('');
-                            }}
-                            isDark={isDark}
-                            colors={colors}
-                          />
-                        ))}
-                      </ScrollView>
+                      <View style={styles.gridCol}>
+                        <DropdownField
+                          label={jobCountry === 'Malaysia' ? 'State' : 'Region'}
+                          valueText={jobState}
+                          placeholder={jobCountry === 'Malaysia' ? 'Select state' : 'Select region'}
+                          onPress={() =>
+                            openPicker(
+                              jobCountry === 'Malaysia' ? 'Select State' : 'Select Region',
+                              availableStates,
+                              jobState,
+                              (val) => {
+                                setJobState(val);
+                                setJobArea('');
+                                closePicker();
+                              }
+                            )
+                          }
+                          isDark={isDark}
+                          colors={colors}
+                        />
+                      </View>
+                    </View>
 
-                      {/* Area chips */}
-                      {availableAreas.length > 0 && (
-                        <>
-                          <Text style={[styles.miniLabel, { color: secondaryText }]}>
-                            Area in {jobState} (optional)
+                    <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                      <View style={styles.gridCol}>
+                        <DropdownField
+                          label={`Area in ${jobState}`}
+                          hint="Optional"
+                          valueText={jobArea}
+                          placeholder="Choose area"
+                          onPress={() =>
+                            openPicker(
+                              `Select Area in ${jobState}`,
+                              availableAreas,
+                              jobArea,
+                              (val) => {
+                                setJobArea(val);
+                                if (val) setCustomArea('');
+                                closePicker();
+                              },
+                              true
+                            )
+                          }
+                          isDark={isDark}
+                          colors={colors}
+                        />
+                      </View>
+
+                      <View style={styles.gridCol}>
+                        <View style={styles.subGroupHeader}>
+                          <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                            Other town / taman
                           </Text>
-                          <View style={[styles.chipsWrap, { marginBottom: 10 }]}>
-                            {availableAreas.map((area) => (
-                              <OptionChip
-                                key={area}
-                                label={area}
-                                selected={jobArea === area}
-                                onPress={() => {
-                                  setJobArea((prev) => (prev === area ? '' : area));
-                                  setCustomArea('');
-                                }}
-                                isDark={isDark}
-                                colors={colors}
-                              />
-                            ))}
-                          </View>
-                        </>
-                      )}
-
-                      <TextInput
-                        style={[
-                          styles.compactInput,
-                          { backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
-                        ]}
-                        placeholder="Other town / taman (optional)"
-                        placeholderTextColor={mutedText}
-                        value={customArea}
-                        onChangeText={(txt) => {
-                          setCustomArea(txt);
-                          if (txt.trim()) setJobArea('');
-                        }}
-                      />
-                    </View>
-                  )}
-                </View>
-
-                {/* 5. Property Type & Access Notes (on-site only) */}
-                {!isRemoteMode && (
-                  <>
-                    <View>
-                      <View style={styles.subGroupHeader}>
-                        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                          Property / venue type
-                        </Text>
-                        <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional</Text>
-                      </View>
-                      <View style={styles.chipsWrap}>
-                        {PROPERTY_TYPES.map((pt) => (
-                          <OptionChip
-                            key={pt}
-                            label={pt}
-                            selected={propertyType === pt}
-                            onPress={() => setPropertyType((prev) => (prev === pt ? '' : pt))}
-                            isDark={isDark}
-                            colors={colors}
-                          />
-                        ))}
+                          <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional</Text>
+                        </View>
+                        <TextInput
+                          style={[
+                            styles.inlineTextInput,
+                            { backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                          ]}
+                          placeholder="Type if not listed"
+                          placeholderTextColor={mutedText}
+                          value={customArea}
+                          onChangeText={(txt) => {
+                            setCustomArea(txt);
+                            if (txt.trim()) setJobArea('');
+                          }}
+                        />
                       </View>
                     </View>
 
-                    <View>
-                      <View style={styles.subGroupHeader}>
-                        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                          Access &amp; parking notes
-                        </Text>
-                        <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional · multi-select</Text>
+                    {/* Row 5: Property Type & Access Notes */}
+                    <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                      <View style={styles.gridCol}>
+                        <DropdownField
+                          label="Property / venue type"
+                          hint="Optional"
+                          valueText={propertyType}
+                          placeholder="Choose property type"
+                          onPress={() =>
+                            openPicker(
+                              'Property / venue type',
+                              PROPERTY_TYPES,
+                              propertyType,
+                              (val) => {
+                                setPropertyType(val);
+                                closePicker();
+                              },
+                              true
+                            )
+                          }
+                          isDark={isDark}
+                          colors={colors}
+                        />
                       </View>
-                      <View style={styles.chipsWrap}>
-                        {ACCESS_NOTES.map((note) => (
-                          <OptionChip
-                            key={note}
-                            label={note}
-                            selected={accessNotes.includes(note)}
-                            onPress={() => setAccessNotes((prev) => toggleArrayItem(prev, note))}
-                            isDark={isDark}
-                            colors={colors}
-                          />
-                        ))}
+
+                      <View style={styles.gridCol}>
+                        <DropdownField
+                          label="Access & parking notes"
+                          hint="Optional · multi"
+                          valueText={accessNotes.join(', ')}
+                          placeholder="Choose access details"
+                          countBadge={accessNotes.length}
+                          selectedTags={accessNotes}
+                          onRemoveTag={(tag) => setAccessNotes((prev) => prev.filter((x) => x !== tag))}
+                          onPress={() =>
+                            openMultiPicker('Access & parking notes', ACCESS_NOTES, accessNotes, setAccessNotes)
+                          }
+                          isDark={isDark}
+                          colors={colors}
+                        />
                       </View>
                     </View>
                   </>
                 )}
 
-                {/* 6. Collapsible Optional Extra Note */}
+                {/* Collapsible Optional Extra Note */}
                 <View>
                   {!showOverviewNote ? (
                     <TouchableOpacity
@@ -1433,7 +1514,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       <TextInput
                         style={[
                           styles.multilineInput,
-                          { minHeight: 76, backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                          { backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
                         ]}
                         placeholder="Anything else providers should know..."
                         placeholderTextColor={mutedText}
@@ -1458,7 +1539,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               </View>
             </View>
 
-            {/* ==================== SCOPE OF WORK (CHIP SELECTOR) ==================== */}
+            {/* ==================== SCOPE OF WORK (DROPDOWNS) ==================== */}
             <View
               style={[
                 styles.sectionCard,
@@ -1508,122 +1589,97 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                   </View>
                 </View>
                 <Text style={[styles.countHint, { color: secondaryText }]}>
-                  {selectedTasks.length > 0 ? `${selectedTasks.length} selected` : 'Tap to select'}
+                  {selectedTasks.length > 0 ? `${selectedTasks.length} selected` : 'Choose from dropdowns'}
                 </Text>
               </View>
 
-              <View style={[styles.sectionCardBody, { borderTopColor: hairline, gap: 20 }]}>
-                {/* 1. Category-Matched Tasks */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      Specific tasks needed
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Multi-select</Text>
-                  </View>
+              <View style={[styles.sectionCardBody, { borderTopColor: hairline, gap: 16 }]}>
+                {/* Row 1: Category-Matched Specific Tasks (Full Width) */}
+                <DropdownField
+                  label="Specific tasks needed"
+                  hint={category ? 'Multi-select' : 'Select category first'}
+                  required={true}
+                  valueText={selectedTasks.join(', ')}
+                  placeholder={
+                    category
+                      ? `Choose tasks under ${category}`
+                      : 'Select a service category above first'
+                  }
+                  countBadge={selectedTasks.length}
+                  selectedTags={selectedTasks}
+                  onRemoveTag={(tag) => setSelectedTasks((prev) => prev.filter((x) => x !== tag))}
+                  hasError={scopeHasError}
+                  onPress={() => {
+                    if (!category) {
+                      openPicker('Select Service Category First', categories, category, handleSelectCategory);
+                      return;
+                    }
+                    openMultiPicker(`Tasks · ${category}`, categoryTasks, selectedTasks, setSelectedTasks);
+                  }}
+                  isDark={isDark}
+                  colors={colors}
+                />
 
-                  {!category ? (
-                    <TouchableOpacity
-                      activeOpacity={0.8}
+                {/* Row 2: Job Size / Quantity & Tools & Materials */}
+                <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                  <View style={styles.gridCol}>
+                    <DropdownField
+                      label="Job size / quantity"
+                      hint="Optional"
+                      valueText={scopeQuantity}
+                      placeholder="Choose size or quantity"
                       onPress={() =>
-                        openPicker('Select Service Category', categories, category, handleSelectCategory)
+                        openPicker(
+                          'Job size / quantity',
+                          SCOPE_QUANTITIES,
+                          scopeQuantity,
+                          (val) => {
+                            setScopeQuantity(val);
+                            closePicker();
+                          },
+                          true
+                        )
                       }
-                      style={[
-                        styles.emptyGuideBox,
-                        { backgroundColor: subtleBg, borderColor: borderStrong },
-                        webPointer,
-                      ]}
-                    >
-                      <Text style={[styles.emptyGuideTxt, { color: secondaryText }]}>
-                        Select a <Text style={{ fontWeight: '600', color: primaryText }}>Service category</Text> above to load matching task options →
-                      </Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.chipsWrap}>
-                      {categoryTasks.map((task) => (
-                        <OptionChip
-                          key={task}
-                          label={task}
-                          selected={selectedTasks.includes(task)}
-                          onPress={() => setSelectedTasks((prev) => toggleArrayItem(prev, task))}
-                          isDark={isDark}
-                          colors={colors}
-                          prefix="+"
-                        />
-                      ))}
-                    </View>
-                  )}
-                </View>
-
-                {/* 2. Size / Quantity */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      Job size / quantity
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional · pick one</Text>
+                      isDark={isDark}
+                      colors={colors}
+                    />
                   </View>
-                  <View style={styles.chipsWrap}>
-                    {SCOPE_QUANTITIES.map((qty) => (
-                      <OptionChip
-                        key={qty}
-                        label={qty}
-                        selected={scopeQuantity === qty}
-                        onPress={() => setScopeQuantity((prev) => (prev === qty ? '' : qty))}
-                        isDark={isDark}
-                        colors={colors}
-                        accent="ink"
-                      />
-                    ))}
+
+                  <View style={styles.gridCol}>
+                    <DropdownField
+                      label="Tools & materials"
+                      hint="Single-select"
+                      valueText={scopeMaterial}
+                      placeholder="Who provides tools & materials?"
+                      onPress={() =>
+                        openPicker('Tools & materials', SCOPE_MATERIALS, scopeMaterial, (val) => {
+                          setScopeMaterial(val);
+                          closePicker();
+                        })
+                      }
+                      isDark={isDark}
+                      colors={colors}
+                    />
                   </View>
                 </View>
 
-                {/* 3. Materials & Tools */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      Tools &amp; materials
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Pick one</Text>
-                  </View>
-                  <View style={styles.chipsWrap}>
-                    {SCOPE_MATERIALS.map((mat) => (
-                      <OptionChip
-                        key={mat}
-                        label={mat}
-                        selected={scopeMaterial === mat}
-                        onPress={() => setScopeMaterial(mat)}
-                        isDark={isDark}
-                        colors={colors}
-                        accent="ink"
-                      />
-                    ))}
-                  </View>
-                </View>
+                {/* Row 3: Additional Requirements (Full Width) */}
+                <DropdownField
+                  label="Additional requirements"
+                  hint="Optional · multi-select"
+                  valueText={scopeExtras.join(', ')}
+                  placeholder="e.g. Site visit first, warranty, official receipt..."
+                  countBadge={scopeExtras.length}
+                  selectedTags={scopeExtras}
+                  onRemoveTag={(tag) => setScopeExtras((prev) => prev.filter((x) => x !== tag))}
+                  onPress={() =>
+                    openMultiPicker('Additional requirements', SCOPE_EXTRAS, scopeExtras, setScopeExtras)
+                  }
+                  isDark={isDark}
+                  colors={colors}
+                />
 
-                {/* 4. Extra Requirements / Outcomes */}
-                <View>
-                  <View style={styles.subGroupHeader}>
-                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
-                      Additional requirements
-                    </Text>
-                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional · multi-select</Text>
-                  </View>
-                  <View style={styles.chipsWrap}>
-                    {SCOPE_EXTRAS.map((extra) => (
-                      <OptionChip
-                        key={extra}
-                        label={extra}
-                        selected={scopeExtras.includes(extra)}
-                        onPress={() => setScopeExtras((prev) => toggleArrayItem(prev, extra))}
-                        isDark={isDark}
-                        colors={colors}
-                      />
-                    ))}
-                  </View>
-                </View>
-
-                {/* 5. Collapsible Optional Scope Note */}
+                {/* Collapsible Optional Scope Note */}
                 <View>
                   {!showScopeNote ? (
                     <TouchableOpacity
@@ -1656,7 +1712,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       <TextInput
                         style={[
                           styles.multilineInput,
-                          { minHeight: 76, backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                          { backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
                         ]}
                         placeholder="Any other specific task, brand, model, or dimensions..."
                         placeholderTextColor={mutedText}
@@ -1998,7 +2054,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       onPress={() =>
                         openPicker('Select Language', STANDARD_LANGUAGES, tempLang, (val) => {
                           setTempLang(val);
-                          setPickerConfig((prev) => ({ ...prev, visible: false }));
+                          closePicker();
                         })
                       }
                     >
@@ -2014,7 +2070,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       onPress={() =>
                         openPicker('Select Proficiency', PROFICIENCIES, tempProficiency, (val) => {
                           setTempProficiency(val);
-                          setPickerConfig((prev) => ({ ...prev, visible: false }));
+                          closePicker();
                         })
                       }
                     >
@@ -2068,7 +2124,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                       onPress={() =>
                         openPicker('Select Location', LOCATIONS, tempLocation, (val) => {
                           setTempLocation(val);
-                          setPickerConfig((prev) => ({ ...prev, visible: false }));
+                          closePicker();
                         })
                       }
                     >
@@ -2086,7 +2142,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                         onPress={() =>
                           openPicker('Select Time Zone', TIMEZONES, tempBaseTz, (val) => {
                             setTempBaseTz(val);
-                            setPickerConfig((prev) => ({ ...prev, visible: false }));
+                            closePicker();
                           })
                         }
                       >
@@ -2104,7 +2160,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                         onPress={() =>
                           openPicker('Select Variance', VARIANCES, tempTzVariance, (val) => {
                             setTempTzVariance(val);
-                            setPickerConfig((prev) => ({ ...prev, visible: false }));
+                            closePicker();
                           })
                         }
                       >
@@ -2428,7 +2484,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                         onPress={() =>
                           openPicker('Select Number', TIMELINE_NUMBERS, tempGeneralCount, (val) => {
                             setTempGeneralCount(val);
-                            setPickerConfig((prev) => ({ ...prev, visible: false }));
+                            closePicker();
                           })
                         }
                       >
@@ -2446,7 +2502,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                         onPress={() =>
                           openPicker('Select Unit', TIMELINE_UNITS, tempGeneralUnit, (val) => {
                             setTempGeneralUnit(val);
-                            setPickerConfig((prev) => ({ ...prev, visible: false }));
+                            closePicker();
                           })
                         }
                       >
@@ -2627,12 +2683,12 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
           </View>
         </Modal>
 
-        {/* --- Modal 5: Generic Option Picker --- */}
+        {/* --- Modal 5: Unified Single & Multi-Select Dropdown Picker --- */}
         <Modal
           visible={pickerConfig.visible}
           transparent
           animationType="fade"
-          onRequestClose={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
+          onRequestClose={closePicker}
         >
           <View style={styles.modalOverlay}>
             <View
@@ -2642,48 +2698,163 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               ]}
             >
               <View style={[styles.pickerHeader, { borderBottomColor: hairline }]}>
-                <Text style={[styles.pickerHeaderTxt, { color: primaryText }]}>
+                <Text style={[styles.pickerHeaderTxt, { color: primaryText }]} numberOfLines={1}>
                   {pickerConfig.title}
                 </Text>
+                {pickerConfig.multi && (
+                  <Text style={[styles.pickerHeaderSub, { color: secondaryText }]}>
+                    {pickerConfig.selectedValues.length} selected · tap to toggle
+                  </Text>
+                )}
               </View>
-              <ScrollView style={styles.pickerScroll} showsVerticalScrollIndicator={true}>
-                {pickerConfig.options.map((opt) => {
-                  const selected = pickerConfig.selectedValue === opt;
-                  return (
-                    <TouchableOpacity
-                      key={opt}
-                      style={[
-                        styles.pickerOptionBtn,
-                        { borderBottomColor: hairline },
-                        selected && { backgroundColor: isDark ? 'rgba(253, 203, 2, 0.08)' : '#FFFDF2' },
-                        webPointer,
-                      ]}
-                      onPress={() => pickerConfig.onSelect(opt)}
-                    >
-                      <Text
-                        style={[
-                          styles.pickerOptionTxt,
-                          { color: primaryText },
-                          selected && { fontWeight: '600' },
-                        ]}
-                      >
-                        {opt}
-                      </Text>
-                      {selected && (
-                        <Text style={[styles.pickerOptionCheck, { color: isDark ? '#FDCB02' : '#18181B' }]}>
-                          ✓
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-              <TouchableOpacity
-                style={[styles.pickerCancelBtn, { backgroundColor: subtleBg, borderTopColor: hairline }, webPointer]}
-                onPress={() => setPickerConfig((prev) => ({ ...prev, visible: false }))}
+
+              {pickerConfig.options.length > 8 && (
+                <View style={[styles.pickerSearchWrap, { borderBottomColor: hairline }]}>
+                  <View
+                    style={[
+                      styles.pickerSearchBox,
+                      { backgroundColor: subtleBg, borderColor: hairline },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 13, opacity: 0.65, marginRight: 8 }}>🔍</Text>
+                    <TextInput
+                      style={[styles.pickerSearchInput, { color: primaryText }]}
+                      placeholder="Search options..."
+                      placeholderTextColor={mutedText}
+                      value={pickerSearch}
+                      onChangeText={setPickerSearch}
+                    />
+                    {pickerSearch.length > 0 && (
+                      <TouchableOpacity onPress={() => setPickerSearch('')} style={webPointer}>
+                        <Text style={{ fontSize: 12, color: secondaryText, paddingHorizontal: 4 }}>✕</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              )}
+
+              <ScrollView
+                style={styles.pickerScroll}
+                showsVerticalScrollIndicator={true}
+                keyboardShouldPersistTaps="handled"
               >
-                <Text style={[styles.pickerCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
-              </TouchableOpacity>
+                {filteredPickerOptions.length === 0 ? (
+                  <View style={styles.pickerEmptyWrap}>
+                    <Text style={[styles.pickerEmptyTxt, { color: mutedText }]}>
+                      No matching options found.
+                    </Text>
+                  </View>
+                ) : (
+                  filteredPickerOptions.map((opt) => {
+                    const selected = pickerConfig.multi
+                      ? pickerConfig.selectedValues.includes(opt)
+                      : pickerConfig.selectedValue === opt;
+                    return (
+                      <TouchableOpacity
+                        key={opt}
+                        activeOpacity={0.7}
+                        style={[
+                          styles.pickerOptionBtn,
+                          { borderBottomColor: hairline },
+                          selected && {
+                            backgroundColor: isDark ? 'rgba(253, 203, 2, 0.08)' : '#FFFDF2',
+                          },
+                          webPointer,
+                        ]}
+                        onPress={() => {
+                          if (pickerConfig.multi) {
+                            setPickerConfig((prev) => ({
+                              ...prev,
+                              selectedValues: toggleArrayItem(prev.selectedValues, opt),
+                            }));
+                          } else {
+                            pickerConfig.onSelect(opt);
+                          }
+                        }}
+                      >
+                        {pickerConfig.multi && (
+                          <View
+                            style={[
+                              styles.checkboxOuter,
+                              { borderColor: selected ? '#FDCB02' : borderStrong },
+                              selected && styles.checkboxOuterSelected,
+                            ]}
+                          >
+                            {selected && <Text style={styles.checkMark}>✓</Text>}
+                          </View>
+                        )}
+                        <Text
+                          style={[
+                            styles.pickerOptionTxt,
+                            { color: primaryText },
+                            selected && { fontWeight: '600' },
+                          ]}
+                        >
+                          {opt}
+                        </Text>
+                        {!pickerConfig.multi && selected && (
+                          <Text
+                            style={[
+                              styles.pickerOptionCheck,
+                              { color: isDark ? '#FDCB02' : '#18181B' },
+                            ]}
+                          >
+                            ✓
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </ScrollView>
+
+              {pickerConfig.multi ? (
+                <View style={[styles.pickerFooterRow, { backgroundColor: subtleBg, borderTopColor: hairline }]}>
+                  {pickerConfig.selectedValues.length > 0 ? (
+                    <TouchableOpacity
+                      style={[styles.modalCancelBtn, { marginRight: 'auto' }, webPointer]}
+                      onPress={() => setPickerConfig((prev) => ({ ...prev, selectedValues: [] }))}
+                    >
+                      <Text style={[styles.modalCancelBtnTxt, { color: errorColor }]}>Clear</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity style={[styles.modalCancelBtn, webPointer]} onPress={closePicker}>
+                    <Text style={[styles.modalCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalSaveBtn, webPointer]}
+                    onPress={() => {
+                      pickerConfig.onConfirmMulti(pickerConfig.selectedValues);
+                      closePicker();
+                    }}
+                  >
+                    <Text style={styles.modalSaveBtnTxt}>
+                      {pickerConfig.selectedValues.length > 0
+                        ? `Done (${pickerConfig.selectedValues.length})`
+                        : 'Done'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : pickerConfig.allowClear && pickerConfig.selectedValue ? (
+                <View style={[styles.pickerFooterRow, { backgroundColor: subtleBg, borderTopColor: hairline }]}>
+                  <TouchableOpacity
+                    style={[styles.modalCancelBtn, { marginRight: 'auto' }, webPointer]}
+                    onPress={() => pickerConfig.onSelect('')}
+                  >
+                    <Text style={[styles.modalCancelBtnTxt, { color: errorColor }]}>Clear</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.modalCancelBtn, webPointer]} onPress={closePicker}>
+                    <Text style={[styles.modalCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.pickerCancelBtn, { backgroundColor: subtleBg, borderTopColor: hairline }, webPointer]}
+                  onPress={closePicker}
+                >
+                  <Text style={[styles.pickerCancelBtnTxt, { color: secondaryText }]}>Cancel</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </Modal>
@@ -3200,52 +3371,60 @@ const styles = StyleSheet.create({
   errorBannerTitle: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600', marginBottom: 2 },
   errorBannerSub: { fontFamily: FONT_SANS, fontSize: 12.5, lineHeight: 18 },
 
-  // Form Fields
+  // Form Fields & Unified Dropdowns
   fieldBlock: { marginBottom: 20 },
   fieldLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   fieldLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
   charCount: { fontFamily: FONT_SANS, fontSize: 12, fontVariant: ['tabular-nums'] },
   titleInput: {
     fontFamily: FONT_SANS, borderWidth: 1, borderRadius: 10,
-    paddingHorizontal: 14, height: 48, fontSize: 15, ...webNoOutline,
+    paddingHorizontal: 14, height: 46, fontSize: 14.5, ...webNoOutline,
+  },
+  inlineTextInput: {
+    fontFamily: FONT_SANS, borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 14, height: 46, fontSize: 14, ...webNoOutline,
   },
   suggestRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 },
   suggestLabel: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500' },
   suggestPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: '100%' },
   suggestPillTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
 
-  selectorsRow: { flexDirection: 'column', gap: 16, marginBottom: 20 },
+  selectorsRow: { flexDirection: 'column', gap: 14, marginBottom: 20 },
   selectorsRowWide: { flexDirection: 'row', gap: 16 },
   selectorCol: { flex: 1, minWidth: 0 },
+
+  gridRow: { flexDirection: 'column', gap: 14 },
+  gridRowWide: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
+  gridCol: { flex: 1, minWidth: 0 },
+
+  dropdownFieldWrap: { width: '100%' },
   selectPillBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, height: 46, gap: 8,
   },
   selectPillTxt: { fontFamily: FONT_SANS, flex: 1, fontSize: 14, fontWeight: '400' },
+  selectRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  selectCountBadge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  selectCountBadgeTxt: { fontFamily: FONT_SANS, fontSize: 11.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
   chevronTxt: { fontSize: 14, marginTop: -2 },
+
+  selectedTagsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  selectedMiniTag: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: '100%',
+  },
+  selectedMiniTagTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500', maxWidth: 240 },
+  selectedMiniTagX: { fontSize: 10.5, fontWeight: '700' },
+
   multilineInput: {
     fontFamily: FONT_SANS, fontSize: 14, lineHeight: 21, minHeight: 76,
     paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, borderWidth: 1, ...webNoOutline,
   },
-  compactInput: {
-    fontFamily: FONT_SANS, fontSize: 13.5, height: 40,
-    paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, ...webNoOutline,
-  },
 
-  // Chip Selector Groups
   countHint: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
-  subGroupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 },
-  subGroupLabel: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600' },
-  subGroupMeta: { fontFamily: FONT_SANS, fontSize: 12 },
-  miniLabel: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500', marginBottom: 7 },
-  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  horizontalChipsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
-  chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
-  chipTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '400' },
-  chipTxtSelected: { fontWeight: '600' },
-  locationBox: { borderRadius: 12, borderWidth: 1, padding: 14 },
-  emptyGuideBox: { borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', padding: 16 },
-  emptyGuideTxt: { fontFamily: FONT_SANS, fontSize: 13.5, lineHeight: 20 },
+  subGroupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8 },
+  subGroupLabel: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600', flexShrink: 1 },
+  subGroupMeta: { fontFamily: FONT_SANS, fontSize: 12, flexShrink: 0 },
   addNoteLink: { alignSelf: 'flex-start', paddingVertical: 4 },
   addNoteLinkTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', textDecorationLine: 'underline' },
   previewBox: { borderRadius: 10, borderWidth: 1, padding: 14 },
@@ -3351,18 +3530,25 @@ const styles = StyleSheet.create({
   radioOuter: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, marginRight: 12 },
   radioOuterSelected: { borderWidth: 5 },
   radioLabel: { fontFamily: FONT_SANS, fontSize: 14, lineHeight: 20, flex: 1 },
-  checkboxOuter: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  checkboxOuter: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', marginRight: 12, flexShrink: 0 },
   checkboxOuterSelected: { backgroundColor: '#FDCB02' },
   checkMark: { color: '#18181B', fontSize: 11, fontWeight: '800' },
 
-  // Picker Modal
-  pickerModalCard: { width: '100%', maxWidth: 420, maxHeight: '78%', borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
-  pickerHeader: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1 },
+  // Unified Picker Modal
+  pickerModalCard: { width: '100%', maxWidth: 440, maxHeight: '80%', borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
+  pickerHeader: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, alignItems: 'center' },
   pickerHeaderTxt: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  pickerHeaderSub: { fontFamily: FONT_SANS, fontSize: 12, marginTop: 3 },
+  pickerSearchWrap: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1 },
+  pickerSearchBox: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, height: 38 },
+  pickerSearchInput: { fontFamily: FONT_SANS, flex: 1, fontSize: 13.5, height: '100%', ...webNoOutline },
   pickerScroll: { maxHeight: 380 },
-  pickerOptionBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 20, borderBottomWidth: 1 },
+  pickerEmptyWrap: { paddingVertical: 32, alignItems: 'center' },
+  pickerEmptyTxt: { fontFamily: FONT_SANS, fontSize: 13.5 },
+  pickerOptionBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, paddingHorizontal: 20, borderBottomWidth: 1 },
   pickerOptionTxt: { fontFamily: FONT_SANS, fontSize: 14.5, flex: 1 },
-  pickerOptionCheck: { fontSize: 15, fontWeight: '700' },
+  pickerOptionCheck: { fontSize: 15, fontWeight: '700', marginLeft: 8 },
+  pickerFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1 },
   pickerCancelBtn: { paddingVertical: 14, alignItems: 'center', borderTopWidth: 1 },
   pickerCancelBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
 
