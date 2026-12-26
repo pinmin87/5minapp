@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Shared AccountHubScreen: Desktop >= 1024px non-touch strictly isolates Buyer vs Provider across Role Tab & Profile Tab + Mobile/Tablet/Native Completely Unchanged)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch strictly isolates Buyer vs Provider across Role Tab & Profile Tab + Mobile/Tablet/Native Completely Unchanged)
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -1011,12 +1011,38 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
 
   const navigation = useNavigation();
 
-  const [isLoginMode, setIsLoginMode] = useState(true);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authFeedback, setAuthFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [isAdminStaff, setIsAdminStaff] = useState(false);
+  const authEmailRef = useRef<any>(null);
+  const authPasswordRef = useRef<any>(null);
+
+  const unlockWebInput = (el: any) => {
+    if (Platform.OS === 'web' && typeof el?.removeAttribute === 'function') {
+      el.removeAttribute('readonly');
+    }
+  };
+
+  // Block aggressive browser password-manager autofill on Web until the user clicks/focuses the field
+  useEffect(() => {
+    if (Platform.OS !== 'web' || loading || user) return;
+    const applyAntiAutofill = (el: any, fieldName: string, autoCompleteVal: string) => {
+      if (!el || typeof el.setAttribute !== 'function') return;
+      el.setAttribute('name', fieldName);
+      el.setAttribute('autocomplete', autoCompleteVal);
+      el.setAttribute('readonly', 'readonly');
+      el.setAttribute('data-lpignore', 'true');
+      el.setAttribute('data-1p-ignore', 'true');
+      el.setAttribute('data-form-type', 'other');
+    };
+    const raf = requestAnimationFrame(() => {
+      applyAntiAutofill(authEmailRef.current, 'five_min_hub_email_entry', 'off');
+      applyAntiAutofill(authPasswordRef.current, 'five_min_hub_pass_entry', 'new-password');
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [loading, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1364,8 +1390,11 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
       if (session) fetchCoreData();
       else {
         setUser(null);
+        setProfile(null);
         setIsAdminStaff(false);
         setSavedTotalCount(0);
+        setAuthEmail('');
+        setAuthPassword('');
       }
     });
     return () => {
@@ -2075,7 +2104,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                   ) : (
                     <View style={styles.ongoingEmptyState}>
                       <Text style={[styles.ongoingEmptyTitle, { color: primaryText }]}>
-                        You don't have any ongoing payments (Free Plan)
+                        You don&apos;t have any ongoing payments (Free Plan)
                       </Text>
                       <TouchableOpacity
                         style={[styles.subscribeGoBtn, { marginTop: 12 }]}
@@ -2193,7 +2222,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
           <Text style={styles.acctCardIcon}>🔔</Text>
           <Text style={[styles.acctCardTitle, { color: primaryText }]}>Notifications</Text>
           <Text style={[styles.acctCardDesc, { color: secondaryText }]}>
-            Decide how you'd like to stay updated on your 5minute activity.
+            Decide how you&apos;d like to stay updated on your 5minute activity.
           </Text>
         </TouchableOpacity>
       </View>
@@ -2438,6 +2467,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
     );
   };
 
+  // Sign In handler aligned with app/auth.tsx role-based post-auth redirect
   const handleAuth = async () => {
     setAuthFeedback(null);
     const cleanEmail = authEmail.trim();
@@ -2445,38 +2475,63 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
       setAuthFeedback({ type: 'error', text: '⚠️ Please enter both email address and password.' });
       return;
     }
-    if (!isLoginMode && authPassword.length < 6) {
-      setAuthFeedback({ type: 'error', text: '⚠️ Password must be at least 6 characters.' });
-      return;
-    }
 
+    Keyboard.dismiss();
     setAuthLoading(true);
     try {
-      if (isLoginMode) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: authPassword });
-        if (error) {
-          setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
-        } else if (data?.user) {
-          const createdAt = new Date(data.user.created_at).getTime();
-          const lastSignIn = data.user.last_sign_in_at ? new Date(data.user.last_sign_in_at).getTime() : createdAt;
-          const isFirstTimeLogin = Math.abs(lastSignIn - createdAt) < 120000;
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: authPassword,
+      });
+      if (error) {
+        setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
+        return;
+      }
 
-          if (isFirstTimeLogin) {
-            showCustomAlert('Success', 'Account created successfully! Welcome to 5minute.', true);
+      if (data?.user) {
+        let activeUser = data.user;
+        try {
+          const { data: freshRes } = await supabase.auth.getUser();
+          if (freshRes?.user?.id === data.user.id) {
+            activeUser = freshRes.user;
+          }
+        } catch {}
+
+        const meta = activeUser.user_metadata || {};
+        const rawRole = String(meta.signup_role || '').toLowerCase();
+        const isProvider = rawRole === 'seller' || rawRole === 'provider';
+        setRole(isProvider ? 'seller' : 'buyer');
+
+        setAuthEmail('');
+        setAuthPassword('');
+
+        if (isProvider) {
+          const hasExplicitDone = meta.provider_onboarding_done === true;
+          const hasExplicitPending = meta.provider_onboarding_done === false;
+          let hasFilledLegacyProfile = false;
+
+          if (!hasExplicitDone && !hasExplicitPending) {
+            try {
+              const { data: prof } = await supabase
+                .from('profiles')
+                .select('title, primary_category')
+                .eq('id', activeUser.id)
+                .maybeSingle();
+              hasFilledLegacyProfile = Boolean(
+                String(prof?.title || '').trim() &&
+                  String(prof?.primary_category || '').trim()
+              );
+            } catch {}
+          }
+
+          if (!hasExplicitDone && (hasExplicitPending || !hasFilledLegacyProfile)) {
+            router.replace('/become-seller?onboarding=1' as any);
+            return;
           }
         }
-      } else {
-        const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password: authPassword });
-        if (error) {
-          setAuthFeedback({ type: 'error', text: `❌ ${error.message}` });
-        } else if (data?.session) {
-          showCustomAlert('Success', 'Account created successfully! Welcome to 5minute.', true);
-        } else {
-          setAuthFeedback({
-            type: 'success',
-            text: '✅ Verification email sent! Please check your inbox (and Spam folder) to confirm your email, then Sign In below.',
-          });
-          setIsLoginMode(true);
+
+        if (Platform.OS === 'web') {
+          router.replace('/(tabs)/search' as any);
         }
       }
     } catch (err: any) {
@@ -2487,13 +2542,27 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
   };
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch {}
     setUser(null);
     setProfile(null);
     setIsAdminStaff(false);
     setSavedTotalCount(0);
     setAuthFeedback(null);
+    setAuthEmail('');
+    setAuthPassword('');
     setActiveView('menu');
+    g.CatDoesStore.activeView = 'menu';
+    g.CatDoesStore.workspaceActiveView = 'menu';
+    setRole('buyer');
+    delete g.CatDoesStore[PROFILE_CACHE_KEY];
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(PROFILE_CACHE_KEY);
+      } catch {}
+      router.replace('/' as any);
+    }
   };
 
   if (loading && !refreshing) {
@@ -2519,7 +2588,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                 </View>
                 <Text style={[styles.brandTitle, { color: primaryText }]}>5minute.</Text>
                 <Text style={[styles.brandSub, { color: secondaryText }]}>
-                  {isLoginMode ? 'Sign in to your account' : 'Create a new account'}
+                  Sign in to your account
                 </Text>
               </View>
 
@@ -2550,6 +2619,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
               <View style={styles.inputGroup}>
                 <Text style={[styles.inputLabel, { color: secondaryText }]}>Email Address</Text>
                 <TextInput
+                  ref={authEmailRef}
                   style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
                   placeholder="you@example.com"
                   placeholderTextColor="#95979D"
@@ -2558,13 +2628,22 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                     setAuthEmail(val);
                     if (authFeedback) setAuthFeedback(null);
                   }}
+                  onFocus={() => unlockWebInput(authEmailRef.current)}
                   autoCapitalize="none"
+                  autoCorrect={false}
                   keyboardType="email-address"
+                  autoComplete="off"
+                  textContentType="none"
+                  importantForAutofill="no"
+                  {...(Platform.OS === 'web'
+                    ? ({ onPointerDown: () => unlockWebInput(authEmailRef.current) } as any)
+                    : {})}
                 />
               </View>
               <View style={styles.inputGroup}>
                 <Text style={[styles.inputLabel, { color: secondaryText }]}>Password</Text>
                 <TextInput
+                  ref={authPasswordRef}
                   style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
                   placeholder="••••••••"
                   placeholderTextColor="#95979D"
@@ -2573,26 +2652,45 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                     setAuthPassword(val);
                     if (authFeedback) setAuthFeedback(null);
                   }}
+                  onFocus={() => unlockWebInput(authPasswordRef.current)}
                   secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  textContentType="none"
+                  importantForAutofill="no"
+                  returnKeyType="go"
+                  onSubmitEditing={handleAuth}
+                  {...(Platform.OS === 'web'
+                    ? ({ onPointerDown: () => unlockWebInput(authPasswordRef.current) } as any)
+                    : {})}
                 />
               </View>
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleAuth} disabled={authLoading}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+                onPress={handleAuth}
+                disabled={authLoading}
+              >
                 {authLoading ? (
                   <ActivityIndicator color="#18181B" />
                 ) : (
-                  <Text style={styles.primaryBtnTxt}>{isLoginMode ? 'Sign In' : 'Sign Up'}</Text>
+                  <Text style={styles.primaryBtnTxt}>Sign In</Text>
                 )}
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.secondaryBtn, { backgroundColor: colors.surfaceMuted }]}
+                style={[
+                  styles.secondaryBtn,
+                  { backgroundColor: colors.surfaceMuted },
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+                ]}
                 onPress={() => {
-                  setIsLoginMode(!isLoginMode);
                   setAuthFeedback(null);
+                  router.push('/auth?mode=signup' as any);
                 }}
                 disabled={authLoading}
               >
                 <Text style={[styles.secondaryBtnTxt, { color: secondaryText }]}>
-                  {isLoginMode ? "Don't have an account? Sign Up" : 'Already have an account? Sign In'}
+                  Don&apos;t have an account? Sign Up
                 </Text>
               </TouchableOpacity>
             </View>
@@ -4112,7 +4210,7 @@ const styles = StyleSheet.create({
   paymentTypeLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', color: '#18181B' },
   paymentModalFooter: { marginTop: 10 },
   paymentSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 13, borderRadius: 999, alignItems: 'center' },
-  paymentSaveBtnDisabled: { backgroundColor: '#E4E5E7' },
+  paymentSaveBtnDisabled: { backgroundColor: '#F1F5F9' },
   paymentSaveBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
-  paymentSaveBtnTxtDisabled: { color: '#95979D' },
+  paymentSaveBtnTxtDisabled: { color: '#94A3B8' },
 });
