@@ -1,7 +1,7 @@
-// app/post-brief.tsx (Upwork-Style UI/UX & Typography Aligned with Buyer Orders / All Jobs + Full Dark/Light Theme + Responsive Editor & Invite Hall + 15 Local Service Categories)
+// app/post-brief.tsx (Tap-to-Select Overview & Scope of Work + Quick Title Suggestions + Upwork-Style UI/UX & Typography + Full Dark/Light Theme + Responsive Editor & Invite Hall + 15 Local Service Categories)
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,49 +23,23 @@ import { supabase } from '../lib/supabase';
 import { FONT_SANS, useTheme } from '../theme';
 
 const STANDARD_LANGUAGES = [
-  'English',
-  'Mandarin',
-  'Malay',
-  'Tamil',
-  'Hindi',
-  'Spanish',
-  'French',
-  'German',
-  'Japanese',
-  'Korean',
-  'Arabic',
+  'English', 'Mandarin', 'Malay', 'Tamil', 'Hindi', 'Spanish',
+  'French', 'German', 'Japanese', 'Korean', 'Arabic',
 ];
 const PROFICIENCIES = [
-  'Any level',
-  'Conversational or better',
-  'Fluent or better',
-  'Native/bilingual only',
+  'Any level', 'Conversational or better', 'Fluent or better', 'Native/bilingual only',
 ];
 const TIMEZONES = [
-  '(GMT+08:00) Kuala Lumpur',
-  '(GMT+08:00) Singapore',
-  '(GMT-08:00) Pacific Time',
-  '(GMT-05:00) Eastern Time',
-  '(GMT+00:00) London',
-  'Any Timezone',
+  '(GMT+08:00) Kuala Lumpur', '(GMT+08:00) Singapore', '(GMT-08:00) Pacific Time',
+  '(GMT-05:00) Eastern Time', '(GMT+00:00) London', 'Any Timezone',
 ];
 const VARIANCES = ['Exact match', '-/+ 1 hour', '-/+ 2 hours', '-/+ 3 hours'];
 const LOCATIONS = ['Malaysia', 'Singapore', 'Worldwide', 'United States', 'Europe', 'Asia'];
 const TIMELINE_NUMBERS = ['1', '2', '3', '4', '5', '6', '7'];
 const TIMELINE_UNITS = ['Days', 'Weeks', 'Months'];
 const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 const STANDARD_FULL_CATEGORIES = [
@@ -84,6 +58,242 @@ const STANDARD_FULL_CATEGORIES = [
   'Gardening & Outdoor Services',
   'Laundry & Garment Care',
   'Rental & Equipment Services',
+];
+
+const REMOTE_FIRST_CATEGORIES = new Set([
+  'IT & Digital Technology',
+  'Design, Marketing & Creative',
+  'Business & Professional Services',
+]);
+
+// --- Overview Quick-Select Options ---
+const OVERVIEW_GOALS = [
+  'New installation / setup',
+  'Repair / fix an issue',
+  'Regular maintenance / servicing',
+  'Replacement / upgrade',
+  'Deep cleaning / refresh',
+  'Moving / relocation',
+  'Custom design / build',
+  'Event / special occasion',
+  'Consultation / advice',
+  'Inspection / troubleshooting',
+  'Emergency help',
+  'Extra manpower / backup',
+];
+
+const OVERVIEW_URGENCY = [
+  'Today / ASAP (Urgent)',
+  'Within 2–3 days',
+  'This week',
+  'Next week',
+  'This month',
+  'Flexible / no rush',
+  'Just comparing quotes',
+];
+
+const OVERVIEW_TIME_SLOTS = [
+  'Weekday morning (9am–12pm)',
+  'Weekday afternoon (12pm–6pm)',
+  'Weekday evening (after 6pm)',
+  'Weekend morning',
+  'Weekend afternoon',
+  'Public holiday OK',
+  'Anytime / flexible',
+];
+
+const SERVICE_MODES = [
+  'On-site (at my location)',
+  'Online / remote',
+  "At provider's shop / studio",
+  'Pick-up & delivery',
+] as const;
+
+const PROPERTY_TYPES = [
+  'Condo / Apartment',
+  'Terrace / Landed House',
+  'Semi-D / Bungalow',
+  'Shop lot / Retail',
+  'Office / Commercial',
+  'Factory / Warehouse',
+  'School / Hall / Venue',
+  'Vehicle',
+  'Not applicable',
+];
+
+const ACCESS_NOTES = [
+  'Free parking available',
+  'Visitor pass / guardhouse',
+  'Lift available',
+  'Stairs only',
+  'Loading bay available',
+  'Management approval needed',
+  'High ceiling / ladder needed',
+  'Pets on site',
+  'Power & water available',
+  'Elderly / baby at home',
+];
+
+const REGION_AREAS: Record<'Malaysia' | 'Singapore', Record<string, string[]>> = {
+  Malaysia: {
+    Johor: [
+      'JB City Centre', 'Mount Austin', 'Skudai', 'Bukit Indah', 'Taman Molek',
+      'Sutera Utama', 'Desa Tebrau', 'Eco Botanic', 'Iskandar Puteri', 'Setia Tropika',
+      'Permas Jaya', 'Pasir Gudang', 'Masai', 'Ulu Tiram', 'Senai', 'Kulai',
+      'Taman Universiti', 'Mutiara Rini', 'Johor Jaya', 'Batu Pahat', 'Kluang', 'Muar',
+    ],
+    'Kuala Lumpur': [
+      'KLCC / Bukit Bintang', 'Bangsar / Mid Valley', 'Cheras', 'Mont Kiara',
+      'Kepong', 'Setapak / Wangsa Maju', 'TTDI', 'Bukit Jalil / Sri Petaling', 'Sentul', 'Old Klang Road',
+    ],
+    Selangor: [
+      'Petaling Jaya (PJ)', 'Subang Jaya / USJ', 'Shah Alam', 'Puchong', 'Klang',
+      'Kajang', 'Damansara', 'Seri Kembangan', 'Cyberjaya', 'Ampang', 'Bangi', 'Rawang',
+    ],
+    Penang: [
+      'George Town', 'Bayan Lepas', 'Gelugor', 'Tanjung Tokong', 'Butterworth', 'Bukit Mertajam', 'Batu Kawan',
+    ],
+    Melaka: ['Melaka City', 'Ayer Keroh', 'Batu Berendam', 'Cheng', 'Klebang'],
+    'Negeri Sembilan': ['Seremban', 'Nilai', 'Port Dickson', 'Senawang'],
+    Perak: ['Ipoh', 'Taiping', 'Sitiawan / Manjung', 'Kampar'],
+    Pahang: ['Kuantan', 'Bentong / Genting', 'Temerloh'],
+    Kedah: ['Alor Setar', 'Sungai Petani', 'Kulim', 'Langkawi'],
+    Sabah: ['Kota Kinabalu', 'Penampang', 'Sandakan', 'Tawau'],
+    Sarawak: ['Kuching', 'Miri', 'Sibu', 'Bintulu'],
+    'All Malaysia': ['Nationwide'],
+  },
+  Singapore: {
+    'Central Region': ['Orchard', 'Bugis / City Hall', 'Tanjong Pagar', 'Novena / Toa Payoh', 'Bishan / AMK', 'Queenstown', 'Kallang'],
+    'East Region': ['Tampines', 'Bedok', 'Pasir Ris', 'Paya Lebar', 'Changi / Simei', 'Marine Parade'],
+    'North-East Region': ['Sengkang', 'Punggol', 'Hougang', 'Serangoon'],
+    'North Region': ['Woodlands', 'Yishun', 'Sembawang'],
+    'West Region': ['Jurong East / West', 'Clementi', 'Bukit Batok', 'Choa Chu Kang', 'Bukit Panjang'],
+    'All Singapore': ['Islandwide'],
+  },
+};
+
+// --- Scope of Work Category-Specific Tasks (15 Categories) ---
+const CATEGORY_TASK_OPTIONS: Record<string, string[]> = {
+  'Home Services & Cleaning': [
+    'Regular House Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning', 'Post-Renovation Cleaning',
+    'Kitchen & Bathroom Cleaning', 'General Aircond Servicing', 'Aircond Chemical Wash', 'Aircond Repair / Leak',
+    'Aircond Installation', 'Aircond Gas Refill', 'Pipe / Water Leak Repair', 'Toilet / Sink Repair',
+    'Water Heater / Pump', 'Electrical Wiring / Repair', 'Lighting / Ceiling Fan', 'Socket / Switch Install',
+    'Furniture Assembly', 'Wall Mounting / Drilling', 'Door & Lock Repair', 'Pest Control', 'Appliance Repair',
+  ],
+  'Construction & Renovation': [
+    'Full House Renovation', 'Kitchen Renovation', 'Bathroom Renovation', 'Office / Shop Renovation',
+    'Interior Painting', 'Exterior / Roof Painting', 'Kitchen Cabinet', 'Custom Wardrobe',
+    'Wooden Door / Carpentry', 'Roof Leak / Waterproofing', 'Roof Repair / Replacement',
+    'Tiling / Flooring', 'Vinyl / Wooden Flooring', 'Plaster Ceiling', 'Glass / Gypsum Partition',
+    'Welding / Metal Gate', 'Window Grill', 'Aluminium Window / Glass', 'Hacking & Disposal',
+  ],
+  'Automotive Services': [
+    'General Car Servicing', 'Engine Repair / Diagnostics', 'Brake Pad / Disc Repair', 'Battery Replacement',
+    'Car Aircond Servicing', 'Car Aircond Repair / Gas', 'Basic Car Wash', 'Interior Detailing',
+    'Exterior Polishing / Wax', 'Ceramic Coating', 'Tyre Replacement / Puncture', 'Wheel Alignment / Balance',
+    'Dashcam Installation', 'Android Player / Audio', 'Window Tinting', 'Car Towing / Jump Start', 'Motorcycle Servicing',
+  ],
+  'Moving & Logistics': [
+    'House Moving', 'Condo / Apartment Moving', 'Office Moving', 'Single Item / Furniture Moving',
+    '1-Ton Lorry', '3-Ton Lorry', '5-Ton Lorry', 'Van with Driver', 'Manpower / Movers Only',
+    'Packing & Unpacking', 'Furniture Wrapping', 'Furniture Disassembly / Assembly',
+    'Same-Day Delivery', 'Parcel / Document Delivery', 'Disposal of Old Furniture', 'Short-Term Storage',
+  ],
+  'Business & Professional Services': [
+    'Monthly Bookkeeping', 'Personal / Corporate Tax Filing', 'Payroll Processing', 'Financial Reporting',
+    'SST Registration / Filing', 'SSM / Company Registration', 'Company Secretarial / Annual Return',
+    'Business Plan / Strategy', 'Market Research', 'Recruitment / HR Support',
+    'Legal Consultation', 'Contract Drafting / Review', 'Insurance Advisory / Policy', 'Property Rental / Sales',
+  ],
+  'IT & Digital Technology': [
+    'Laptop / PC Repair', 'Data Recovery / Backup', 'Software / OS Setup', 'IT Support / Troubleshooting',
+    'WiFi / Router Setup', 'Network Cabling', 'Server Setup', 'Company Website',
+    'E-Commerce Store', 'Mobile App Development', 'Web App / Dashboard', 'Website Maintenance',
+    'CRM / Business Software', 'Workflow Automation', 'AI Chatbot / Integration', 'CCTV / Smart Lock Install',
+  ],
+  'Design, Marketing & Creative': [
+    'Logo Design', 'Brand Identity', 'Social Media Posts / Reels', 'Poster / Flyer / Brochure',
+    'Packaging Design', 'Business Card', 'Website / UI Design', 'SEO Optimization',
+    'Google Ads', 'Facebook / IG Ads', 'TikTok Ads / Management', 'Copywriting / Content',
+    'Translation / Proofreading', 'Video Editing', 'Product / Event Photography', 'Drone / Corporate Video', 'Banner / Sticker Printing',
+  ],
+  'Events & Entertainment': [
+    'Corporate Event Planning', 'Birthday Party', 'Wedding Planning', 'Product Launch',
+    'Buffet Catering', 'Wedding / Corporate Catering', 'Private Chef', 'Tables & Chairs Rental',
+    'Canopy / Tent Setup', 'Sound & Lighting System', 'Stage Setup', 'Emcee / Host',
+    'DJ / Live Band', 'Magician / Entertainer', 'Balloon Decoration', 'Flower / Stage Decoration',
+  ],
+  'Education & Coaching': [
+    'Primary School Tuition', 'Secondary School Tuition', 'Mathematics', 'Science',
+    'English Class', 'Mandarin Class', 'Bahasa Melayu Class', 'Japanese / Korean',
+    'Piano / Guitar / Music', 'Vocal Training', 'Basketball / Badminton', 'Football / Tennis',
+    'Swimming Lesson', 'Computer / Coding Training', 'Business / Marketing Coaching', 'Drawing / Art / Dance',
+  ],
+  'Beauty & Personal Wellness': [
+    'Haircut / Styling', 'Hair Coloring / Treatment', 'Facial / Skincare', 'Eyebrow Embroidery / Shaping',
+    'Eyelash Extension', 'Bridal / Event Makeup', 'Manicure', 'Pedicure',
+    'Gel Nails / Nail Art', 'Body Massage', 'Foot Reflexology', 'Postnatal Massage', 'Personal Styling',
+  ],
+  'Healthcare & Caregiving': [
+    'Home Nursing', 'Post-Surgery Care', 'Elderly Nursing / Care', 'Wound Dressing / Injection',
+    'Elderly Companion', 'Disabled Care Support', 'Respite Care', 'Physiotherapy',
+    'Sports Rehab', 'Mobility Training', 'Personal Trainer', 'Fitness / Meal Coaching',
+    'Babysitting', 'Confinement / Nanny Care', 'School Pickup',
+  ],
+  'Pet Services': [
+    'Dog Basic Grooming', 'Dog Full Grooming', 'Cat Grooming', 'Pet Bathing & Nail Trim',
+    'Pet Boarding', 'Pet Daycare', 'Home Pet Sitting', 'Dog Walking',
+    'Pet Feeding Visit', 'Dog / Puppy Training', 'Behaviour Training', 'Pet Taxi / Vet Trip', 'Pet Relocation',
+  ],
+  'Gardening & Outdoor Services': [
+    'Lawn Mowing', 'Grass Cutting', 'Tree Trimming / Pruning', 'Tree Removal',
+    'Garden Maintenance', 'Weed Removal', 'Landscape Design', 'Garden Installation',
+    'Irrigation System', 'Pressure Washing', 'Exterior Wall / Roof Wash', 'Swimming Pool Cleaning',
+    'Pool Maintenance / Repair', 'Solar Panel Cleaning', 'Solar Panel Install / Service',
+  ],
+  'Laundry & Garment Care': [
+    'Wash & Fold', 'Dry Cleaning', 'Ironing / Pressing', 'Laundry Pickup & Delivery',
+    'Curtain / Carpet Cleaning', 'Bedding / Comforter Wash', 'Clothes Alteration', 'Suit / Dress Alteration',
+    'Zipper / Button Repair', 'Custom Tailoring', 'Shoe Cleaning', 'Shoe Repair', 'Bag Cleaning / Repair',
+  ],
+  'Rental & Equipment Services': [
+    'Car Rental', 'Van Rental', 'Lorry Rental', 'Motorcycle Rental',
+    'Excavator / Machinery', 'Scaffolding Rental', 'Power Tools / Ladder', 'Cleaning Equipment',
+    'Furniture / Appliance Rental', 'Tables & Chairs', 'Canopy / Tent', 'Sound & Lighting',
+    'Meeting Room', 'Event Space / Hall', 'Photo / Video Studio', 'Storage Space',
+  ],
+};
+
+const SCOPE_QUANTITIES = [
+  '1 unit / small job',
+  '2–3 units / medium',
+  '4–5 units / large',
+  '6+ units / full project',
+  'Studio / 1–2 rooms',
+  '3–4 rooms / Condo',
+  'Full landed house / Office',
+  'Not sure — need assessment',
+];
+
+const SCOPE_MATERIALS = [
+  'Provider brings all tools & materials',
+  'Provider brings tools, I supply materials',
+  'I already have some materials',
+  'Need provider to advise & quote',
+];
+
+const SCOPE_EXTRAS = [
+  'Site visit / inspection first',
+  'Include cleanup & disposal',
+  'Workmanship warranty preferred',
+  'Official receipt / invoice needed',
+  'Send before & after photos',
+  'Itemized quotation requested',
+  'Eco-friendly / pet-safe products',
+  'Keep noise & dust minimal',
+  'Same-day completion preferred',
+  'Follow building / MCST rules',
 ];
 
 const MOCK_SELLERS = [
@@ -197,7 +407,82 @@ const formatTimelineDisplay = (budgetPrefs: any) => {
   return 'Flexible schedule';
 };
 
-// Reusable form selection controls
+const toggleArrayItem = (list: string[], item: string) =>
+  list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+
+// Reusable selectable chip
+function OptionChip({
+  label,
+  selected,
+  onPress,
+  isDark,
+  colors,
+  accent = 'brand',
+  prefix,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  isDark: boolean;
+  colors: any;
+  accent?: 'brand' | 'ink';
+  prefix?: string;
+}) {
+  const activeBg =
+    accent === 'ink'
+      ? isDark
+        ? '#FDCB02'
+        : '#18181B'
+      : isDark
+      ? 'rgba(253, 203, 2, 0.16)'
+      : '#FEF9C3';
+  const activeBorder =
+    accent === 'ink'
+      ? isDark
+        ? '#FDCB02'
+        : '#18181B'
+      : '#FDCB02';
+  const activeTxt =
+    accent === 'ink'
+      ? isDark
+        ? '#18181B'
+        : '#FFFFFF'
+      : isDark
+      ? '#FDCB02'
+      : '#18181B';
+  const idleBg = isDark ? colors.surfaceMuted : '#F7F7F8';
+  const idleBorder = isDark ? colors.border : '#E4E4E7';
+  const idleTxt = isDark ? colors.textSecondary : '#3F3F46';
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.78}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: selected ? activeBg : idleBg,
+          borderColor: selected ? activeBorder : idleBorder,
+        },
+        webPointer,
+      ]}
+    >
+      <Text
+        style={[
+          styles.chipTxt,
+          { color: selected ? activeTxt : idleTxt },
+          selected && styles.chipTxtSelected,
+        ]}
+      >
+        {selected ? '✓ ' : prefix ? `${prefix} ` : ''}
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 function RadioRow({
   label,
   selected,
@@ -269,11 +554,7 @@ function SummarySectionCard({
   const primaryText = isDark ? colors.text : '#18181B';
   const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
   const cardBg = isDark ? colors.surface : '#FFFFFF';
-  const borderCol = hasError
-    ? '#E11D48'
-    : isDark
-    ? colors.border
-    : '#E5E7EB';
+  const borderCol = hasError ? '#E11D48' : isDark ? colors.border : '#E5E7EB';
   const subtleBg = isDark ? colors.surfaceMuted : '#F4F4F5';
   const hairline = isDark ? colors.border : '#EFEFEF';
 
@@ -332,12 +613,7 @@ function SummarySectionCard({
           </View>
         </View>
 
-        <View
-          style={[
-            styles.editPillBtn,
-            { backgroundColor: subtleBg, borderColor: hairline },
-          ]}
-        >
+        <View style={[styles.editPillBtn, { backgroundColor: subtleBg, borderColor: hairline }]}>
           <Text style={[styles.editPillTxt, { color: primaryText }]}>{actionLabel}</Text>
         </View>
       </View>
@@ -348,7 +624,7 @@ function SummarySectionCard({
 }
 
 // =====================================================================
-// Step 1: Job Editor Screen
+// Step 1: Job Editor Screen (Tap-to-Select)
 // =====================================================================
 function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const { colors, isDark } = useTheme();
@@ -357,10 +633,10 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const isDesktopModal = width >= 640;
   const scrollRef = useRef<ScrollView>(null);
 
-  const [title, setTitle] = useState(initialData?.title || '');
-  const [overview, setOverview] = useState(initialData?.overview || '');
-  const [scopeOfWork, setScopeOfWork] = useState(initialData?.scopeOfWork || '');
+  const initOv = initialData?.overviewSelections || {};
+  const initSc = initialData?.scopeSelections || {};
 
+  const [title, setTitle] = useState(initialData?.title || '');
   const [category, setCategory] = useState<string>(initialData?.category || '');
   const [categories, setCategories] = useState<string[]>(STANDARD_FULL_CATEGORIES);
 
@@ -368,6 +644,29 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const [isJobTypeModalVisible, setJobTypeModalVisible] = useState(false);
   const [tempJobType, setTempJobType] = useState<'One-time' | 'Ongoing'>(jobType);
 
+  // Overview tap-to-select state
+  const [overviewGoals, setOverviewGoals] = useState<string[]>(initOv.goals || []);
+  const [overviewUrgency, setOverviewUrgency] = useState<string>(initOv.urgency || '');
+  const [overviewTimeSlots, setOverviewTimeSlots] = useState<string[]>(initOv.timeSlots || []);
+  const [serviceMode, setServiceMode] = useState<string>(initOv.serviceMode || SERVICE_MODES[0]);
+  const [jobCountry, setJobCountry] = useState<'Malaysia' | 'Singapore'>(initOv.country || 'Malaysia');
+  const [jobState, setJobState] = useState<string>(initOv.state || 'Johor');
+  const [jobArea, setJobArea] = useState<string>(initOv.area || '');
+  const [customArea, setCustomArea] = useState<string>(initOv.customArea || '');
+  const [propertyType, setPropertyType] = useState<string>(initOv.propertyType || '');
+  const [accessNotes, setAccessNotes] = useState<string[]>(initOv.accessNotes || []);
+  const [overviewNote, setOverviewNote] = useState<string>(initOv.note || '');
+  const [showOverviewNote, setShowOverviewNote] = useState<boolean>(Boolean(initOv.note));
+
+  // Scope of work tap-to-select state
+  const [selectedTasks, setSelectedTasks] = useState<string[]>(initSc.tasks || []);
+  const [scopeQuantity, setScopeQuantity] = useState<string>(initSc.quantity || '');
+  const [scopeMaterial, setScopeMaterial] = useState<string>(initSc.material || SCOPE_MATERIALS[0]);
+  const [scopeExtras, setScopeExtras] = useState<string[]>(initSc.extras || []);
+  const [scopeNote, setScopeNote] = useState<string>(initSc.note || '');
+  const [showScopeNote, setShowScopeNote] = useState<boolean>(Boolean(initSc.note));
+
+  // Ideal provider modal state
   const [isCandidateModalVisible, setCandidateModalVisible] = useState(false);
   const [candidatePrefs, setCandidatePrefs] = useState(
     initialData?.candidatePrefs || {
@@ -383,7 +682,6 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
       agencies: 'No preference',
     }
   );
-
   const [tempSkills, setTempSkills] = useState(candidatePrefs.skills);
   const [tempLang, setTempLang] = useState(candidatePrefs.lang);
   const [tempProficiency, setTempProficiency] = useState(candidatePrefs.proficiency);
@@ -395,6 +693,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const [tempVetted, setTempVetted] = useState(candidatePrefs.vetted);
   const [tempAgencies, setTempAgencies] = useState(candidatePrefs.agencies);
 
+  // Budget & timeline modal state
   const [isBudgetModalVisible, setBudgetModalVisible] = useState(false);
   const [budgetPrefs, setBudgetPrefs] = useState(
     initialData?.budgetPrefs || {
@@ -409,7 +708,6 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
       collab: false,
     }
   );
-
   const [tempBudgetType, setTempBudgetType] = useState(budgetPrefs.type);
   const [tempFixed, setTempFixed] = useState(budgetPrefs.fixed);
   const [tempHourlyFrom, setTempHourlyFrom] = useState(budgetPrefs.hourlyFrom);
@@ -428,6 +726,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [calDate, setCalDate] = useState(() => new Date());
 
+  // Attachments modal state
   const [isAttachmentModalVisible, setAttachmentModalVisible] = useState(false);
   const [attachments, setAttachments] = useState<string[]>(initialData?.attachments || []);
   const [tempAttachments, setTempAttachments] = useState<string[]>(attachments);
@@ -455,10 +754,81 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
     setCategories(STANDARD_FULL_CATEGORIES);
   }, []);
 
+  const isRemoteMode = serviceMode === 'Online / remote';
+  const availableStates = Object.keys(REGION_AREAS[jobCountry]);
+  const availableAreas = REGION_AREAS[jobCountry][jobState] || [];
+  const categoryTasks = category ? CATEGORY_TASK_OPTIONS[category] || [] : [];
+
+  const resolvedLocationText = useMemo(() => {
+    if (isRemoteMode) return 'Online / remote';
+    const pickedArea = customArea.trim() || jobArea;
+    return [pickedArea, jobState, jobCountry].filter(Boolean).join(', ');
+  }, [isRemoteMode, customArea, jobArea, jobState, jobCountry]);
+
+  // Compose readable Overview text from selected chips
+  const composedOverview = useMemo(() => {
+    const lines: string[] = [];
+    if (overviewGoals.length > 0) lines.push(`Goal: ${overviewGoals.join(', ')}`);
+    if (overviewUrgency) lines.push(`Urgency: ${overviewUrgency}`);
+    if (overviewTimeSlots.length > 0) lines.push(`Preferred time: ${overviewTimeSlots.join(', ')}`);
+    lines.push(`Service mode: ${serviceMode}`);
+    if (!isRemoteMode && resolvedLocationText) lines.push(`Location: ${resolvedLocationText}`);
+    if (!isRemoteMode && propertyType) lines.push(`Property type: ${propertyType}`);
+    if (!isRemoteMode && accessNotes.length > 0) lines.push(`Access & parking: ${accessNotes.join(', ')}`);
+    if (overviewNote.trim()) lines.push(`Note: ${overviewNote.trim()}`);
+    return lines.join('\n');
+  }, [
+    overviewGoals, overviewUrgency, overviewTimeSlots, serviceMode,
+    isRemoteMode, resolvedLocationText, propertyType, accessNotes, overviewNote,
+  ]);
+
+  // Compose readable Scope of Work text from selected chips
+  const composedScope = useMemo(() => {
+    const lines: string[] = [];
+    selectedTasks.forEach((task) => lines.push(`- ${task}`));
+    if (scopeQuantity) lines.push(`- Size / quantity: ${scopeQuantity}`);
+    if (scopeMaterial) lines.push(`- Materials & tools: ${scopeMaterial}`);
+    if (scopeExtras.length > 0) lines.push(`- Requirements: ${scopeExtras.join(', ')}`);
+    if (scopeNote.trim()) lines.push(`- Extra note: ${scopeNote.trim()}`);
+    return lines.join('\n');
+  }, [selectedTasks, scopeQuantity, scopeMaterial, scopeExtras, scopeNote]);
+
+  // One-tap suggested titles when the title input is still blank
+  const titleSuggestions = useMemo(() => {
+    const list: string[] = [];
+    const areaSuffix = !isRemoteMode && (jobArea || jobState) ? ` (${jobArea || jobState})` : '';
+    if (selectedTasks.length >= 2) {
+      list.push(`${selectedTasks[0]} & ${selectedTasks[1]}${areaSuffix}`);
+    }
+    if (selectedTasks.length >= 1) {
+      list.push(`${selectedTasks[0]} needed${areaSuffix}`);
+      if (scopeQuantity && !scopeQuantity.startsWith('Not sure')) {
+        list.push(`${selectedTasks[0]} — ${scopeQuantity.split('/')[0].trim()}`);
+      }
+    } else if (category) {
+      list.push(`${category} needed${areaSuffix}`);
+    }
+    return Array.from(new Set(list)).slice(0, 3);
+  }, [selectedTasks, category, scopeQuantity, isRemoteMode, jobArea, jobState]);
+
+  const handleSelectCategory = (val: string) => {
+    if (val !== category) {
+      setCategory(val);
+      setSelectedTasks([]);
+      if (REMOTE_FIRST_CATEGORIES.has(val) && serviceMode === SERVICE_MODES[0]) {
+        setServiceMode('Online / remote');
+      } else if (!REMOTE_FIRST_CATEGORIES.has(val) && serviceMode === 'Online / remote') {
+        setServiceMode(SERVICE_MODES[0]);
+      }
+    }
+    setPickerConfig((prev) => ({ ...prev, visible: false }));
+  };
+
+  // Validation (zero typing required for Overview & Scope of work)
   const isTitleMissing = !title.trim();
   const isCategoryMissing = !category.trim();
-  const isOverviewMissing = !overview.trim();
-  const isScopeMissing = !scopeOfWork.trim();
+  const isOverviewMissing = overviewGoals.length === 0 && !overviewUrgency && !overviewNote.trim();
+  const isScopeMissing = selectedTasks.length === 0 && !scopeNote.trim();
   const isAmountMissing =
     (budgetPrefs.type === 'Fixed price' && !budgetPrefs.fixed.trim()) ||
     (budgetPrefs.type === 'Hourly rate' && (!budgetPrefs.hourlyFrom.trim() || !budgetPrefs.hourlyTo.trim()));
@@ -468,8 +838,8 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
   const missingLabels: string[] = [];
   if (isTitleMissing) missingLabels.push('Job title');
   if (isCategoryMissing) missingLabels.push('Service category');
-  if (isOverviewMissing) missingLabels.push('Overview');
-  if (isScopeMissing) missingLabels.push('Scope of work');
+  if (isOverviewMissing) missingLabels.push('Overview (pick at least 1 option)');
+  if (isScopeMissing) missingLabels.push('Scope of work (pick at least 1 task)');
   if (isAmountMissing) missingLabels.push('Budget amount');
   if (isDateMissing) missingLabels.push('Target date');
 
@@ -492,8 +862,29 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
       title: title.trim(),
       category,
       jobType,
-      overview: overview.trim(),
-      scopeOfWork: scopeOfWork.trim(),
+      location: resolvedLocationText,
+      overview: composedOverview,
+      scopeOfWork: composedScope,
+      overviewSelections: {
+        goals: overviewGoals,
+        urgency: overviewUrgency,
+        timeSlots: overviewTimeSlots,
+        serviceMode,
+        country: jobCountry,
+        state: jobState,
+        area: jobArea,
+        customArea,
+        propertyType,
+        accessNotes,
+        note: overviewNote,
+      },
+      scopeSelections: {
+        tasks: selectedTasks,
+        quantity: scopeQuantity,
+        material: scopeMaterial,
+        extras: scopeExtras,
+        note: scopeNote,
+      },
       candidatePrefs,
       budgetPrefs,
       attachments,
@@ -563,17 +954,16 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
     ? [styles.desktopModalCard, { backgroundColor: cardBg, borderColor: hairline }]
     : [styles.bottomSheetCard, { backgroundColor: cardBg }];
 
+  const overviewHasError = showValidationErrors && isOverviewMissing;
+  const scopeHasError = showValidationErrors && isScopeMissing;
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]}>
       <KeyboardAvoidingView style={styles.flex1} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* Top Bar */}
         <View style={[styles.topBar, { backgroundColor: pageBg, borderBottomColor: hairline }]}>
           <View style={styles.topBarInner}>
-            <TouchableOpacity
-              onPress={onCancel}
-              style={[styles.backBtn, webPointer]}
-              activeOpacity={0.7}
-            >
+            <TouchableOpacity onPress={onCancel} style={[styles.backBtn, webPointer]} activeOpacity={0.7}>
               <Text style={[styles.backBtnTxt, { color: primaryText }]}>← Cancel</Text>
             </TouchableOpacity>
 
@@ -598,7 +988,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                 {initialData ? 'Edit Job Post' : 'Post a Job'}
               </Text>
               <Text style={[styles.pageSubtitle, { color: secondaryText }]}>
-                Describe what you need and invite verified local providers to send free, tailored quotes.
+                Just tap the options that fit your job — no long typing needed.
               </Text>
             </View>
 
@@ -622,37 +1012,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               </View>
             )}
 
-            {/* Job Title */}
-            <View style={styles.fieldBlock}>
-              <View style={styles.fieldLabelRow}>
-                <Text style={[styles.fieldLabel, { color: primaryText }]}>
-                  Job title <Text style={{ color: errorColor }}>*</Text>
-                </Text>
-                <Text style={[styles.charCount, { color: mutedText }]}>{title.length}/80</Text>
-              </View>
-              <TextInput
-                style={[
-                  styles.titleInput,
-                  {
-                    backgroundColor: showValidationErrors && isTitleMissing
-                      ? isDark
-                        ? 'rgba(225, 29, 72, 0.08)'
-                        : '#FFF5F6'
-                      : inputBg,
-                    borderColor: showValidationErrors && isTitleMissing ? errorColor : borderStrong,
-                    color: primaryText,
-                  },
-                ]}
-                placeholder="e.g. 3 Aircond Units Chemical Cleaning / Logo Design"
-                placeholderTextColor={mutedText}
-                value={title}
-                onChangeText={setTitle}
-                maxLength={80}
-                autoFocus={!initialData && Platform.OS === 'web'}
-              />
-            </View>
-
-            {/* Category & Task Type Pills */}
+            {/* Category & Work Type first so Scope options match immediately */}
             <View style={[styles.selectorsRow, isWide && styles.selectorsRowWide]}>
               <View style={styles.selectorCol}>
                 <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 8 }]}>
@@ -662,28 +1022,23 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                   style={[
                     styles.selectPillBtn,
                     {
-                      backgroundColor: showValidationErrors && isCategoryMissing
-                        ? isDark
-                          ? 'rgba(225, 29, 72, 0.08)'
-                          : '#FFF5F6'
-                        : inputBg,
+                      backgroundColor:
+                        showValidationErrors && isCategoryMissing
+                          ? isDark
+                            ? 'rgba(225, 29, 72, 0.08)'
+                            : '#FFF5F6'
+                          : inputBg,
                       borderColor: showValidationErrors && isCategoryMissing ? errorColor : borderStrong,
                     },
                     webPointer,
                   ]}
                   activeOpacity={0.75}
                   onPress={() =>
-                    openPicker('Select Service Category', categories, category, (val) => {
-                      setCategory(val);
-                      setPickerConfig((prev) => ({ ...prev, visible: false }));
-                    })
+                    openPicker('Select Service Category', categories, category, handleSelectCategory)
                   }
                 >
                   <Text
-                    style={[
-                      styles.selectPillTxt,
-                      { color: category ? primaryText : mutedText },
-                    ]}
+                    style={[styles.selectPillTxt, { color: category ? primaryText : mutedText }]}
                     numberOfLines={1}
                   >
                     {category || 'Choose a category'}
@@ -697,11 +1052,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                   Work type
                 </Text>
                 <TouchableOpacity
-                  style={[
-                    styles.selectPillBtn,
-                    { backgroundColor: inputBg, borderColor: borderStrong },
-                    webPointer,
-                  ]}
+                  style={[styles.selectPillBtn, { backgroundColor: inputBg, borderColor: borderStrong }, webPointer]}
                   activeOpacity={0.75}
                   onPress={() => {
                     setTempJobType(jobType);
@@ -716,65 +1067,618 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               </View>
             </View>
 
-            {/* Overview */}
+            {/* Job Title + 1-Tap Suggestions */}
             <View style={styles.fieldBlock}>
-              <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 4 }]}>
-                Overview <Text style={{ color: errorColor }}>*</Text>
-              </Text>
-              <Text style={[styles.fieldHint, { color: secondaryText }]}>
-                Briefly describe what you need, your area or location, and any preferred timing.
-              </Text>
+              <View style={styles.fieldLabelRow}>
+                <Text style={[styles.fieldLabel, { color: primaryText }]}>
+                  Job title <Text style={{ color: errorColor }}>*</Text>
+                </Text>
+                <Text style={[styles.charCount, { color: mutedText }]}>{title.length}/80</Text>
+              </View>
               <TextInput
                 style={[
-                  styles.multilineInput,
+                  styles.titleInput,
                   {
-                    backgroundColor: showValidationErrors && isOverviewMissing
-                      ? isDark
-                        ? 'rgba(225, 29, 72, 0.08)'
-                        : '#FFF5F6'
-                      : inputBg,
-                    borderColor: showValidationErrors && isOverviewMissing ? errorColor : borderStrong,
+                    backgroundColor:
+                      showValidationErrors && isTitleMissing
+                        ? isDark
+                          ? 'rgba(225, 29, 72, 0.08)'
+                          : '#FFF5F6'
+                        : inputBg,
+                    borderColor: showValidationErrors && isTitleMissing ? errorColor : borderStrong,
                     color: primaryText,
                   },
                 ]}
-                placeholder="e.g. Looking for a reliable technician in Johor Bahru to chemical wash 3 wall-mounted aircond units..."
+                placeholder="Type a short title, or tap a suggestion below"
                 placeholderTextColor={mutedText}
-                multiline
-                textAlignVertical="top"
-                value={overview}
-                onChangeText={setOverview}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={80}
               />
+              {!title.trim() && titleSuggestions.length > 0 && (
+                <View style={styles.suggestRow}>
+                  <Text style={[styles.suggestLabel, { color: mutedText }]}>Quick fill:</Text>
+                  {titleSuggestions.map((sug) => (
+                    <TouchableOpacity
+                      key={sug}
+                      activeOpacity={0.75}
+                      onPress={() => setTitle(sug.slice(0, 80))}
+                      style={[
+                        styles.suggestPill,
+                        { backgroundColor: subtleBg, borderColor: hairline },
+                        webPointer,
+                      ]}
+                    >
+                      <Text style={[styles.suggestPillTxt, { color: primaryText }]} numberOfLines={1}>
+                        + {sug}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
 
-            {/* Scope of work */}
-            <View style={styles.fieldBlock}>
-              <Text style={[styles.fieldLabel, { color: primaryText, marginBottom: 4 }]}>
-                Scope of work <Text style={{ color: errorColor }}>*</Text>
-              </Text>
-              <Text style={[styles.fieldHint, { color: secondaryText }]}>
-                List the specific tasks, quantities, materials, or expected deliverables.
-              </Text>
-              <TextInput
-                style={[
-                  styles.multilineInput,
-                  {
-                    minHeight: 136,
-                    backgroundColor: showValidationErrors && isScopeMissing
-                      ? isDark
-                        ? 'rgba(225, 29, 72, 0.08)'
-                        : '#FFF5F6'
-                      : inputBg,
-                    borderColor: showValidationErrors && isScopeMissing ? errorColor : borderStrong,
-                    color: primaryText,
-                  },
-                ]}
-                placeholder="- Specific tasks or units required&#10;- Materials / equipment needed&#10;- Expected outcome"
-                placeholderTextColor={mutedText}
-                multiline
-                textAlignVertical="top"
-                value={scopeOfWork}
-                onChangeText={setScopeOfWork}
-              />
+            {/* ==================== OVERVIEW (CHIP SELECTOR) ==================== */}
+            <View
+              style={[
+                styles.sectionCard,
+                {
+                  backgroundColor: overviewHasError
+                    ? isDark
+                      ? 'rgba(225, 29, 72, 0.06)'
+                      : '#FFF8F8'
+                    : cardBg,
+                  borderColor: overviewHasError ? errorColor : isDark ? colors.border : '#E5E7EB',
+                  borderWidth: overviewHasError ? 1.5 : 1,
+                },
+                !isDark && !overviewHasError && styles.softCardShadow,
+              ]}
+            >
+              <View style={styles.sectionCardHeader}>
+                <View style={styles.sectionTitleRow}>
+                  <Text style={[styles.sectionTitle, { color: primaryText }]}>Overview</Text>
+                  <View
+                    style={[
+                      styles.reqPill,
+                      {
+                        backgroundColor: overviewHasError
+                          ? isDark
+                            ? 'rgba(225, 29, 72, 0.2)'
+                            : '#FFE4E6'
+                          : isDark
+                          ? 'rgba(253, 203, 2, 0.14)'
+                          : '#FEF9C3',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.reqPillTxt,
+                        {
+                          color: overviewHasError
+                            ? errorColor
+                            : isDark
+                            ? '#FDCB02'
+                            : '#854D0E',
+                        },
+                      ]}
+                    >
+                      Required
+                    </Text>
+                  </View>
+                </View>
+                <Text style={[styles.countHint, { color: secondaryText }]}>Tap to select</Text>
+              </View>
+
+              <View style={[styles.sectionCardBody, { borderTopColor: hairline, gap: 20 }]}>
+                {/* 1. Goal / Reason */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      What do you need help with?
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>
+                      Multi-select{overviewGoals.length > 0 ? ` · ${overviewGoals.length}` : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.chipsWrap}>
+                    {OVERVIEW_GOALS.map((goal) => (
+                      <OptionChip
+                        key={goal}
+                        label={goal}
+                        selected={overviewGoals.includes(goal)}
+                        onPress={() => setOverviewGoals((prev) => toggleArrayItem(prev, goal))}
+                        isDark={isDark}
+                        colors={colors}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* 2. Urgency */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      How soon do you need it?
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Pick one</Text>
+                  </View>
+                  <View style={styles.chipsWrap}>
+                    {OVERVIEW_URGENCY.map((urg) => (
+                      <OptionChip
+                        key={urg}
+                        label={urg}
+                        selected={overviewUrgency === urg}
+                        onPress={() => setOverviewUrgency((prev) => (prev === urg ? '' : urg))}
+                        isDark={isDark}
+                        colors={colors}
+                        accent="ink"
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* 3. Preferred Time Slot */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      Preferred time slot
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Multi-select</Text>
+                  </View>
+                  <View style={styles.chipsWrap}>
+                    {OVERVIEW_TIME_SLOTS.map((slot) => (
+                      <OptionChip
+                        key={slot}
+                        label={slot}
+                        selected={overviewTimeSlots.includes(slot)}
+                        onPress={() => setOverviewTimeSlots((prev) => toggleArrayItem(prev, slot))}
+                        isDark={isDark}
+                        colors={colors}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* 4. Service Mode & Location */}
+                <View>
+                  <Text style={[styles.subGroupLabel, { color: primaryText, marginBottom: 8 }]}>
+                    Service mode &amp; location
+                  </Text>
+                  <View style={[styles.chipsWrap, { marginBottom: isRemoteMode ? 0 : 12 }]}>
+                    {SERVICE_MODES.map((mode) => (
+                      <OptionChip
+                        key={mode}
+                        label={mode}
+                        selected={serviceMode === mode}
+                        onPress={() => setServiceMode(mode)}
+                        isDark={isDark}
+                        colors={colors}
+                        accent="ink"
+                      />
+                    ))}
+                  </View>
+
+                  {!isRemoteMode && (
+                    <View
+                      style={[
+                        styles.locationBox,
+                        { backgroundColor: subtleBg, borderColor: hairline },
+                      ]}
+                    >
+                      {/* Country pills */}
+                      <View style={[styles.chipsWrap, { marginBottom: 10 }]}>
+                        {(['Malaysia', 'Singapore'] as const).map((c) => (
+                          <OptionChip
+                            key={c}
+                            label={c}
+                            selected={jobCountry === c}
+                            onPress={() => {
+                              setJobCountry(c);
+                              const nextStates = Object.keys(REGION_AREAS[c]);
+                              setJobState(nextStates[0]);
+                              setJobArea('');
+                              setCustomArea('');
+                            }}
+                            isDark={isDark}
+                            colors={colors}
+                            accent="ink"
+                          />
+                        ))}
+                      </View>
+
+                      {/* State / Region pills */}
+                      <Text style={[styles.miniLabel, { color: secondaryText }]}>
+                        {jobCountry === 'Malaysia' ? 'State' : 'Region'}
+                      </Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.horizontalChipsRow}
+                        style={{ marginBottom: 10 }}
+                      >
+                        {availableStates.map((st) => (
+                          <OptionChip
+                            key={st}
+                            label={st}
+                            selected={jobState === st}
+                            onPress={() => {
+                              setJobState(st);
+                              setJobArea('');
+                            }}
+                            isDark={isDark}
+                            colors={colors}
+                          />
+                        ))}
+                      </ScrollView>
+
+                      {/* Area chips */}
+                      {availableAreas.length > 0 && (
+                        <>
+                          <Text style={[styles.miniLabel, { color: secondaryText }]}>
+                            Area in {jobState} (optional)
+                          </Text>
+                          <View style={[styles.chipsWrap, { marginBottom: 10 }]}>
+                            {availableAreas.map((area) => (
+                              <OptionChip
+                                key={area}
+                                label={area}
+                                selected={jobArea === area}
+                                onPress={() => {
+                                  setJobArea((prev) => (prev === area ? '' : area));
+                                  setCustomArea('');
+                                }}
+                                isDark={isDark}
+                                colors={colors}
+                              />
+                            ))}
+                          </View>
+                        </>
+                      )}
+
+                      <TextInput
+                        style={[
+                          styles.compactInput,
+                          { backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                        ]}
+                        placeholder="Other town / taman (optional)"
+                        placeholderTextColor={mutedText}
+                        value={customArea}
+                        onChangeText={(txt) => {
+                          setCustomArea(txt);
+                          if (txt.trim()) setJobArea('');
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+
+                {/* 5. Property Type & Access Notes (on-site only) */}
+                {!isRemoteMode && (
+                  <>
+                    <View>
+                      <View style={styles.subGroupHeader}>
+                        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                          Property / venue type
+                        </Text>
+                        <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional</Text>
+                      </View>
+                      <View style={styles.chipsWrap}>
+                        {PROPERTY_TYPES.map((pt) => (
+                          <OptionChip
+                            key={pt}
+                            label={pt}
+                            selected={propertyType === pt}
+                            onPress={() => setPropertyType((prev) => (prev === pt ? '' : pt))}
+                            isDark={isDark}
+                            colors={colors}
+                          />
+                        ))}
+                      </View>
+                    </View>
+
+                    <View>
+                      <View style={styles.subGroupHeader}>
+                        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                          Access &amp; parking notes
+                        </Text>
+                        <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional · multi-select</Text>
+                      </View>
+                      <View style={styles.chipsWrap}>
+                        {ACCESS_NOTES.map((note) => (
+                          <OptionChip
+                            key={note}
+                            label={note}
+                            selected={accessNotes.includes(note)}
+                            onPress={() => setAccessNotes((prev) => toggleArrayItem(prev, note))}
+                            isDark={isDark}
+                            colors={colors}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  </>
+                )}
+
+                {/* 6. Collapsible Optional Extra Note */}
+                <View>
+                  {!showOverviewNote ? (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => setShowOverviewNote(true)}
+                      style={[styles.addNoteLink, webPointer]}
+                    >
+                      <Text style={[styles.addNoteLinkTxt, { color: secondaryText }]}>
+                        + Add extra note (optional)
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View>
+                      <View style={styles.subGroupHeader}>
+                        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                          Extra note (optional)
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setOverviewNote('');
+                            setShowOverviewNote(false);
+                          }}
+                          style={webPointer}
+                        >
+                          <Text style={[styles.subGroupMeta, { color: secondaryText, textDecorationLine: 'underline' }]}>
+                            Hide
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <TextInput
+                        style={[
+                          styles.multilineInput,
+                          { minHeight: 76, backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                        ]}
+                        placeholder="Anything else providers should know..."
+                        placeholderTextColor={mutedText}
+                        multiline
+                        textAlignVertical="top"
+                        value={overviewNote}
+                        onChangeText={setOverviewNote}
+                      />
+                    </View>
+                  )}
+                </View>
+
+                {/* Auto-generated Preview */}
+                {!isOverviewMissing && (
+                  <View style={[styles.previewBox, { backgroundColor: subtleBg, borderColor: hairline }]}>
+                    <Text style={[styles.previewLabel, { color: mutedText }]}>
+                      Auto-summary shown to providers
+                    </Text>
+                    <Text style={[styles.previewTxt, { color: primaryText }]}>{composedOverview}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* ==================== SCOPE OF WORK (CHIP SELECTOR) ==================== */}
+            <View
+              style={[
+                styles.sectionCard,
+                {
+                  backgroundColor: scopeHasError
+                    ? isDark
+                      ? 'rgba(225, 29, 72, 0.06)'
+                      : '#FFF8F8'
+                    : cardBg,
+                  borderColor: scopeHasError ? errorColor : isDark ? colors.border : '#E5E7EB',
+                  borderWidth: scopeHasError ? 1.5 : 1,
+                },
+                !isDark && !scopeHasError && styles.softCardShadow,
+              ]}
+            >
+              <View style={styles.sectionCardHeader}>
+                <View style={styles.sectionTitleRow}>
+                  <Text style={[styles.sectionTitle, { color: primaryText }]}>Scope of work</Text>
+                  <View
+                    style={[
+                      styles.reqPill,
+                      {
+                        backgroundColor: scopeHasError
+                          ? isDark
+                            ? 'rgba(225, 29, 72, 0.2)'
+                            : '#FFE4E6'
+                          : isDark
+                          ? 'rgba(253, 203, 2, 0.14)'
+                          : '#FEF9C3',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.reqPillTxt,
+                        {
+                          color: scopeHasError
+                            ? errorColor
+                            : isDark
+                            ? '#FDCB02'
+                            : '#854D0E',
+                        },
+                      ]}
+                    >
+                      Required
+                    </Text>
+                  </View>
+                </View>
+                <Text style={[styles.countHint, { color: secondaryText }]}>
+                  {selectedTasks.length > 0 ? `${selectedTasks.length} selected` : 'Tap to select'}
+                </Text>
+              </View>
+
+              <View style={[styles.sectionCardBody, { borderTopColor: hairline, gap: 20 }]}>
+                {/* 1. Category-Matched Tasks */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      Specific tasks needed
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Multi-select</Text>
+                  </View>
+
+                  {!category ? (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        openPicker('Select Service Category', categories, category, handleSelectCategory)
+                      }
+                      style={[
+                        styles.emptyGuideBox,
+                        { backgroundColor: subtleBg, borderColor: borderStrong },
+                        webPointer,
+                      ]}
+                    >
+                      <Text style={[styles.emptyGuideTxt, { color: secondaryText }]}>
+                        Select a <Text style={{ fontWeight: '600', color: primaryText }}>Service category</Text> above to load matching task options →
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.chipsWrap}>
+                      {categoryTasks.map((task) => (
+                        <OptionChip
+                          key={task}
+                          label={task}
+                          selected={selectedTasks.includes(task)}
+                          onPress={() => setSelectedTasks((prev) => toggleArrayItem(prev, task))}
+                          isDark={isDark}
+                          colors={colors}
+                          prefix="+"
+                        />
+                      ))}
+                    </View>
+                  )}
+                </View>
+
+                {/* 2. Size / Quantity */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      Job size / quantity
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional · pick one</Text>
+                  </View>
+                  <View style={styles.chipsWrap}>
+                    {SCOPE_QUANTITIES.map((qty) => (
+                      <OptionChip
+                        key={qty}
+                        label={qty}
+                        selected={scopeQuantity === qty}
+                        onPress={() => setScopeQuantity((prev) => (prev === qty ? '' : qty))}
+                        isDark={isDark}
+                        colors={colors}
+                        accent="ink"
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* 3. Materials & Tools */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      Tools &amp; materials
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Pick one</Text>
+                  </View>
+                  <View style={styles.chipsWrap}>
+                    {SCOPE_MATERIALS.map((mat) => (
+                      <OptionChip
+                        key={mat}
+                        label={mat}
+                        selected={scopeMaterial === mat}
+                        onPress={() => setScopeMaterial(mat)}
+                        isDark={isDark}
+                        colors={colors}
+                        accent="ink"
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* 4. Extra Requirements / Outcomes */}
+                <View>
+                  <View style={styles.subGroupHeader}>
+                    <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                      Additional requirements
+                    </Text>
+                    <Text style={[styles.subGroupMeta, { color: mutedText }]}>Optional · multi-select</Text>
+                  </View>
+                  <View style={styles.chipsWrap}>
+                    {SCOPE_EXTRAS.map((extra) => (
+                      <OptionChip
+                        key={extra}
+                        label={extra}
+                        selected={scopeExtras.includes(extra)}
+                        onPress={() => setScopeExtras((prev) => toggleArrayItem(prev, extra))}
+                        isDark={isDark}
+                        colors={colors}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* 5. Collapsible Optional Scope Note */}
+                <View>
+                  {!showScopeNote ? (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => setShowScopeNote(true)}
+                      style={[styles.addNoteLink, webPointer]}
+                    >
+                      <Text style={[styles.addNoteLinkTxt, { color: secondaryText }]}>
+                        + Add custom task or details (optional)
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View>
+                      <View style={styles.subGroupHeader}>
+                        <Text style={[styles.subGroupLabel, { color: primaryText }]}>
+                          Custom task or details (optional)
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setScopeNote('');
+                            setShowScopeNote(false);
+                          }}
+                          style={webPointer}
+                        >
+                          <Text style={[styles.subGroupMeta, { color: secondaryText, textDecorationLine: 'underline' }]}>
+                            Hide
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <TextInput
+                        style={[
+                          styles.multilineInput,
+                          { minHeight: 76, backgroundColor: inputBg, borderColor: borderStrong, color: primaryText },
+                        ]}
+                        placeholder="Any other specific task, brand, model, or dimensions..."
+                        placeholderTextColor={mutedText}
+                        multiline
+                        textAlignVertical="top"
+                        value={scopeNote}
+                        onChangeText={setScopeNote}
+                      />
+                    </View>
+                  )}
+                </View>
+
+                {/* Auto-generated Preview */}
+                {!isScopeMissing && (
+                  <View style={[styles.previewBox, { backgroundColor: subtleBg, borderColor: hairline }]}>
+                    <Text style={[styles.previewLabel, { color: mutedText }]}>
+                      Auto-summary shown to providers
+                    </Text>
+                    <Text style={[styles.previewTxt, { color: primaryText }]}>{composedScope}</Text>
+                  </View>
+                )}
+              </View>
             </View>
 
             {/* Required: Budget and timeline */}
@@ -865,7 +1769,10 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               <View style={styles.specGrid}>
                 <View style={styles.specItem}>
                   <Text style={[styles.specLabel, { color: secondaryText }]}>Skills &amp; experience</Text>
-                  <Text style={[styles.specValue, { color: candidatePrefs.skills.trim() ? primaryText : mutedText }]} numberOfLines={2}>
+                  <Text
+                    style={[styles.specValue, { color: candidatePrefs.skills.trim() ? primaryText : mutedText }]}
+                    numberOfLines={2}
+                  >
                     {candidatePrefs.skills.trim() || 'Any skilled provider'}
                   </Text>
                 </View>
@@ -933,12 +1840,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
         </ScrollView>
 
         {/* Sticky Bottom Footer */}
-        <View
-          style={[
-            styles.footer,
-            { backgroundColor: pageBg, borderTopColor: hairline },
-          ]}
-        >
+        <View style={[styles.footer, { backgroundColor: pageBg, borderTopColor: hairline }]}>
           <View style={styles.footerInner}>
             <View style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
               {!isFormValid ? (
@@ -957,9 +1859,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
             <TouchableOpacity
               style={[
                 styles.postBtn,
-                !isFormValid && {
-                  backgroundColor: isDark ? colors.surfaceMuted : '#E4E4E7',
-                },
+                !isFormValid && { backgroundColor: isDark ? colors.surfaceMuted : '#E4E4E7' },
                 webPointer,
               ]}
               disabled={isSubmitting}
@@ -969,12 +1869,7 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
               {isSubmitting ? (
                 <ActivityIndicator size="small" color="#18181B" />
               ) : (
-                <Text
-                  style={[
-                    styles.postBtnTxt,
-                    !isFormValid && { color: secondaryText },
-                  ]}
-                >
+                <Text style={[styles.postBtnTxt, !isFormValid && { color: secondaryText }]}>
                   {isWide ? 'Next: Invite Providers →' : 'Invite Providers →'}
                 </Text>
               )}
@@ -1453,19 +2348,13 @@ function JobEditorScreen({ initialData, onComplete, onCancel }: any) {
                           ]}
                         >
                           <View style={styles.calHeaderRow}>
-                            <TouchableOpacity
-                              onPress={() => changeMonthClick(-1)}
-                              style={webPointer}
-                            >
+                            <TouchableOpacity onPress={() => changeMonthClick(-1)} style={webPointer}>
                               <Text style={[styles.calArrow, { color: primaryText }]}>〈</Text>
                             </TouchableOpacity>
                             <Text style={[styles.calMonthTxt, { color: primaryText }]}>
                               {MONTH_NAMES[calDate.getMonth()]} {calDate.getFullYear()}
                             </Text>
-                            <TouchableOpacity
-                              onPress={() => changeMonthClick(1)}
-                              style={webPointer}
-                            >
+                            <TouchableOpacity onPress={() => changeMonthClick(1)} style={webPointer}>
                               <Text style={[styles.calArrow, { color: primaryText }]}>〉</Text>
                             </TouchableOpacity>
                           </View>
@@ -1839,7 +2728,6 @@ function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]}>
-      {/* Top Bar */}
       <View style={[styles.topBar, { backgroundColor: pageBg, borderBottomColor: hairline }]}>
         <View style={[styles.topBarInner, { maxWidth: 1160 }]}>
           <TouchableOpacity onPress={onBack} style={[styles.backBtn, webPointer]} activeOpacity={0.7}>
@@ -1859,7 +2747,6 @@ function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
         contentContainerStyle={[styles.inviteScrollContent, isWide && styles.inviteScrollContentWide]}
       >
         <View style={[styles.inviteContainer, isSplit && styles.inviteContainerSplit]}>
-          {/* Left Summary Sidebar */}
           <View
             style={[
               styles.sidebar,
@@ -1943,12 +2830,18 @@ function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
                 <Text style={[styles.sidebarMetaLabel, { color: secondaryText }]}>Schedule</Text>
                 <Text style={[styles.sidebarMetaVal, { color: primaryText }]}>{timelineDisplay}</Text>
               </View>
+              {jobData?.location ? (
+                <View style={styles.sidebarMetaBlock}>
+                  <Text style={[styles.sidebarMetaLabel, { color: secondaryText }]}>Location</Text>
+                  <Text style={[styles.sidebarMetaVal, { color: primaryText }]}>{jobData.location}</Text>
+                </View>
+              ) : null}
             </View>
 
             <View style={[styles.sidebarDivider, { backgroundColor: hairline }]} />
 
             <Text style={[styles.progressHeading, { color: primaryText }]}>Your progress</Text>
-            <View style={styles.progressList}>
+            <View>
               {progressSteps.map((st, idx) => (
                 <View key={st.label}>
                   <View style={styles.progressItem}>
@@ -1995,7 +2888,6 @@ function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
             </View>
           </View>
 
-          {/* Right Main Area */}
           <View style={styles.mainArea}>
             <View style={[styles.tabsHeader, { borderBottomColor: hairline }]}>
               <TouchableOpacity
@@ -2183,7 +3075,6 @@ function InviteSellersScreen({ jobData, onBack, onEdit }: any) {
         </View>
       </ScrollView>
 
-      {/* Responsive Action Modal (replaces fixed-coordinate popover) */}
       <Modal
         visible={isMenuOpen}
         transparent
@@ -2276,7 +3167,6 @@ export default function PostBriefScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   flex1: { flex: 1 },
-
   softCardShadow: {
     shadowColor: '#18181B',
     shadowOffset: { width: 0, height: 2 },
@@ -2286,1165 +3176,274 @@ const styles = StyleSheet.create({
   },
 
   // Top Bar
-  topBar: {
-    width: '100%',
-    borderBottomWidth: 1,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-  },
+  topBar: { width: '100%', borderBottomWidth: 1, paddingHorizontal: 20, paddingVertical: 14 },
   topBarInner: {
-    width: '100%',
-    maxWidth: 820,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    width: '100%', maxWidth: 820, alignSelf: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
   },
-  backBtn: {
-    minWidth: 96,
-    paddingVertical: 4,
-  },
-  backBtnTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  stepPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  stepPillTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  topBarSpacer: {
-    minWidth: 96,
-  },
+  backBtn: { minWidth: 96, paddingVertical: 4 },
+  backBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500' },
+  stepPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
+  stepPillTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500' },
+  topBarSpacer: { minWidth: 96 },
 
   // Editor Scroll & Heading
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 64,
-  },
-  scrollContentWide: {
-    paddingHorizontal: 32,
-    paddingTop: 34,
-    paddingBottom: 80,
-  },
-  editorContainer: {
-    width: '100%',
-    maxWidth: 820,
-    alignSelf: 'center',
-  },
-  pageHeaderBlock: {
-    marginBottom: 28,
-  },
-  pageTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 24,
-    fontWeight: '500',
-    letterSpacing: -0.6,
-    lineHeight: 30,
-  },
-  pageTitleWide: {
-    fontSize: 30,
-    letterSpacing: -0.8,
-    lineHeight: 36,
-  },
-  pageSubtitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    fontWeight: '400',
-    lineHeight: 21,
-    marginTop: 6,
-  },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 64 },
+  scrollContentWide: { paddingHorizontal: 32, paddingTop: 34, paddingBottom: 80 },
+  editorContainer: { width: '100%', maxWidth: 820, alignSelf: 'center' },
+  pageHeaderBlock: { marginBottom: 24 },
+  pageTitle: { fontFamily: FONT_SANS, fontSize: 24, fontWeight: '500', letterSpacing: -0.6, lineHeight: 30 },
+  pageTitleWide: { fontSize: 30, letterSpacing: -0.8, lineHeight: 36 },
+  pageSubtitle: { fontFamily: FONT_SANS, fontSize: 14.5, fontWeight: '400', lineHeight: 21, marginTop: 6 },
 
-  errorBanner: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 22,
-  },
-  errorBannerTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  errorBannerSub: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
+  errorBanner: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 20 },
+  errorBannerTitle: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600', marginBottom: 2 },
+  errorBannerSub: { fontFamily: FONT_SANS, fontSize: 12.5, lineHeight: 18 },
 
   // Form Fields
-  fieldBlock: {
-    marginBottom: 22,
-  },
-  fieldLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  fieldLabel: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  charCount: {
-    fontFamily: FONT_SANS,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  fieldHint: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 8,
-  },
+  fieldBlock: { marginBottom: 20 },
+  fieldLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  fieldLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
+  charCount: { fontFamily: FONT_SANS, fontSize: 12, fontVariant: ['tabular-nums'] },
   titleInput: {
-    fontFamily: FONT_SANS,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    height: 48,
-    fontSize: 15,
-    ...webNoOutline,
+    fontFamily: FONT_SANS, borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 14, height: 48, fontSize: 15, ...webNoOutline,
   },
-  selectorsRow: {
-    flexDirection: 'column',
-    gap: 16,
-    marginBottom: 22,
-  },
-  selectorsRowWide: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  selectorCol: {
-    flex: 1,
-    minWidth: 0,
-  },
+  suggestRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 },
+  suggestLabel: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500' },
+  suggestPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: '100%' },
+  suggestPillTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
+
+  selectorsRow: { flexDirection: 'column', gap: 16, marginBottom: 20 },
+  selectorsRowWide: { flexDirection: 'row', gap: 16 },
+  selectorCol: { flex: 1, minWidth: 0 },
   selectPillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    height: 46,
-    gap: 8,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, height: 46, gap: 8,
   },
-  selectPillTxt: {
-    fontFamily: FONT_SANS,
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '400',
-  },
-  chevronTxt: {
-    fontSize: 14,
-    marginTop: -2,
-  },
+  selectPillTxt: { fontFamily: FONT_SANS, flex: 1, fontSize: 14, fontWeight: '400' },
+  chevronTxt: { fontSize: 14, marginTop: -2 },
   multilineInput: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    lineHeight: 22,
-    minHeight: 112,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    ...webNoOutline,
+    fontFamily: FONT_SANS, fontSize: 14, lineHeight: 21, minHeight: 76,
+    paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, borderWidth: 1, ...webNoOutline,
   },
+  compactInput: {
+    fontFamily: FONT_SANS, fontSize: 13.5, height: 40,
+    paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, ...webNoOutline,
+  },
+
+  // Chip Selector Groups
+  countHint: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
+  subGroupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 },
+  subGroupLabel: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600' },
+  subGroupMeta: { fontFamily: FONT_SANS, fontSize: 12 },
+  miniLabel: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500', marginBottom: 7 },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  horizontalChipsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
+  chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+  chipTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '400' },
+  chipTxtSelected: { fontWeight: '600' },
+  locationBox: { borderRadius: 12, borderWidth: 1, padding: 14 },
+  emptyGuideBox: { borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', padding: 16 },
+  emptyGuideTxt: { fontFamily: FONT_SANS, fontSize: 13.5, lineHeight: 20 },
+  addNoteLink: { alignSelf: 'flex-start', paddingVertical: 4 },
+  addNoteLinkTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', textDecorationLine: 'underline' },
+  previewBox: { borderRadius: 10, borderWidth: 1, padding: 14 },
+  previewLabel: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 },
+  previewTxt: { fontFamily: FONT_SANS, fontSize: 13, lineHeight: 20 },
 
   // Summary Section Cards
-  sectionCard: {
-    borderRadius: 14,
-    padding: 20,
-    marginBottom: 16,
-  },
-  sectionCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  sectionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-    flexWrap: 'wrap',
-  },
-  sectionTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  reqPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  reqPillTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  editPillBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexShrink: 0,
-  },
-  editPillTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  sectionCardBody: {
-    marginTop: 14,
-    paddingTop: 14,
-    borderTopWidth: 1,
-  },
-  specGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-  },
-  specItem: {
-    minWidth: 150,
-    flexGrow: 1,
-    flexBasis: '44%',
-  },
-  specLabel: {
-    fontFamily: FONT_SANS,
-    fontSize: 12,
-    fontWeight: '400',
-    marginBottom: 3,
-  },
-  specValue: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '500',
-    lineHeight: 20,
-  },
-  attachedChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  sectionCard: { borderRadius: 14, padding: 20, marginBottom: 16 },
+  sectionCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, flexWrap: 'wrap' },
+  sectionTitle: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', letterSpacing: -0.2 },
+  reqPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  reqPillTxt: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '600' },
+  editPillBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, flexShrink: 0 },
+  editPillTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '600' },
+  sectionCardBody: { marginTop: 14, paddingTop: 16, borderTopWidth: 1 },
+  specGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  specItem: { minWidth: 150, flexGrow: 1, flexBasis: '44%' },
+  specLabel: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '400', marginBottom: 3 },
+  specValue: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', lineHeight: 20 },
+  attachedChipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   attachedChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    maxWidth: '100%',
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, maxWidth: '100%',
   },
-  attachedChipTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-    fontWeight: '500',
-    maxWidth: 220,
-  },
-  emptyInlineTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-  },
+  attachedChipTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', maxWidth: 220 },
+  emptyInlineTxt: { fontFamily: FONT_SANS, fontSize: 13.5 },
 
   // Sticky Footer
-  footer: {
-    width: '100%',
-    borderTopWidth: 1,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-  },
+  footer: { width: '100%', borderTopWidth: 1, paddingHorizontal: 20, paddingVertical: 14 },
   footerInner: {
-    width: '100%',
-    maxWidth: 820,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    width: '100%', maxWidth: 820, alignSelf: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  missingTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  readyTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontWeight: '400',
-  },
+  missingTxt: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600', textDecorationLine: 'underline' },
+  readyTxt: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '400' },
   postBtn: {
-    backgroundColor: '#FDCB02',
-    height: 44,
-    paddingHorizontal: 24,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+    backgroundColor: '#FDCB02', height: 44, paddingHorizontal: 24,
+    borderRadius: 999, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  postBtnTxt: {
-    fontFamily: FONT_SANS,
-    color: '#18181B',
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  postBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
 
   // Modals & Responsive Sheets
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.48)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalOverlayBottom: {
-    justifyContent: 'flex-end',
-    padding: 0,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 480,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 24,
-  },
-  desktopModalCard: {
-    width: '100%',
-    maxWidth: 560,
-    maxHeight: '86%',
-    borderRadius: 20,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  bottomSheetCard: {
-    width: '100%',
-    height: '88%',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    overflow: 'hidden',
-  },
-  modalMainTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 19,
-    fontWeight: '600',
-    letterSpacing: -0.3,
-    marginBottom: 20,
-  },
-  modalOptionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 24,
-  },
-  typeOptionCard: {
-    flex: 1,
-    borderRadius: 14,
-    padding: 18,
-  },
-  typeIcon: {
-    fontSize: 22,
-    marginBottom: 10,
-  },
-  typeTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  typeSub: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  modalFooterActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: 10,
-  },
-  modalCancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-  },
-  modalCancelBtnTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  modalSaveBtn: {
-    backgroundColor: '#FDCB02',
-    paddingVertical: 10,
-    paddingHorizontal: 22,
-    borderRadius: 999,
-  },
-  modalSaveBtnTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#18181B',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-  },
-  sheetTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 18,
-    fontWeight: '600',
-    letterSpacing: -0.3,
-    flex: 1,
-    marginRight: 16,
-  },
-  modalCloseBtn: {
-    padding: 6,
-  },
-  modalCloseTxt: {
-    fontSize: 17,
-    fontWeight: '500',
-  },
-  sheetScrollBody: {
-    padding: 24,
-    paddingBottom: 32,
-  },
-  sheetSection: {
-    marginBottom: 24,
-  },
-  sheetSectionTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  sheetDesc: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    lineHeight: 19,
-    marginBottom: 14,
-  },
-  sheetMultilineInput: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    lineHeight: 21,
-    minHeight: 96,
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    ...webNoOutline,
-  },
-  sheetFooter: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderTopWidth: 1,
-  },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.48)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalOverlayBottom: { justifyContent: 'flex-end', padding: 0 },
+  modalCard: { width: '100%', maxWidth: 480, borderRadius: 20, borderWidth: 1, padding: 24 },
+  desktopModalCard: { width: '100%', maxWidth: 560, maxHeight: '86%', borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  bottomSheetCard: { width: '100%', height: '88%', borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden' },
+  modalMainTitle: { fontFamily: FONT_SANS, fontSize: 19, fontWeight: '600', letterSpacing: -0.3, marginBottom: 20 },
+  modalOptionsRow: { flexDirection: 'row', gap: 12, marginBottom: 24 },
+  typeOptionCard: { flex: 1, borderRadius: 14, padding: 18 },
+  typeIcon: { fontSize: 22, marginBottom: 10 },
+  typeTitle: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', marginBottom: 4 },
+  typeSub: { fontFamily: FONT_SANS, fontSize: 12.5, lineHeight: 17 },
+  modalFooterActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 },
+  modalCancelBtn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999 },
+  modalCancelBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500' },
+  modalSaveBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 22, borderRadius: 999 },
+  modalSaveBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
+  sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 18, borderBottomWidth: 1 },
+  sheetTitle: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '600', letterSpacing: -0.3, flex: 1, marginRight: 16 },
+  modalCloseBtn: { padding: 6 },
+  modalCloseTxt: { fontSize: 17, fontWeight: '500' },
+  sheetScrollBody: { padding: 24, paddingBottom: 32 },
+  sheetSection: { marginBottom: 24 },
+  sheetSectionTitle: { fontFamily: FONT_SANS, fontSize: 14.5, fontWeight: '600', marginBottom: 10 },
+  sheetDesc: { fontFamily: FONT_SANS, fontSize: 13.5, lineHeight: 19, marginBottom: 14 },
+  sheetMultilineInput: { fontFamily: FONT_SANS, fontSize: 14, lineHeight: 21, minHeight: 96, padding: 14, borderRadius: 10, borderWidth: 1, ...webNoOutline },
+  sheetFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, paddingHorizontal: 24, paddingVertical: 16, borderTopWidth: 1 },
 
   // Budget & Calendar Inputs
-  inputLabel: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-    fontWeight: '500',
-    marginBottom: 7,
-  },
-  budgetInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  budgetCurrencyPrefix: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontWeight: '600',
-    marginRight: 8,
-  },
-  budgetInputField: {
-    fontFamily: FONT_SANS,
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    height: '100%',
-    fontVariant: ['tabular-nums'],
-    ...webNoOutline,
-  },
-  hourlyRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
-  },
-  hourlyDash: {
-    fontSize: 16,
-    paddingBottom: 11,
-  },
-  hourlyUnit: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontWeight: '500',
-    paddingBottom: 12,
-  },
-  datePickerSimBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    height: 42,
-    marginTop: 6,
-    marginLeft: 30,
-    maxWidth: 240,
-  },
-  dateInputTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontVariant: ['tabular-nums'],
-  },
-  generalTimelineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 30,
-    marginTop: 8,
-    gap: 10,
-  },
-  inputLabelRow: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-  },
-  inlineCalendarBox: {
-    borderRadius: 12,
-    borderWidth: 1,
-    marginTop: 10,
-    marginLeft: 30,
-    width: 268,
-    padding: 14,
-  },
-  calHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  calArrow: {
-    fontSize: 15,
-    paddingHorizontal: 8,
-  },
-  calMonthTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  calDaysHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  calDayLabel: {
-    fontFamily: FONT_SANS,
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 11.5,
-    fontWeight: '500',
-  },
-  calGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  calCell: {
-    width: '14.28%',
-    aspectRatio: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  calDayCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  calDayCircleActive: {
-    backgroundColor: '#FDCB02',
-  },
-  calDayTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-    fontVariant: ['tabular-nums'],
-  },
+  inputLabel: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '500', marginBottom: 7 },
+  budgetInputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, height: 44 },
+  budgetCurrencyPrefix: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600', marginRight: 8 },
+  budgetInputField: { fontFamily: FONT_SANS, flex: 1, fontSize: 15, fontWeight: '500', height: '100%', fontVariant: ['tabular-nums'], ...webNoOutline },
+  hourlyRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  hourlyDash: { fontSize: 16, paddingBottom: 11 },
+  hourlyUnit: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '500', paddingBottom: 12 },
+  datePickerSimBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, height: 42, marginTop: 6, marginLeft: 30, maxWidth: 240 },
+  dateInputTxt: { fontFamily: FONT_SANS, fontSize: 13.5, fontVariant: ['tabular-nums'] },
+  generalTimelineRow: { flexDirection: 'row', alignItems: 'center', marginLeft: 30, marginTop: 8, gap: 10 },
+  inputLabelRow: { fontFamily: FONT_SANS, fontSize: 13.5 },
+  inlineCalendarBox: { borderRadius: 12, borderWidth: 1, marginTop: 10, marginLeft: 30, width: 268, padding: 14 },
+  calHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  calArrow: { fontSize: 15, paddingHorizontal: 8 },
+  calMonthTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
+  calDaysHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  calDayLabel: { fontFamily: FONT_SANS, flex: 1, textAlign: 'center', fontSize: 11.5, fontWeight: '500' },
+  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calCell: { width: '14.28%', aspectRatio: 1, justifyContent: 'center', alignItems: 'center' },
+  calDayCircle: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  calDayCircleActive: { backgroundColor: '#FDCB02' },
+  calDayTxt: { fontFamily: FONT_SANS, fontSize: 13, fontVariant: ['tabular-nums'] },
 
-  langRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  dropdownBtn: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    height: 42,
-    borderRadius: 10,
-    gap: 6,
-  },
-  dropdownTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    flex: 1,
-  },
-  dropdownArrow: {
-    fontSize: 13,
-    marginTop: -2,
-  },
-  segmentControl: {
-    flexDirection: 'row',
-    borderRadius: 999,
-    padding: 3,
-    marginBottom: 14,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: 999,
-  },
-  segmentBtnTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    fontWeight: '500',
-  },
-  radioRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 9,
-  },
-  radioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    marginRight: 12,
-  },
-  radioOuterSelected: {
-    borderWidth: 5,
-  },
-  radioLabel: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    lineHeight: 20,
-    flex: 1,
-  },
-  checkboxOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  checkboxOuterSelected: {
-    backgroundColor: '#FDCB02',
-  },
-  checkMark: {
-    color: '#18181B',
-    fontSize: 11,
-    fontWeight: '800',
-  },
+  langRow: { flexDirection: 'row', gap: 10 },
+  dropdownBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, paddingHorizontal: 12, height: 42, borderRadius: 10, gap: 6 },
+  dropdownTxt: { fontFamily: FONT_SANS, fontSize: 13.5, flex: 1 },
+  dropdownArrow: { fontSize: 13, marginTop: -2 },
+  segmentControl: { flexDirection: 'row', borderRadius: 999, padding: 3, marginBottom: 14 },
+  segmentBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 999 },
+  segmentBtnTxt: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '500' },
+  radioRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9 },
+  radioOuter: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, marginRight: 12 },
+  radioOuterSelected: { borderWidth: 5 },
+  radioLabel: { fontFamily: FONT_SANS, fontSize: 14, lineHeight: 20, flex: 1 },
+  checkboxOuter: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  checkboxOuterSelected: { backgroundColor: '#FDCB02' },
+  checkMark: { color: '#18181B', fontSize: 11, fontWeight: '800' },
 
   // Picker Modal
-  pickerModalCard: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '78%',
-    borderRadius: 18,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  pickerHeader: {
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-  },
-  pickerHeaderTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  pickerScroll: {
-    maxHeight: 380,
-  },
-  pickerOptionBtn: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-  },
-  pickerOptionTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    flex: 1,
-  },
-  pickerOptionCheck: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  pickerCancelBtn: {
-    paddingVertical: 14,
-    alignItems: 'center',
-    borderTopWidth: 1,
-  },
-  pickerCancelBtnTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  pickerModalCard: { width: '100%', maxWidth: 420, maxHeight: '78%', borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
+  pickerHeader: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1 },
+  pickerHeaderTxt: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  pickerScroll: { maxHeight: 380 },
+  pickerOptionBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 20, borderBottomWidth: 1 },
+  pickerOptionTxt: { fontFamily: FONT_SANS, fontSize: 14.5, flex: 1 },
+  pickerOptionCheck: { fontSize: 15, fontWeight: '700' },
+  pickerCancelBtn: { paddingVertical: 14, alignItems: 'center', borderTopWidth: 1 },
+  pickerCancelBtnTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
 
   // Attachments Dropzone
-  uploadDropzone: {
-    width: '100%',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderRadius: 14,
-    paddingVertical: 32,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  uploadDropzoneTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  uploadDropzoneSub: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 18,
-  },
-  uploadActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 999,
-  },
-  uploadActionTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  fileListWrapper: {
-    marginTop: 22,
-    gap: 8,
-  },
-  fileListHeading: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  fileItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  fileItemTxt: {
-    fontFamily: FONT_SANS,
-    flex: 1,
-    fontSize: 13.5,
-  },
-  fileRemoveBtn: {
-    padding: 4,
-  },
+  uploadDropzone: { width: '100%', borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, paddingVertical: 32, paddingHorizontal: 20, alignItems: 'center' },
+  uploadDropzoneTitle: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', marginBottom: 6, textAlign: 'center' },
+  uploadDropzoneSub: { fontFamily: FONT_SANS, fontSize: 13, textAlign: 'center', marginBottom: 18 },
+  uploadActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 999 },
+  uploadActionTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
+  fileListWrapper: { marginTop: 22, gap: 8 },
+  fileListHeading: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500', marginBottom: 4 },
+  fileItemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  fileItemTxt: { fontFamily: FONT_SANS, flex: 1, fontSize: 13.5 },
+  fileRemoveBtn: { padding: 4 },
 
   // Step 2: Responsive Invite Hall
-  inviteScrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 64,
-  },
-  inviteScrollContentWide: {
-    paddingHorizontal: 32,
-    paddingTop: 30,
-  },
-  inviteContainer: {
-    width: '100%',
-    maxWidth: 1160,
-    alignSelf: 'center',
-    flexDirection: 'column',
-    gap: 24,
-  },
-  inviteContainerSplit: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 28,
-  },
-  sidebar: {
-    width: '100%',
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 22,
-  },
-  sidebarSplit: {
-    width: 320,
-    flexShrink: 0,
-  },
-  sidebarHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  statusTag: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  statusTagTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-  },
-  moreBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moreBtnTxt: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  sidebarTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 20,
-    fontWeight: '600',
-    letterSpacing: -0.35,
-    lineHeight: 26,
-  },
-  sidebarCategory: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-    marginTop: 6,
-  },
-  sidebarDivider: {
-    height: 1,
-    width: '100%',
-    marginVertical: 18,
-  },
-  sidebarMetaList: {
-    gap: 14,
-  },
-  sidebarMetaBlock: {
-    gap: 2,
-  },
-  sidebarMetaLabel: {
-    fontFamily: FONT_SANS,
-    fontSize: 12,
-  },
-  sidebarMetaVal: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    fontWeight: '600',
-  },
-  progressHeading: {
-    fontFamily: FONT_SANS,
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 14,
-  },
-  progressList: {},
-  progressItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  progressDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  progressDotInner: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  progressTxt: {
-    fontFamily: FONT_SANS,
-    marginLeft: 12,
-    fontSize: 13.5,
-  },
-  progressLine: {
-    width: 2,
-    height: 20,
-    marginLeft: 8,
-    marginVertical: 2,
-  },
+  inviteScrollContent: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 64 },
+  inviteScrollContentWide: { paddingHorizontal: 32, paddingTop: 30 },
+  inviteContainer: { width: '100%', maxWidth: 1160, alignSelf: 'center', flexDirection: 'column', gap: 24 },
+  inviteContainerSplit: { flexDirection: 'row', alignItems: 'flex-start', gap: 28 },
+  sidebar: { width: '100%', borderRadius: 16, borderWidth: 1, padding: 22 },
+  sidebarSplit: { width: 320, flexShrink: 0 },
+  sidebarHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  statusTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
+  statusTagTxt: { fontFamily: FONT_SANS, fontSize: 10.5, fontWeight: '700', letterSpacing: 0.4 },
+  moreBtn: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  moreBtnTxt: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  sidebarTitle: { fontFamily: FONT_SANS, fontSize: 20, fontWeight: '600', letterSpacing: -0.35, lineHeight: 26 },
+  sidebarCategory: { fontFamily: FONT_SANS, fontSize: 13, marginTop: 6 },
+  sidebarDivider: { height: 1, width: '100%', marginVertical: 18 },
+  sidebarMetaList: { gap: 14 },
+  sidebarMetaBlock: { gap: 2 },
+  sidebarMetaLabel: { fontFamily: FONT_SANS, fontSize: 12 },
+  sidebarMetaVal: { fontFamily: FONT_SANS, fontSize: 14.5, fontWeight: '600' },
+  progressHeading: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', marginBottom: 14 },
+  progressItem: { flexDirection: 'row', alignItems: 'center' },
+  progressDot: { width: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center' },
+  progressDotInner: { width: 6, height: 6, borderRadius: 3 },
+  progressTxt: { fontFamily: FONT_SANS, marginLeft: 12, fontSize: 13.5 },
+  progressLine: { width: 2, height: 20, marginLeft: 8, marginVertical: 2 },
 
-  mainArea: {
-    flex: 1,
-    minWidth: 0,
-  },
-  tabsHeader: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-  },
-  tabItem: {
-    paddingVertical: 12,
-    marginRight: 26,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  tabTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    fontWeight: '400',
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 18,
-  },
-  infoBannerTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  infoBannerSub: {
-    fontFamily: FONT_SANS,
-    fontSize: 13,
-  },
-  matchCountTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 13.5,
-    marginBottom: 14,
-  },
+  mainArea: { flex: 1, minWidth: 0 },
+  tabsHeader: { flexDirection: 'row', borderBottomWidth: 1 },
+  tabItem: { paddingVertical: 12, marginRight: 26, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabTxt: { fontFamily: FONT_SANS, fontSize: 14.5, fontWeight: '400' },
+  infoBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 18 },
+  infoBannerTitle: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', marginBottom: 2 },
+  infoBannerSub: { fontFamily: FONT_SANS, fontSize: 13 },
+  matchCountTxt: { fontFamily: FONT_SANS, fontSize: 13.5, marginBottom: 14 },
 
-  flCard: {
-    borderRadius: 14,
-    padding: 20,
-    borderWidth: 1,
-  },
-  flHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 16,
-  },
-  flIdentity: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 220,
-    gap: 14,
-  },
-  flLogo: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-  },
-  flNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 3,
-  },
-  flName: {
-    fontFamily: FONT_SANS,
-    fontSize: 15.5,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  flMiniBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 999,
-  },
-  flMiniBadgeTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 10.5,
-    fontWeight: '600',
-  },
-  flMeta: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  flSendBtn: {
-    backgroundColor: '#FDCB02',
-    paddingVertical: 9,
-    paddingHorizontal: 18,
-    borderRadius: 999,
-    flexShrink: 0,
-  },
-  flSendBtnTxt: {
-    fontFamily: FONT_SANS,
-    color: '#18181B',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  flTeamRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 14,
-  },
-  flMember: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 6,
-    paddingLeft: 6,
-    paddingRight: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  flAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-  },
-  flMemberName: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  flMemberRole: {
-    fontFamily: FONT_SANS,
-    fontSize: 11,
-  },
-  flTagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 14,
-  },
-  flTag: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  flTagTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 12,
-  },
-  flPortfolioRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14,
-  },
-  flPortfolioImg: {
-    flex: 1,
-    height: 118,
-    borderRadius: 10,
-  },
-  flFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-  },
-  flResponsiveTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 12.5,
-    fontWeight: '500',
-  },
-  flPrice: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  flCard: { borderRadius: 14, padding: 20, borderWidth: 1 },
+  flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
+  flIdentity: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 220, gap: 14 },
+  flLogo: { width: 48, height: 48, borderRadius: 10 },
+  flNameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 3 },
+  flName: { fontFamily: FONT_SANS, fontSize: 15.5, fontWeight: '600', letterSpacing: -0.2 },
+  flMiniBadge: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999 },
+  flMiniBadgeTxt: { fontFamily: FONT_SANS, fontSize: 10.5, fontWeight: '600' },
+  flMeta: { fontFamily: FONT_SANS, fontSize: 12.5, lineHeight: 18 },
+  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 9, paddingHorizontal: 18, borderRadius: 999, flexShrink: 0 },
+  flSendBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 13, fontWeight: '600' },
+  flTeamRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
+  flMember: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: 6, paddingRight: 12, borderRadius: 999, borderWidth: 1 },
+  flAvatar: { width: 28, height: 28, borderRadius: 14 },
+  flMemberName: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '600' },
+  flMemberRole: { fontFamily: FONT_SANS, fontSize: 11 },
+  flTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 },
+  flTag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  flTagTxt: { fontFamily: FONT_SANS, fontSize: 12 },
+  flPortfolioRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  flPortfolioImg: { flex: 1, height: 118, borderRadius: 10 },
+  flFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 12, borderTopWidth: 1 },
+  flResponsiveTxt: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '500' },
+  flPrice: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
 
-  emptyOffersBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 68,
-    paddingHorizontal: 20,
-  },
-  emptyOffersTitle: {
-    fontFamily: FONT_SANS,
-    fontSize: 18,
-    fontWeight: '600',
-    marginBottom: 6,
-  },
-  emptyOffersSub: {
-    fontFamily: FONT_SANS,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    maxWidth: 360,
-  },
+  emptyOffersBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 68, paddingHorizontal: 20 },
+  emptyOffersTitle: { fontFamily: FONT_SANS, fontSize: 18, fontWeight: '600', marginBottom: 6 },
+  emptyOffersSub: { fontFamily: FONT_SANS, fontSize: 14, textAlign: 'center', lineHeight: 20, maxWidth: 360 },
 
-  actionMenuCard: {
-    width: '100%',
-    maxWidth: 320,
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  actionMenuItem: {
-    paddingVertical: 15,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-  },
-  actionMenuCancel: {
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-  },
-  actionMenuTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 14.5,
-    fontWeight: '500',
-  },
+  actionMenuCard: { width: '100%', maxWidth: 320, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  actionMenuItem: { paddingVertical: 15, paddingHorizontal: 20, borderBottomWidth: 1 },
+  actionMenuCancel: { paddingVertical: 14, paddingHorizontal: 20 },
+  actionMenuTxt: { fontFamily: FONT_SANS, fontSize: 14.5, fontWeight: '500' },
 });
