@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Web Logged-Out Landing Page Only: Auto-Redirects Logged-In Web Users to /(tabs)/search + Sign up -> Role Picker + Dynamic Home Hero Video via platform_settings + Pure Auto-Loop Muted Background Video + Local Cache + Upwork Web Typography & UI/UX)
+// app/(tabs)/index.tsx (Web Logged-Out Landing Page Only: Role-Aware Redirect on / for Logged-In Users (Provider Onboarding Fallback -> /become-seller?onboarding=1, Others -> /(tabs)/search) + Sign up -> Role Picker + Dynamic Home Hero Video via platform_settings + Pure Auto-Loop Muted Background Video + Local Cache)
 import { router, useFocusEffect, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -1567,16 +1567,89 @@ export default function HomeScreen() {
     };
   }, []);
 
-  // On Web, logged-in users land on /(tabs)/search instead of the public marketing landing page
+  // On Web, logged-in users landing on / are routed by role:
+  // new Providers with incomplete onboarding -> /become-seller?onboarding=1; everyone else -> /(tabs)/search
   useEffect(() => {
     if (Platform.OS !== 'web' || !authChecked || !isLoggedIn || !isFocused || !isLandingPath) {
       hasRedirectedRef.current = false;
       return;
     }
-    if (!hasRedirectedRef.current) {
-      hasRedirectedRef.current = true;
-      router.replace('/(tabs)/search');
-    }
+    if (hasRedirectedRef.current) return;
+    hasRedirectedRef.current = true;
+
+    let cancelled = false;
+    let navigated = false;
+
+    const redirectLoggedInUser = async () => {
+      try {
+        let activeUser: any = null;
+        try {
+          const { data: freshRes } = await supabase.auth.getUser();
+          activeUser = freshRes?.user || null;
+        } catch {}
+
+        if (!activeUser) {
+          const { data: sessionRes } = await supabase.auth.getSession();
+          activeUser = sessionRes?.session?.user || null;
+        }
+
+        if (cancelled) return;
+
+        if (activeUser?.id) {
+          const meta = activeUser.user_metadata || {};
+          const rawRole = String(meta.signup_role || '').toLowerCase();
+          const isProvider = rawRole === 'seller' || rawRole === 'provider';
+
+          if (isProvider) {
+            const hasExplicitDone = meta.provider_onboarding_done === true;
+            const hasExplicitPending = meta.provider_onboarding_done === false;
+            let hasFilledLegacyProfile = false;
+
+            if (!hasExplicitDone && !hasExplicitPending) {
+              try {
+                const { data: prof } = await supabase
+                  .from('profiles')
+                  .select('title, primary_category')
+                  .eq('id', activeUser.id)
+                  .maybeSingle();
+                hasFilledLegacyProfile = Boolean(
+                  String(prof?.title || '').trim() &&
+                    String(prof?.primary_category || '').trim()
+                );
+              } catch {}
+            }
+
+            if (cancelled) return;
+
+            if (!hasExplicitDone && (hasExplicitPending || !hasFilledLegacyProfile)) {
+              ensureCatDoesStore().setRole('seller');
+              navigated = true;
+              router.replace('/become-seller?onboarding=1' as any);
+              return;
+            }
+          }
+        }
+
+        if (!cancelled) {
+          navigated = true;
+          router.replace('/(tabs)/search');
+        }
+      } catch {
+        if (!cancelled) {
+          navigated = true;
+          router.replace('/(tabs)/search');
+        }
+      }
+    };
+
+    redirectLoggedInUser();
+
+    return () => {
+      cancelled = true;
+      if (!navigated) {
+        hasRedirectedRef.current = false;
+      }
+    };
   }, [authChecked, isLoggedIn, isFocused, isLandingPath]);
 
   // Load dynamic Home Hero Video & Poster saved via Control Panel -> Settings -> Home Video
@@ -1672,7 +1745,7 @@ export default function HomeScreen() {
     fetchAllMarketData();
   }, [fetchAllMarketData]);
 
-  // Hold clean canvas on Web while checking session or redirecting logged-in users to Search
+  // Hold clean canvas on Web while checking session or redirecting logged-in users
   if (shouldHideWebLanding) {
     return <SafeAreaView style={[styles.container, { backgroundColor: isDark ? colors.bg : '#FFFFFF' }]} />;
   }

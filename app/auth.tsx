@@ -1,4 +1,4 @@
-// app/auth.tsx (Upwork-Style 2-Step Sign Up: Role Picker -> Buyer/Provider Form -> Email Verification Screen -> Role-Based Post-Auth Redirect)
+// app/auth.tsx (Upwork-Style 2-Step Sign Up + Anti-Autofill Blank Login Fields + Verified Email Banner + Reliable Provider Onboarding Redirect)
 import { router, useLocalSearchParams } from 'expo-router';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -191,22 +191,25 @@ function MailVerifyIcon() {
 }
 
 export default function AuthScreen() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string | string[]; verified?: string | string[] }>();
+  const resolvedMode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
+  const isVerifiedRedirect = (Array.isArray(params.verified) ? params.verified[0] : params.verified) === '1';
+
   const { width: rawWidth } = useWindowDimensions();
   const viewportWidth = rawWidth > 0 ? rawWidth : 390;
   const isWideRole = viewportWidth >= 640;
   const isWideForm = viewportWidth >= 520;
 
   const [step, setStep] = useState<AuthStep>(() => {
-    if (mode === 'signup') return 'role';
-    if (mode === 'buyer' || mode === 'provider') return 'signup';
+    if (resolvedMode === 'signup') return 'role';
+    if (resolvedMode === 'buyer' || resolvedMode === 'provider') return 'signup';
     return 'login';
   });
   const [selectedRole, setSelectedRole] = useState<AppRole>(() =>
-    mode === 'provider' ? 'seller' : 'buyer'
+    resolvedMode === 'provider' ? 'seller' : 'buyer'
   );
 
-  // Shared & Sign-Up form fields
+  // Shared & Sign-Up form fields (always blank by default)
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -219,31 +222,78 @@ export default function AuthScreen() {
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showVerifiedNotice, setShowVerifiedNotice] = useState(isVerifiedRedirect);
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [hoveredCard, setHoveredCard] = useState<AppRole | null>(null);
 
+  const loginEmailRef = useRef<any>(null);
+  const loginPasswordRef = useRef<any>(null);
   const isRoutingRef = useRef(false);
   const postAuthHomeRoute = Platform.OS === 'web' ? '/(tabs)/search' : '/(tabs)';
 
-  // Sync step when navigated via /auth?mode=signup or /auth
+  const resetLoginInputs = useCallback(() => {
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+    setErrorMsg('');
+    if (Platform.OS === 'web') {
+      if (loginEmailRef.current && 'value' in loginEmailRef.current) {
+        loginEmailRef.current.value = '';
+      }
+      if (loginPasswordRef.current && 'value' in loginPasswordRef.current) {
+        loginPasswordRef.current.value = '';
+      }
+    }
+  }, []);
+
+  const unlockWebInput = (el: any) => {
+    if (Platform.OS === 'web' && typeof el?.removeAttribute === 'function') {
+      el.removeAttribute('readonly');
+    }
+  };
+
+  // Block aggressive browser password-manager autofill on Web until the user clicks/focuses the field
   useEffect(() => {
-    if (mode === 'signup') {
+    if (Platform.OS !== 'web' || step !== 'login') return;
+    const applyAntiAutofill = (el: any, fieldName: string, autoCompleteVal: string) => {
+      if (!el || typeof el.setAttribute !== 'function') return;
+      el.setAttribute('name', fieldName);
+      el.setAttribute('autocomplete', autoCompleteVal);
+      el.setAttribute('readonly', 'readonly');
+      el.setAttribute('data-lpignore', 'true');
+      el.setAttribute('data-1p-ignore', 'true');
+      el.setAttribute('data-form-type', 'other');
+    };
+    const raf = requestAnimationFrame(() => {
+      applyAntiAutofill(loginEmailRef.current, 'five_min_email_entry', 'off');
+      applyAntiAutofill(loginPasswordRef.current, 'five_min_pass_entry', 'new-password');
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [step, isVerifiedRedirect]);
+
+  // Sync step when navigated via /auth?mode=signup, /auth?verified=1, or /auth
+  useEffect(() => {
+    if (resolvedMode === 'signup') {
       setStep('role');
+      setShowVerifiedNotice(false);
       setErrorMsg('');
-    } else if (mode === 'buyer') {
+    } else if (resolvedMode === 'buyer') {
       setSelectedRole('buyer');
       setStep('signup');
+      setShowVerifiedNotice(false);
       setErrorMsg('');
-    } else if (mode === 'provider') {
+    } else if (resolvedMode === 'provider') {
       setSelectedRole('seller');
       setStep('signup');
+      setShowVerifiedNotice(false);
       setErrorMsg('');
-    } else if (mode === 'login') {
+    } else if (resolvedMode === 'login' || isVerifiedRedirect) {
       setStep('login');
-      setErrorMsg('');
+      setShowVerifiedNotice(isVerifiedRedirect);
+      resetLoginInputs();
     }
-  }, [mode]);
+  }, [resolvedMode, isVerifiedRedirect, resetLoginInputs]);
 
   // Countdown timer for resending verification email
   useEffect(() => {
@@ -254,80 +304,87 @@ export default function AuthScreen() {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  // Sync basic profile fields (only when empty) & route Buyer -> Home, Provider -> Profile Onboarding
+  // Sync basic profile fields (isolated so DB issues never block routing) & route Buyer -> Home, Provider -> Onboarding
   const routeAfterAuth = useCallback(
     async (user: any, fallbackRole?: AppRole) => {
       if (!user?.id || isRoutingRef.current) return;
       isRoutingRef.current = true;
 
       try {
-        const meta = user.user_metadata || {};
-        const resolvedRole: AppRole =
-          meta.signup_role === 'seller' || (!meta.signup_role && fallbackRole === 'seller')
-            ? 'seller'
-            : 'buyer';
+        // Fetch fresh user metadata from Supabase so signup_role & onboarding status are never stale
+        let activeUser = user;
+        try {
+          const { data: freshRes } = await supabase.auth.getUser();
+          if (freshRes?.user?.id === user.id) {
+            activeUser = freshRes.user;
+          }
+        } catch {}
+
+        const meta = activeUser.user_metadata || {};
+        const rawRole = String(meta.signup_role || '').toLowerCase();
+        const isProvider =
+          rawRole === 'seller' ||
+          rawRole === 'provider' ||
+          (!rawRole && fallbackRole === 'seller');
+        const resolvedRole: AppRole = isProvider ? 'seller' : 'buyer';
 
         ensureCatDoesStore().setRole(resolvedRole);
 
-        // Read existing profile row safely
-        const { data: existingProfile } = await supabase
-          .from('profiles')
-          .select('id, full_name, display_name, country, title, primary_category')
-          .eq('id', user.id)
-          .maybeSingle();
-
-        const metaFullName = (
-          meta.full_name ||
-          [meta.first_name, meta.last_name].filter(Boolean).join(' ')
-        ).trim();
-        const metaCountry = (meta.country || '').trim();
-
-        if (!existingProfile) {
-          await supabase
+        let existingProfile: any = null;
+        try {
+          const { data: profData } = await supabase
             .from('profiles')
-            .insert([
+            .select('id, full_name, display_name, country, title, primary_category')
+            .eq('id', activeUser.id)
+            .maybeSingle();
+          existingProfile = profData || null;
+
+          const metaFullName = String(
+            meta.full_name ||
+              [meta.first_name, meta.last_name].filter(Boolean).join(' ')
+          ).trim();
+          const metaCountry = String(meta.country || '').trim();
+
+          if (!existingProfile) {
+            await supabase.from('profiles').insert([
               {
-                id: user.id,
+                id: activeUser.id,
                 full_name: metaFullName || undefined,
                 display_name: metaFullName || undefined,
                 country: metaCountry || 'Malaysia',
               },
-            ])
-            .then(() => {})
-            .catch(() => {});
-        } else {
-          const patch: Record<string, any> = {};
-          if (!existingProfile.full_name && metaFullName) patch.full_name = metaFullName;
-          if (!existingProfile.display_name && metaFullName) patch.display_name = metaFullName;
-          if (!existingProfile.country && metaCountry) patch.country = metaCountry;
-          if (Object.keys(patch).length > 0) {
-            await supabase
-              .from('profiles')
-              .update(patch)
-              .eq('id', user.id)
-              .then(() => {})
-              .catch(() => {});
+            ]);
+          } else {
+            const patch: Record<string, any> = {};
+            if (!existingProfile.full_name && metaFullName) patch.full_name = metaFullName;
+            if (!existingProfile.display_name && metaFullName) patch.display_name = metaFullName;
+            if (!existingProfile.country && metaCountry) patch.country = metaCountry;
+            if (Object.keys(patch).length > 0) {
+              await supabase.from('profiles').update(patch).eq('id', activeUser.id);
+            }
           }
+        } catch (profileErr) {
+          console.warn('Profile sync skipped:', profileErr);
         }
 
-        if (resolvedRole === 'seller') {
-          const alreadyDone =
-            meta.provider_onboarding_done === true ||
-            Boolean(existingProfile?.title && existingProfile?.primary_category);
-          if (!alreadyDone) {
-            router.replace({
-              pathname: '/become-seller',
-              params: { onboarding: '1' },
-            } as any);
+        if (isProvider) {
+          const hasExplicitDone = meta.provider_onboarding_done === true;
+          const hasExplicitPending = meta.provider_onboarding_done === false;
+          const hasFilledLegacyProfile = Boolean(
+            String(existingProfile?.title || '').trim() &&
+              String(existingProfile?.primary_category || '').trim()
+          );
+
+          if (!hasExplicitDone && (hasExplicitPending || !hasFilledLegacyProfile)) {
+            router.replace('/become-seller?onboarding=1' as any);
             return;
           }
         }
 
         router.replace(postAuthHomeRoute as any);
       } catch {
-        router.replace(postAuthHomeRoute as any);
-      } finally {
         isRoutingRef.current = false;
+        router.replace(postAuthHomeRoute as any);
       }
     },
     [postAuthHomeRoute]
@@ -490,6 +547,12 @@ export default function AuthScreen() {
     }
   };
 
+  const handleGoToLogin = () => {
+    setShowVerifiedNotice(false);
+    resetLoginInputs();
+    setStep('login');
+  };
+
   const handleGoBrandHome = () => {
     router.replace((Platform.OS === 'web' ? '/' : '/(tabs)') as any);
   };
@@ -645,10 +708,7 @@ export default function AuthScreen() {
               <Text style={styles.bottomSwitchMuted}>Already have an account? </Text>
               <TouchableOpacity
                 activeOpacity={0.75}
-                onPress={() => {
-                  setErrorMsg('');
-                  setStep('login');
-                }}
+                onPress={handleGoToLogin}
                 style={webStyle({ cursor: 'pointer' })}
               >
                 <Text style={styles.bottomSwitchLink}>Log in</Text>
@@ -707,6 +767,7 @@ export default function AuthScreen() {
                 placeholderTextColor="#9CA3AF"
                 autoCapitalize="none"
                 keyboardType="email-address"
+                autoComplete="email"
               />
             </View>
 
@@ -722,6 +783,8 @@ export default function AuthScreen() {
                   placeholderTextColor="#9CA3AF"
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoComplete="new-password"
+                  textContentType="newPassword"
                   returnKeyType="done"
                 />
                 <TouchableOpacity
@@ -846,10 +909,7 @@ export default function AuthScreen() {
               <Text style={styles.bottomSwitchMuted}>Already have an account? </Text>
               <TouchableOpacity
                 activeOpacity={0.75}
-                onPress={() => {
-                  setErrorMsg('');
-                  setStep('login');
-                }}
+                onPress={handleGoToLogin}
                 style={webStyle({ cursor: 'pointer' })}
               >
                 <Text style={styles.bottomSwitchLink}>Log in</Text>
@@ -896,10 +956,7 @@ export default function AuthScreen() {
 
             <TouchableOpacity
               activeOpacity={0.75}
-              onPress={() => {
-                setErrorMsg('');
-                setStep('login');
-              }}
+              onPress={handleGoToLogin}
               style={[{ marginTop: 18 }, webStyle({ cursor: 'pointer' })]}
             >
               <Text style={styles.bottomSwitchLink}>Go to Log in</Text>
@@ -907,11 +964,19 @@ export default function AuthScreen() {
           </View>
         )}
 
-        {/* LOGIN VIEW */}
+        {/* LOGIN VIEW (Blank by default; prevents browser autofill on load) */}
         {step === 'login' && (
           <View style={styles.loginCard}>
             <Text style={styles.loginHeading}>Log in to 5minute</Text>
             <Text style={styles.loginSub}>Welcome back. Enter your email and password.</Text>
+
+            {showVerifiedNotice && !errorMsg ? (
+              <View style={styles.successBox}>
+                <Text style={styles.successTxt}>
+                  ✓ Email verified! Please enter your email and password to continue.
+                </Text>
+              </View>
+            ) : null}
 
             {errorMsg ? (
               <View style={styles.errorBox}>
@@ -922,13 +987,23 @@ export default function AuthScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.label}>Email address</Text>
               <TextInput
+                ref={loginEmailRef}
+                key={isVerifiedRedirect ? 'login_email_verified' : 'login_email_default'}
                 style={styles.input}
                 placeholder="name@example.com"
                 placeholderTextColor="#9CA3AF"
                 value={email}
                 onChangeText={setEmail}
+                onFocus={() => unlockWebInput(loginEmailRef.current)}
                 autoCapitalize="none"
+                autoCorrect={false}
                 keyboardType="email-address"
+                autoComplete="off"
+                textContentType="none"
+                importantForAutofill="no"
+                {...(Platform.OS === 'web'
+                  ? ({ onPointerDown: () => unlockWebInput(loginEmailRef.current) } as any)
+                  : {})}
               />
             </View>
 
@@ -936,15 +1011,25 @@ export default function AuthScreen() {
               <Text style={styles.label}>Password</Text>
               <View style={styles.passwordWrap}>
                 <TextInput
+                  ref={loginPasswordRef}
+                  key={isVerifiedRedirect ? 'login_pw_verified' : 'login_pw_default'}
                   style={styles.passwordInput}
                   placeholder="••••••••"
                   placeholderTextColor="#9CA3AF"
                   secureTextEntry={!showPassword}
                   value={password}
                   onChangeText={setPassword}
+                  onFocus={() => unlockWebInput(loginPasswordRef.current)}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  textContentType="none"
+                  importantForAutofill="no"
                   returnKeyType="go"
                   onSubmitEditing={handleLogin}
+                  {...(Platform.OS === 'web'
+                    ? ({ onPointerDown: () => unlockWebInput(loginPasswordRef.current) } as any)
+                    : {})}
                 />
                 <TouchableOpacity
                   activeOpacity={0.7}
@@ -979,7 +1064,8 @@ export default function AuthScreen() {
               <TouchableOpacity
                 activeOpacity={0.75}
                 onPress={() => {
-                  setErrorMsg('');
+                  setShowVerifiedNotice(false);
+                  resetLoginInputs();
                   setStep('role');
                 }}
                 style={webStyle({ cursor: 'pointer' })}
@@ -1337,6 +1423,23 @@ const styles = StyleSheet.create({
     color: '#18181B',
   },
 
+  successBox: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 18,
+  },
+  successTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#065F46',
+    lineHeight: 18,
+  },
+
   errorBox: {
     backgroundColor: '#FFF1F2',
     borderWidth: 1,
@@ -1378,7 +1481,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignItems: 'center',
-    textAlign: 'center',
   },
   verifyIconCircle: {
     width: 82,
