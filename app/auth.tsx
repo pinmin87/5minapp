@@ -1,9 +1,26 @@
-// app/auth.tsx
+// app/auth.tsx (Direct Web Redirect to /(tabs)/search After Sign In / Instant Sign Up + Web Alert Fallback + Preserved Native Flow)
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-// 🔌 引入我们的 Supabase 基站
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { supabase } from '../lib/supabase';
+
+const showAlert = (title: string, message: string) => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+};
 
 export default function AuthScreen() {
   const [email, setEmail] = useState('');
@@ -11,34 +28,45 @@ export default function AuthScreen() {
   const [loading, setLoading] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
 
+  const postAuthRoute = Platform.OS === 'web' ? '/(tabs)/search' : '/(tabs)';
+
   const handleAuthAction = async () => {
-    if (!email || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      showAlert('Error', 'Please fill in all fields');
       return;
     }
 
     setLoading(true);
-    Keyboard.dismiss(); // 自动收起手机键盘
+    Keyboard.dismiss();
 
     try {
       if (isSignUp) {
-        const { error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password });
         if (error) throw error;
-        Alert.alert('Success', 'Registration successful! Please sign in.');
+
+        if (data?.session) {
+          router.replace(postAuthRoute as any);
+          return;
+        }
+
+        showAlert('Success', 'Registration successful! Please sign in.');
         setIsSignUp(false);
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
         if (error) throw error;
-        
-        // 🎯 核心修复：等确切拿到 session 登录态后，再执行丝滑重置路由，直接杀回 Tabs 首页
+
         if (data?.session) {
-          router.replace('/(tabs)');
-        } else {
-          if (router.canGoBack()) router.back();
+          router.replace(postAuthRoute as any);
+        } else if (router.canGoBack()) {
+          router.back();
         }
       }
     } catch (error: any) {
-      Alert.alert('Authentication Error', error.message || 'Action failed');
+      showAlert('Authentication Error', error.message || 'Action failed');
     } finally {
       setLoading(false);
     }
@@ -76,12 +104,12 @@ export default function AuthScreen() {
             onChangeText={setPassword}
             autoCapitalize="none"
             returnKeyType="go"
-            onSubmitEditing={handleAuthAction} // 🎯 回车直接执行登录
+            onSubmitEditing={handleAuthAction}
           />
         </View>
 
-        <TouchableOpacity 
-          style={styles.primaryBtn} 
+        <TouchableOpacity
+          style={styles.primaryBtn}
           onPress={handleAuthAction}
           activeOpacity={0.8}
           disabled={loading}
@@ -95,8 +123,8 @@ export default function AuthScreen() {
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity 
-          style={styles.toggleBtn} 
+        <TouchableOpacity
+          style={styles.toggleBtn}
           onPress={() => setIsSignUp(!isSignUp)}
         >
           <Text style={styles.toggleText}>
@@ -110,14 +138,32 @@ export default function AuthScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F7F9FC', justifyContent: 'center', padding: 24 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 24, borderWidth: 1, borderColor: '#E2E8F0' },
+  card: {
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
   logoText: { fontSize: 28, fontWeight: '900', color: '#111111', textAlign: 'center', marginBottom: 4 },
   subtitle: { fontSize: 14, color: '#666666', textAlign: 'center', marginBottom: 32 },
   inputGroup: { marginBottom: 20 },
   label: { fontSize: 13, fontWeight: '700', color: '#111111', marginBottom: 8 },
-  input: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: '#111111' },
+  input: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: '#111111',
+  },
   primaryBtn: { backgroundColor: '#FFD100', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginTop: 12 },
   primaryBtnText: { fontSize: 16, fontWeight: '800', color: '#111111' },
   toggleBtn: { marginTop: 20, alignItems: 'center' },
-  toggleText: { fontSize: 13, color: '#666666', fontWeight: '600' }
+  toggleText: { fontSize: 13, color: '#666666', fontWeight: '600' },
 });
