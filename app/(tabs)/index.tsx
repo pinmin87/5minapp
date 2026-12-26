@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Dynamic Home Hero Video via platform_settings + Local Cache + Upwork Web Typography & UI/UX — Web Header -> Video Hero Banner -> Featured Local Providers -> 15 Categories Grid -> How It Works -> Subscription Plans -> Pro Providers -> Web-Only 4-Column Footer)
+// app/(tabs)/index.tsx (Dynamic Home Hero Video via platform_settings — Pure Auto-Loop Muted Background Video without Controls + Local Cache + Upwork Web Typography & UI/UX)
 import { router, useFocusEffect } from 'expo-router';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -241,36 +241,7 @@ function ArrowRightIcon({ color = '#18181B', size = 16 }: { color?: string; size
   );
 }
 
-function VolumeIcon({ muted, color = '#FFFFFF', size = 15 }: { muted: boolean; color?: string; size?: number }) {
-  if (Platform.OS !== 'web') return null;
-  return createElement(
-    'svg' as any,
-    {
-      width: size,
-      height: size,
-      viewBox: '0 0 24 24',
-      fill: 'none',
-      stroke: color,
-      strokeWidth: 1.8,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-      style: { display: 'block', flexShrink: 0 },
-    },
-    muted
-      ? [
-          createElement('path' as any, { key: '1', d: 'M11 5L6 9H2v6h4l5 4V5z' }),
-          createElement('path' as any, { key: '2', d: 'M22 9l-6 6' }),
-          createElement('path' as any, { key: '3', d: 'M16 9l6 6' }),
-        ]
-      : [
-          createElement('path' as any, { key: '1', d: 'M11 5L6 9H2v6h4l5 4V5z' }),
-          createElement('path' as any, { key: '2', d: 'M15.5 8.5a5 5 0 0 1 0 7' }),
-          createElement('path' as any, { key: '3', d: 'M19 5a10 10 0 0 1 0 14' }),
-        ]
-  );
-}
-
-// Upwork-style Home Video Hero Banner (frosted Hire | Work toggle + headline + subtitle + glowing pill CTA)
+// Upwork-style Home Video Hero Banner (frosted Hire | Work toggle + headline + subtitle + glowing pill CTA, pure auto-looping muted video)
 function HomeVideoHeroBanner({
   isDark,
   containerMaxWidth,
@@ -285,8 +256,6 @@ function HomeVideoHeroBanner({
   const { width: rawWidth } = useWindowDimensions();
   const [measuredOuterWidth, setMeasuredOuterWidth] = useState(0);
   const [mode, setMode] = useState<HeroVideoMode>('hire');
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [isMuted, setIsMuted] = useState(true);
   const [videoFailed, setVideoFailed] = useState(false);
   const [ctaHovered, setCtaHovered] = useState(false);
   const videoRef = useRef<any>(null);
@@ -308,48 +277,45 @@ function HomeVideoHeroBanner({
 
   useEffect(() => {
     setVideoFailed(false);
-    if (cleanVideoUrl) {
-      setIsPlaying(true);
-    }
   }, [cleanVideoUrl]);
 
-  // Ensure muted DOM property is set before autoplay on Safari / Chrome
+  // Enforce silent autoplay loop and resume automatically when returning to the browser tab
   useEffect(() => {
     if (!hasWebVideo || !videoRef.current) return;
     const el = videoRef.current;
-    el.muted = isMuted;
-    if (isPlaying && typeof el.play === 'function') {
-      el.play().catch(() => {
-        setIsPlaying(false);
-      });
-    } else if (!isPlaying && typeof el.pause === 'function') {
-      el.pause();
+
+    const startPlayback = () => {
+      try {
+        el.muted = true;
+        el.defaultMuted = true;
+        el.loop = true;
+        el.playsInline = true;
+        if (typeof el.play === 'function') {
+          el.play().catch(() => {});
+        }
+      } catch {}
+    };
+
+    startPlayback();
+
+    if (typeof document !== 'undefined') {
+      const handleVisibilityChange = () => {
+        if (!document.hidden && el.paused) {
+          startPlayback();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      };
     }
-  }, [hasWebVideo, isPlaying, isMuted, cleanVideoUrl]);
+  }, [hasWebVideo, cleanVideoUrl]);
 
   const handleOuterLayout = (e: any) => {
     const w = Math.round(e?.nativeEvent?.layout?.width || 0);
     if (w > 0 && Math.abs(w - measuredOuterWidth) > 1) {
       setMeasuredOuterWidth(w);
     }
-  };
-
-  const handleTogglePlay = () => {
-    if (!videoRef.current) return;
-    const next = !isPlaying;
-    setIsPlaying(next);
-    if (next) {
-      videoRef.current.play?.().catch(() => setIsPlaying(false));
-    } else {
-      videoRef.current.pause?.();
-    }
-  };
-
-  const handleToggleMute = () => {
-    if (!videoRef.current) return;
-    const next = !isMuted;
-    videoRef.current.muted = next;
-    setIsMuted(next);
   };
 
   return (
@@ -392,7 +358,17 @@ function HomeVideoHeroBanner({
             muted: true,
             loop: true,
             playsInline: true,
-            preload: 'metadata',
+            controls: false,
+            disablePictureInPicture: true,
+            controlsList: 'nodownload noplaybackrate noremoteplayback',
+            preload: 'auto',
+            onEnded: (e: any) => {
+              const target = e?.currentTarget;
+              if (target) {
+                target.currentTime = 0;
+                target.play?.().catch(() => {});
+              }
+            },
             onError: () => setVideoFailed(true),
             style: {
               position: 'absolute',
@@ -559,49 +535,6 @@ function HomeVideoHeroBanner({
             <ArrowRightIcon color="#18181B" size={16} />
           </TouchableOpacity>
         </View>
-
-        {/* Subtle Bottom-Right Video Playback Controls (Web only when video is active) */}
-        {hasWebVideo && (
-          <View style={[styles.heroVidControls, isWide && { right: 24, bottom: 22 }]}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={isPlaying ? 'Pause background video' : 'Play background video'}
-              onPress={handleTogglePlay}
-              style={[
-                styles.heroVidCtrlBtn,
-                Platform.OS === 'web'
-                  ? ({
-                      cursor: 'pointer',
-                      backdropFilter: 'blur(10px)',
-                      WebkitBackdropFilter: 'blur(10px)',
-                    } as any)
-                  : null,
-              ]}
-            >
-              <Text style={styles.heroVidCtrlTxt}>{isPlaying ? '❚❚' : '▶'}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={isMuted ? 'Unmute background video' : 'Mute background video'}
-              onPress={handleToggleMute}
-              style={[
-                styles.heroVidCtrlBtn,
-                Platform.OS === 'web'
-                  ? ({
-                      cursor: 'pointer',
-                      backdropFilter: 'blur(10px)',
-                      WebkitBackdropFilter: 'blur(10px)',
-                    } as any)
-                  : null,
-              ]}
-            >
-              <VolumeIcon muted={isMuted} color="#FFFFFF" size={15} />
-            </TouchableOpacity>
-          </View>
-        )}
       </View>
     </View>
   );
@@ -2293,32 +2226,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#18181B',
     letterSpacing: -0.1,
-  },
-  heroVidControls: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    zIndex: 4,
-  },
-  heroVidCtrlBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(18, 18, 22, 0.62)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroVidCtrlTxt: {
-    fontFamily: FONT_SANS,
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
   },
 
   // Web-Only Top-Right Controls (Upwork style)
