@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Dynamic App Logo in Desktop Sidebar + Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus with Profile Sign Out + Mobile/Tablet/Native Preserved)
+// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Removed Duplicate My Orders from Buyer Flyout + Dynamic App Logo in Desktop Sidebar + Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus with Profile Sign Out + Mobile/Tablet/Native Preserved)
 import { router, Tabs, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -179,7 +179,6 @@ const getFlyoutEntries = (
       return [
         { type: 'item', id: 'post_job', label: 'Post a Job', onPress: () => onNavigate(() => router.push('/post-brief')) },
         { type: 'item', id: 'all_jobs', label: 'All Jobs', onPress: () => pushHubView('/(tabs)/workspace', 'all_jobs') },
-        { type: 'item', id: 'my_orders', label: 'My Orders', onPress: () => onNavigate(() => router.push('/(tabs)/orders')) },
         { type: 'item', id: 'saved', label: 'Saved', onPress: () => onNavigate(() => router.push('/saved')) },
         { type: 'divider', id: 'div_buyer_role' },
         { type: 'item', id: 'switch_provider', label: 'Switch to Provider', isRoleSwitch: true, onPress: () => onSwitchRole('seller') },

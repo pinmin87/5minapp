@@ -1,4 +1,4 @@
-// app/(tabs)/two.tsx (Shared AccountHubScreen: Buyer Avatar Upload + Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch strictly isolates Buyer vs Provider across Role Tab & Profile Tab + Mobile/Tablet/Native Completely Unchanged)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Removed Duplicate My Orders + Upwork-Style All Jobs & Invite Providers + Buyer Avatar Upload + Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch Buyer/Provider Split)
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -87,13 +87,43 @@ const MOCK_INVOICES = [
 ];
 
 const MOCK_ALL_JOBS_TESTING = [
-  { id: 'job-001', title: 'Home Aircond Chemical Cleaning (3 Units)', jobType: 'One-time', budgetPrefs: { type: 'Fixed price', fixed: '360', date: '18 Dec 2026' }, created_at: '2026-12-01T12:00:00Z' },
-  { id: 'job-002', title: '3-Ton Lorry House Moving Service', jobType: 'One-time', budgetPrefs: { type: 'Fixed price', fixed: '650', date: '25 Dec 2026' }, created_at: '2026-12-02T12:00:00Z' },
-  { id: 'job-003', title: 'Ongoing Social Media Management (TikTok & IG)', jobType: 'Ongoing', budgetPrefs: { type: 'Hourly rate', hourlyFrom: '25', hourlyTo: '50', date: 'Flexible' }, created_at: '2026-12-03T12:00:00Z' },
+  {
+    id: 'job-001',
+    title: 'Home Aircond Chemical Cleaning (3 Units)',
+    category: 'Home Services & Cleaning',
+    location: 'Johor Bahru, Johor',
+    status: 'open',
+    offersCount: 2,
+    jobType: 'One-time',
+    budgetPrefs: { type: 'Fixed price', fixed: '360', date: '18 Dec 2026' },
+    created_at: '2026-12-01T12:00:00Z',
+  },
+  {
+    id: 'job-002',
+    title: '3-Ton Lorry House Moving Service',
+    category: 'Moving & Logistics',
+    location: 'Skudai, Johor',
+    status: 'open',
+    offersCount: 0,
+    jobType: 'One-time',
+    budgetPrefs: { type: 'Fixed price', fixed: '650', date: '25 Dec 2026' },
+    created_at: '2026-12-02T12:00:00Z',
+  },
+  {
+    id: 'job-003',
+    title: 'Ongoing Social Media Management (TikTok & IG)',
+    category: 'Design, Marketing & Creative',
+    location: 'Remote / Malaysia',
+    status: 'open',
+    offersCount: 1,
+    jobType: 'Ongoing',
+    budgetPrefs: { type: 'Hourly rate', hourlyFrom: '25', hourlyTo: '50', date: 'Flexible' },
+    created_at: '2026-12-03T12:00:00Z',
+  },
 ];
 
 const MOCK_SELLERS = [
-  { id: '1', logo: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=100&q=80', name: 'MASTER COOL AIRCOND', level: 'Level 2 ◆◆◆', rating: '4.9', reviews: '325', type: 'Pro Team', est: '2019', location: 'Johor Bahru, Malaysia', team: [{ name: 'Tan K.W.', role: 'Lead Technician', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=50&q=80' }], tags: ['Chemical Cleaning', 'Aircond Repair', 'Gas Refill', '+5'], portfolio: ['https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 120/unit', responsive: true },
+  { id: '1', logo: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=100&q=80', name: 'MASTER COOL AIRCOND', level: 'Level 2', rating: '4.9', reviews: '325', type: 'Pro Team', est: '2019', location: 'Johor Bahru, Malaysia', team: [{ name: 'Tan K.W.', role: 'Lead Technician', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=50&q=80' }], tags: ['Chemical Cleaning', 'Aircond Repair', 'Gas Refill', '+5'], portfolio: ['https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 120/unit', responsive: true },
   { id: '2', logo: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=100&q=80', name: 'JDI DIGITAL STUDIO', vetted: true, rating: '4.8', reviews: '187', type: 'Agency', est: '2017', location: 'Kuala Lumpur, Malaysia', team: [{ name: 'Jigar', role: 'Founder', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=50&q=80' }], tags: ['Offers hourly rates', 'Website Development', 'Logo Design', '+12'], portfolio: ['https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=300&q=80'], price: 'From MYR 680/project', responsive: true },
 ];
 
@@ -103,6 +133,20 @@ const formatDate = (ds: string) => {
   if (!ds) return '';
   const d = new Date(ds);
   return `${d.toLocaleDateString('en-GB')} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+const formatShortDate = (ds: string) => {
+  if (!ds) return '';
+  const d = new Date(ds);
+  if (Number.isNaN(d.getTime())) return ds;
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatJobBudget = (job: any) => {
+  if (job?.budgetPrefs?.type === 'Fixed price') {
+    return `Up to MYR ${job?.budgetPrefs?.fixed || 0}`;
+  }
+  return `MYR ${job?.budgetPrefs?.hourlyFrom || 0} – ${job?.budgetPrefs?.hourlyTo || 0}/hr`;
 };
 
 const parseJsonArray = (val: any) => {
@@ -500,137 +544,576 @@ const CustomCheckbox = ({ value, onValueChange }: any) => (
   </TouchableOpacity>
 );
 
-const InviteSellersLocal = ({ jobData, setActiveView, showCustomAlert }: any) => {
+// Upwork-style responsive Invite Providers view with full dark/light theme support
+const InviteSellersLocal = ({ jobData, setActiveView, showCustomAlert, colors, isDark }: any) => {
+  const { width } = useWindowDimensions();
+  const isSplit = width >= 860;
   const [activeTab, setActiveTab] = useState<'invite' | 'offers'>('invite');
   const [invitedSellers, setInvitedSellers] = useState<string[]>([]);
 
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const cardBg = isDark ? colors.surface : '#FFFFFF';
+  const cardBorder = isDark ? colors.border : '#E5E7EB';
+  const subtleBg = isDark ? colors.surfaceMuted : '#F7F7F8';
+  const activeUnderline = isDark ? '#FDCB02' : '#18181B';
+
   const handleSendInviteLocal = (seller: any) => {
-    setInvitedSellers([...invitedSellers, seller.id]);
+    if (invitedSellers.includes(seller.id)) return;
+    setInvitedSellers((prev) => [...prev, seller.id]);
     showCustomAlert('Invitation Sent', `You have invited ${seller.name} to quote for this job.`, true);
   };
 
-  let budgetDisplay = '';
-  if (jobData?.budgetPrefs?.type === 'Fixed price') {
-    budgetDisplay = `Up to MYR ${jobData?.budgetPrefs?.fixed || 360}`;
-  } else {
-    budgetDisplay = `MYR ${jobData?.budgetPrefs?.hourlyFrom || 0} - ${jobData?.budgetPrefs?.hourlyTo || 0}/hr`;
-  }
+  const budgetDisplay = formatJobBudget(jobData);
+  const offersCount = Number(jobData?.offersCount) || 0;
 
   return (
-    <View style={styles.flexScroll}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('all_jobs')}>
-        <Text style={styles.innerBackTxt}>← Back to All Jobs</Text>
+    <ScrollView
+      style={styles.flexScroll}
+      contentContainerStyle={styles.scrollSettings}
+      showsVerticalScrollIndicator={false}
+    >
+      <TouchableOpacity
+        activeOpacity={0.7}
+        style={[styles.innerBackBtn, { borderBottomColor: hairline }, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+        onPress={() => setActiveView('all_jobs')}
+      >
+        <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to All Jobs</Text>
       </TouchableOpacity>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={styles.inviteContainerWrapper}>
-          <View style={styles.sidebar}>
-            <View style={styles.sidebarTitleRow}>
-              <Text style={styles.sidebarTitle}>{jobData?.title || 'Home Aircond Chemical Cleaning'}</Text>
-            </View>
-            <View style={styles.statusTagLocal}>
-              <Text style={styles.statusTagTxtLocal}>OPEN FOR QUOTES</Text>
-            </View>
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{jobData?.jobType || 'One-time'} task</Text>
-              <Text style={styles.sidebarMetaLabel}>Work type</Text>
-            </View>
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{budgetDisplay}</Text>
-              <Text style={styles.sidebarMetaLabel}>Budget</Text>
-            </View>
-            <View style={styles.sidebarMetaBlock}>
-              <Text style={styles.sidebarMetaVal}>{jobData?.budgetPrefs?.date || 'Flexible'}</Text>
-              <Text style={styles.sidebarMetaLabel}>Delivery timeline</Text>
-            </View>
+
+      <View style={[styles.inviteLayout, isSplit && styles.inviteLayoutSplit]}>
+        {/* Left Job Summary Panel */}
+        <View
+          style={[
+            styles.inviteSummaryCard,
+            isSplit && styles.inviteSummaryCardSplit,
+            { backgroundColor: subtleBg, borderColor: cardBorder },
+          ]}
+        >
+          <View
+            style={[
+              styles.jobStatusPill,
+              {
+                backgroundColor: isDark ? 'rgba(34, 197, 94, 0.14)' : '#ECFDF5',
+                borderColor: isDark ? 'rgba(34, 197, 94, 0.32)' : '#BBF7D0',
+                alignSelf: 'flex-start',
+                marginBottom: 12,
+              },
+            ]}
+          >
+            <Text style={[styles.jobStatusPillTxt, { color: isDark ? '#4ADE80' : '#15803D' }]}>
+              OPEN FOR QUOTES
+            </Text>
           </View>
 
-          <View style={styles.mainArea}>
-            <View style={styles.tabsHeader}>
-              <TouchableOpacity
-                style={[styles.tabItem, activeTab === 'invite' && styles.tabItemActive]}
-                onPress={() => setActiveTab('invite')}
-              >
-                <Text style={[styles.tabTxt, activeTab === 'invite' && styles.tabTxtActive]}>Invite providers</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tabItem, activeTab === 'offers' && styles.tabItemActive]}
-                onPress={() => setActiveTab('offers')}
-              >
-                <Text style={[styles.tabTxt, activeTab === 'offers' && styles.tabTxtActive]}>Offers</Text>
-              </TouchableOpacity>
+          <Text style={[styles.inviteSummaryTitle, { color: primaryText }]}>
+            {jobData?.title || 'Home Aircond Chemical Cleaning'}
+          </Text>
+
+          {jobData?.category ? (
+            <Text style={[styles.inviteSummaryCat, { color: secondaryText }]}>
+              {jobData.category}
+            </Text>
+          ) : null}
+
+          <View style={[styles.inviteSummaryDivider, { backgroundColor: hairline }]} />
+
+          <View style={styles.inviteMetaList}>
+            <View style={styles.inviteMetaItem}>
+              <Text style={[styles.inviteMetaLabel, { color: secondaryText }]}>Work type</Text>
+              <Text style={[styles.inviteMetaVal, { color: primaryText }]}>
+                {jobData?.jobType || 'One-time'} task
+              </Text>
             </View>
-            {activeTab === 'invite' ? (
-              <ScrollView style={{ flex: 1, backgroundColor: '#F8FAFC' }} contentContainerStyle={{ padding: 24, paddingBottom: 150 }}>
-                <Text style={{ fontSize: 14, color: '#475569', marginBottom: 20 }}>
-                  Found {MOCK_SELLERS.length} verified providers
+            <View style={styles.inviteMetaItem}>
+              <Text style={[styles.inviteMetaLabel, { color: secondaryText }]}>Budget</Text>
+              <Text style={[styles.inviteMetaVal, { color: primaryText, fontVariant: ['tabular-nums'] }]}>
+                {budgetDisplay}
+              </Text>
+            </View>
+            <View style={styles.inviteMetaItem}>
+              <Text style={[styles.inviteMetaLabel, { color: secondaryText }]}>Delivery timeline</Text>
+              <Text style={[styles.inviteMetaVal, { color: primaryText }]}>
+                {jobData?.budgetPrefs?.date || 'Flexible'}
+              </Text>
+            </View>
+            {jobData?.location ? (
+              <View style={styles.inviteMetaItem}>
+                <Text style={[styles.inviteMetaLabel, { color: secondaryText }]}>Location</Text>
+                <Text style={[styles.inviteMetaVal, { color: primaryText }]}>
+                  {jobData.location}
                 </Text>
-                {MOCK_SELLERS.map((sl) => (
-                  <View key={sl.id} style={styles.flCard}>
-                    <View style={styles.flHeader}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                        <Image source={{ uri: sl.logo }} style={styles.flLogo} />
-                        <View style={{ marginLeft: 15 }}>
-                          <Text style={{ fontSize: 16, fontWeight: '700', color: '#222325' }}>{sl.name}</Text>
-                          <Text style={{ fontSize: 12, color: '#62646A', marginTop: 2 }}>
-                            ⭐ {sl.rating} ({sl.reviews}) · {sl.location}
-                          </Text>
-                        </View>
-                      </View>
-                      <TouchableOpacity
-                        style={[styles.flSendBtn, invitedSellers.includes(sl.id) && { backgroundColor: '#E2E8F0' }]}
-                        onPress={() => (invitedSellers.includes(sl.id) ? null : handleSendInviteLocal(sl))}
-                      >
-                        <Text style={[styles.flSendBtnTxt, invitedSellers.includes(sl.id) && { color: '#64748B' }]}>
-                          {invitedSellers.includes(sl.id) ? 'Invitation sent' : 'Send invitation'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-              </ScrollView>
-            ) : (
-              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <Text style={{ color: '#62646A' }}>Providers are reviewing your job request</Text>
               </View>
-            )}
+            ) : null}
           </View>
         </View>
-      </ScrollView>
-    </View>
+
+        {/* Right Providers & Offers Area */}
+        <View style={styles.inviteMainCol}>
+          <View style={[styles.jobsTabsBar, { borderBottomColor: hairline }]}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              style={[
+                styles.jobsTabBtn,
+                activeTab === 'invite' && { borderBottomColor: activeUnderline },
+                Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+              ]}
+              onPress={() => setActiveTab('invite')}
+            >
+              <Text
+                style={[
+                  styles.jobsTabTxt,
+                  { color: activeTab === 'invite' ? primaryText : secondaryText },
+                  activeTab === 'invite' && styles.jobsTabTxtActive,
+                ]}
+              >
+                Invite providers ({MOCK_SELLERS.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              style={[
+                styles.jobsTabBtn,
+                activeTab === 'offers' && { borderBottomColor: activeUnderline },
+                Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+              ]}
+              onPress={() => setActiveTab('offers')}
+            >
+              <Text
+                style={[
+                  styles.jobsTabTxt,
+                  { color: activeTab === 'offers' ? primaryText : secondaryText },
+                  activeTab === 'offers' && styles.jobsTabTxtActive,
+                ]}
+              >
+                Offers ({offersCount})
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {activeTab === 'invite' ? (
+            <View style={{ marginTop: 18 }}>
+              <Text style={[styles.inviteCountHint, { color: secondaryText }]}>
+                {MOCK_SELLERS.length} verified local providers match this job
+              </Text>
+
+              <View style={styles.inviteCardsStack}>
+                {MOCK_SELLERS.map((sl: any) => {
+                  const isInvited = invitedSellers.includes(sl.id);
+                  return (
+                    <View
+                      key={sl.id}
+                      style={[
+                        styles.flCard,
+                        { backgroundColor: cardBg, borderColor: cardBorder },
+                        !isDark && styles.softCardShadow,
+                      ]}
+                    >
+                      <View style={styles.flHeader}>
+                        <View style={styles.flIdentity}>
+                          <Image source={{ uri: sl.logo }} style={[styles.flLogo, { backgroundColor: subtleBg }]} />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <View style={styles.flNameRow}>
+                              <Text style={[styles.flName, { color: primaryText }]} numberOfLines={1}>
+                                {sl.name}
+                              </Text>
+                              {sl.vetted ? (
+                                <View style={[styles.flMiniBadge, { backgroundColor: isDark ? colors.brandSoft : '#FEF9C3' }]}>
+                                  <Text style={[styles.flMiniBadgeTxt, { color: isDark ? '#FDCB02' : '#854D0E' }]}>
+                                    Verified
+                                  </Text>
+                                </View>
+                              ) : sl.level ? (
+                                <View style={[styles.flMiniBadge, { backgroundColor: subtleBg }]}>
+                                  <Text style={[styles.flMiniBadgeTxt, { color: secondaryText }]}>
+                                    {sl.level}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={[styles.flMeta, { color: secondaryText }]} numberOfLines={1}>
+                              ★ {sl.rating} ({sl.reviews}) · {sl.type} · {sl.location}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={isInvited}
+                          style={[
+                            styles.flSendBtn,
+                            isInvited && {
+                              backgroundColor: isDark ? colors.surfaceMuted : '#F1F5F9',
+                              borderWidth: 1,
+                              borderColor: cardBorder,
+                            },
+                            Platform.OS === 'web' ? ({ cursor: isInvited ? 'default' : 'pointer' } as any) : null,
+                          ]}
+                          onPress={() => handleSendInviteLocal(sl)}
+                        >
+                          <Text style={[styles.flSendBtnTxt, isInvited && { color: secondaryText }]}>
+                            {isInvited ? '✓ Invitation sent' : 'Send invitation'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {Array.isArray(sl.tags) && sl.tags.length > 0 && (
+                        <View style={styles.flTagsRow}>
+                          {sl.tags.map((tag: string) => (
+                            <View
+                              key={`${sl.id}_${tag}`}
+                              style={[styles.flTagPill, { backgroundColor: subtleBg, borderColor: hairline }]}
+                            >
+                              <Text style={[styles.flTagTxt, { color: secondaryText }]}>{tag}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      <View style={[styles.flFooter, { borderTopColor: hairline }]}>
+                        <Text style={[styles.flPrice, { color: primaryText }]}>{sl.price}</Text>
+                        {sl.responsive ? (
+                          <Text style={[styles.flResponsiveTxt, { color: isDark ? '#4ADE80' : '#15803D' }]}>
+                            ● Usually responds quickly
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          ) : (
+            <View style={styles.jobsEmptyBox}>
+              <Text style={styles.jobsEmptyIcon}>📬</Text>
+              <Text style={[styles.jobsEmptyTitle, { color: primaryText }]}>No offers yet</Text>
+              <Text style={[styles.jobsEmptySub, { color: secondaryText }]}>
+                Providers are reviewing your job request. Invite matching specialists to receive quotes faster.
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={[styles.jobsEmptyBtn, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+                onPress={() => setActiveTab('invite')}
+              >
+                <Text style={styles.jobsEmptyBtnTxt}>Browse matching providers</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </View>
+    </ScrollView>
   );
 };
 
-const AllJobsLocal = ({ setActiveView, onNavigateToInvite }: any) => {
+// Upwork-style All Jobs view aligned with Buyer Orders typography, pill search & underline tabs
+const AllJobsLocal = ({ setActiveView, onNavigateToInvite, colors, isDark }: any) => {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
   const [jobs] = useState<any[]>(MOCK_ALL_JOBS_TESTING);
+  const [filterTab, setFilterTab] = useState<'all' | 'open' | 'one_time' | 'ongoing'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+  const cardBg = isDark ? colors.surface : '#FFFFFF';
+  const cardBorder = isDark ? colors.border : '#E5E7EB';
+  const subtleBg = isDark ? colors.surfaceMuted : '#F4F4F5';
+  const activeUnderline = isDark ? '#FDCB02' : '#18181B';
+
+  const openCount = jobs.filter((j) => (j.status || 'open') === 'open').length;
+  const oneTimeCount = jobs.filter((j) => (j.jobType || '').toLowerCase() === 'one-time').length;
+  const ongoingCount = jobs.filter((j) => (j.jobType || '').toLowerCase() === 'ongoing').length;
+
+  const tabs: { key: 'all' | 'open' | 'one_time' | 'ongoing'; label: string }[] = [
+    { key: 'all', label: `All (${jobs.length})` },
+    { key: 'open', label: `Open (${openCount})` },
+    { key: 'one_time', label: `One-time (${oneTimeCount})` },
+    { key: 'ongoing', label: `Ongoing (${ongoingCount})` },
+  ];
+
+  const q = searchQuery.trim().toLowerCase();
+  const filteredJobs = jobs.filter((job) => {
+    if (filterTab === 'open' && (job.status || 'open') !== 'open') return false;
+    if (filterTab === 'one_time' && (job.jobType || '').toLowerCase() !== 'one-time') return false;
+    if (filterTab === 'ongoing' && (job.jobType || '').toLowerCase() !== 'ongoing') return false;
+    if (!q) return true;
+    return (
+      String(job.title || '').toLowerCase().includes(q) ||
+      String(job.category || '').toLowerCase().includes(q) ||
+      String(job.location || '').toLowerCase().includes(q) ||
+      String(job.jobType || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}>
-        <Text style={styles.innerBackTxt}>← Back to Menu</Text>
+    <ScrollView
+      style={styles.flexScroll}
+      contentContainerStyle={styles.scrollSettings}
+      showsVerticalScrollIndicator={false}
+    >
+      <TouchableOpacity
+        activeOpacity={0.7}
+        style={[styles.innerBackBtn, { borderBottomColor: hairline }, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+        onPress={() => setActiveView('menu')}
+      >
+        <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to Menu</Text>
       </TouchableOpacity>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <Text style={styles.acctMainTitle}>All Jobs</Text>
-        <TouchableOpacity style={styles.createNewBtnLocal} onPress={() => router.push('/post-brief')}>
-          <Text style={styles.createNewBtnTxtLocal}>+ Post a Job</Text>
-        </TouchableOpacity>
+
+      {/* Header Row matching Buyer Orders */}
+      <View style={[styles.jobsHeaderRow, isWide && styles.jobsHeaderRowWide]}>
+        <View style={{ flex: 1, minWidth: 220 }}>
+          <Text style={[styles.jobsPageTitle, isWide && styles.jobsPageTitleWide, { color: primaryText }]}>
+            All Jobs
+          </Text>
+          <Text style={[styles.jobsPageSub, { color: secondaryText }]}>
+            Manage your posted job briefs, track quotes, and invite local providers.
+          </Text>
+        </View>
+
+        <View style={[styles.jobsHeaderControls, !isWide && { width: '100%' }]}>
+          <View
+            style={[
+              styles.jobsSearchPill,
+              {
+                backgroundColor: subtleBg,
+                borderColor: isDark ? colors.borderStrong : '#E4E4E7',
+              },
+              !isWide && { flex: 1, minWidth: 0 },
+            ]}
+          >
+            <Text style={styles.jobsSearchIcon}>🔍</Text>
+            <TextInput
+              style={[styles.jobsSearchInput, { color: primaryText }]}
+              placeholder="Search jobs"
+              placeholderTextColor={colors.textMuted || '#95979D'}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setSearchQuery('')}
+                style={Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null}
+              >
+                <Text style={{ fontSize: 12, color: secondaryText, paddingHorizontal: 4 }}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.88}
+            style={[styles.createNewBtnLocal, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+            onPress={() => router.push('/post-brief')}
+          >
+            <Text style={styles.createNewBtnTxtLocal}>+ Post a Job</Text>
+          </TouchableOpacity>
+        </View>
       </View>
-      <View style={styles.jobsTableWrapper}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={true}>
-          <View style={{ minWidth: 680, paddingBottom: 40 }}>
-            {jobs.map((job: any) => (
-              <View key={job.id} style={styles.jobsTableRow}>
-                <View style={{ flex: 2 }}>
-                  <Text style={styles.jobRowTitle}>{job.title}</Text>
+
+      {/* Underline Filter Tabs */}
+      <View style={[styles.jobsTabsBar, { borderBottomColor: hairline }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jobsTabsScroll}>
+          {tabs.map((tab) => {
+            const active = filterTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                activeOpacity={0.75}
+                style={[
+                  styles.jobsTabBtn,
+                  active && { borderBottomColor: activeUnderline },
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+                ]}
+                onPress={() => setFilterTab(tab.key)}
+              >
+                <Text
+                  style={[
+                    styles.jobsTabTxt,
+                    { color: active ? primaryText : secondaryText },
+                    active && styles.jobsTabTxtActive,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Responsive Job Cards */}
+      {filteredJobs.length === 0 ? (
+        <View style={styles.jobsEmptyBox}>
+          <Text style={styles.jobsEmptyIcon}>📋</Text>
+          <Text style={[styles.jobsEmptyTitle, { color: primaryText }]}>No jobs found</Text>
+          <Text style={[styles.jobsEmptySub, { color: secondaryText }]}>
+            {q || filterTab !== 'all'
+              ? 'No posted jobs match your current search or filter.'
+              : 'Post a job brief to get free quotes from verified local providers.'}
+          </Text>
+          {q || filterTab !== 'all' ? (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[
+                styles.jobsEmptyOutlineBtn,
+                { borderColor: cardBorder, backgroundColor: cardBg },
+                Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+              ]}
+              onPress={() => {
+                setSearchQuery('');
+                setFilterTab('all');
+              }}
+            >
+              <Text style={[styles.jobsEmptyOutlineTxt, { color: primaryText }]}>Clear filters</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.88}
+              style={[styles.jobsEmptyBtn, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+              onPress={() => router.push('/post-brief')}
+            >
+              <Text style={styles.jobsEmptyBtnTxt}>+ Post a Job</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : (
+        <View style={styles.jobsCardsStack}>
+          {filteredJobs.map((job: any) => {
+            const isHovered = Platform.OS === 'web' && hoveredId === job.id;
+            const offersCount = Number(job.offersCount) || 0;
+            const hoverProps =
+              Platform.OS === 'web'
+                ? ({
+                    onMouseEnter: () => setHoveredId(job.id),
+                    onMouseLeave: () => setHoveredId((prev) => (prev === job.id ? null : prev)),
+                  } as any)
+                : {};
+
+            return (
+              <View
+                key={job.id}
+                style={[
+                  styles.jobCard,
+                  {
+                    backgroundColor: cardBg,
+                    borderColor: isHovered ? (isDark ? '#FDCB02' : '#D4D4D8') : cardBorder,
+                  },
+                  !isDark && styles.softCardShadow,
+                  Platform.OS === 'web'
+                    ? ({
+                        transition: 'border-color 150ms ease, box-shadow 150ms ease',
+                      } as any)
+                    : null,
+                ]}
+                {...hoverProps}
+              >
+                <View style={styles.jobCardTopRow}>
+                  <View style={styles.jobCardBadges}>
+                    <View
+                      style={[
+                        styles.jobStatusPill,
+                        {
+                          backgroundColor: isDark ? 'rgba(34, 197, 94, 0.14)' : '#ECFDF5',
+                          borderColor: isDark ? 'rgba(34, 197, 94, 0.32)' : '#BBF7D0',
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.jobStatusPillTxt, { color: isDark ? '#4ADE80' : '#15803D' }]}>
+                        OPEN FOR QUOTES
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.jobTypePill,
+                        { backgroundColor: subtleBg, borderColor: hairline },
+                      ]}
+                    >
+                      <Text style={[styles.jobTypePillTxt, { color: secondaryText }]}>
+                        {job.jobType || 'One-time'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={[styles.jobPostedDate, { color: colors.textMuted || secondaryText }]}>
+                    Posted {formatShortDate(job.created_at)}
+                  </Text>
                 </View>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <TouchableOpacity style={styles.actionBtnOutline} onPress={() => onNavigateToInvite(job)}>
-                    <Text style={styles.actionBtnOutlineTxt}>Invite providers</Text>
+
+                <Text style={[styles.jobCardTitle, { color: primaryText }]}>{job.title}</Text>
+
+                {(job.category || job.location) && (
+                  <Text style={[styles.jobCardSubMeta, { color: secondaryText }]} numberOfLines={1}>
+                    {[job.category, job.location].filter(Boolean).join(' · ')}
+                  </Text>
+                )}
+
+                <View style={[styles.jobCardFooter, { borderTopColor: hairline }]}>
+                  <View style={styles.jobMetaGrid}>
+                    <View style={styles.jobMetaCell}>
+                      <Text style={[styles.jobMetaLabel, { color: colors.textMuted || secondaryText }]}>
+                        Budget
+                      </Text>
+                      <Text style={[styles.jobMetaValue, { color: primaryText }]}>
+                        {formatJobBudget(job)}
+                      </Text>
+                    </View>
+
+                    <View style={styles.jobMetaCell}>
+                      <Text style={[styles.jobMetaLabel, { color: colors.textMuted || secondaryText }]}>
+                        Timeline
+                      </Text>
+                      <Text style={[styles.jobMetaValue, { color: primaryText }]}>
+                        {job?.budgetPrefs?.date || 'Flexible'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.jobMetaCell}>
+                      <Text style={[styles.jobMetaLabel, { color: colors.textMuted || secondaryText }]}>
+                        Offers
+                      </Text>
+                      <Text style={[styles.jobMetaValue, { color: primaryText }]}>
+                        {offersCount} {offersCount === 1 ? 'offer' : 'offers'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={[
+                      styles.jobInviteBtn,
+                      {
+                        backgroundColor: isHovered ? '#FDCB02' : 'transparent',
+                        borderColor: isHovered ? '#FDCB02' : isDark ? colors.borderStrong : '#18181B',
+                      },
+                      Platform.OS === 'web'
+                        ? ({
+                            cursor: 'pointer',
+                            transition: 'background-color 140ms ease, border-color 140ms ease',
+                          } as any)
+                        : null,
+                    ]}
+                    onPress={() => onNavigateToInvite(job)}
+                  >
+                    <Text
+                      style={[
+                        styles.jobInviteBtnTxt,
+                        { color: isHovered ? '#18181B' : primaryText },
+                      ]}
+                    >
+                      Invite providers →
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
-            ))}
-          </View>
-        </ScrollView>
-      </View>
+            );
+          })}
+        </View>
+      )}
     </ScrollView>
   );
 };
@@ -3057,13 +3540,12 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FDCB02" />}
             >
-              {/* 1. Desktop Role Tab (Buyer / Provider): business tools only (no duplicate heading) */}
+              {/* 1. Desktop Role Tab (Buyer / Provider): business tools only (no duplicate My Orders) */}
               {isWorkspaceDesktop &&
                 (role === 'buyer' ? (
                   <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline, marginTop: 8 }]}>
                     <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
                     <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
-                    <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
                     <MenuItem
                       colors={colors}
                       icon="❤️"
@@ -3159,7 +3641,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                 </>
               )}
 
-              {/* 3. Mobile / Tablet / Native: Original unified grouped menu (UNCHANGED) */}
+              {/* 3. Mobile / Tablet / Native: Unified grouped menu (removed duplicate My Orders) */}
               {!isDesktopSplit && (
                 <>
                   {role === 'buyer' ? (
@@ -3168,7 +3650,6 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                       <View style={[styles.menuSectionWrapper, { borderBottomColor: hairline }]}>
                         <MenuItem colors={colors} icon="📝" title="Post a Job" onPress={() => router.push('/post-brief')} />
                         <MenuItem colors={colors} icon="📋" title="All Jobs" onPress={() => setActiveView('all_jobs')} />
-                        <MenuItem colors={colors} icon="🛍️" title="My Orders" onPress={() => router.push('/orders')} />
                         <MenuItem
                           colors={colors}
                           icon="❤️"
@@ -3283,6 +3764,8 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
             <AllJobsLocal
               setActiveView={setActiveView}
               showCustomAlert={showCustomAlert}
+              colors={colors}
+              isDark={isDark}
               onNavigateToInvite={(job: any) => {
                 setSelectedJobToInvite(job);
                 setActiveView('invite_sellers');
@@ -3290,7 +3773,13 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
             />
           )}
           {activeView === 'invite_sellers' && (
-            <InviteSellersLocal jobData={selectedJobToInvite} setActiveView={setActiveView} showCustomAlert={showCustomAlert} />
+            <InviteSellersLocal
+              jobData={selectedJobToInvite}
+              setActiveView={setActiveView}
+              showCustomAlert={showCustomAlert}
+              colors={colors}
+              isDark={isDark}
+            />
           )}
           {activeView === 'buyer_profile' && (
             <BuyerProfileLocal
@@ -3953,8 +4442,16 @@ const styles = StyleSheet.create({
   formInput: { fontFamily: FONT_SANS, borderWidth: 1, borderColor: '#DADBDD', borderRadius: 8, padding: 12, fontSize: 14, color: '#18181B', backgroundColor: '#FFF' },
   yellowBtnCentered: { backgroundColor: '#FDCB02', paddingVertical: 13, paddingHorizontal: 24, borderRadius: 999, marginTop: 10, alignSelf: 'flex-start' },
   yellowBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
-  innerBackBtn: { paddingVertical: 15, marginBottom: 15, borderBottomWidth: 1, borderColor: '#EFEFEF' },
-  innerBackTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B' },
+  innerBackBtn: { paddingVertical: 14, marginBottom: 18, borderBottomWidth: 1, borderColor: '#EFEFEF' },
+  innerBackTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '500', color: '#18181B' },
+
+  softCardShadow: {
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalContent: { width: '100%', backgroundColor: '#FFF', borderRadius: 16, padding: 24 },
@@ -4207,38 +4704,347 @@ const styles = StyleSheet.create({
   customCheckboxChecked: { backgroundColor: '#FDCB02', borderColor: '#FDCB02' },
   customCheckmark: { color: '#18181B', fontSize: 12, fontWeight: '700' },
 
-  createNewBtnLocal: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
-  createNewBtnTxtLocal: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 14, fontWeight: '600' },
-  jobsTableWrapper: { borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 12, backgroundColor: '#FFF', overflow: 'visible', zIndex: 10 },
-  jobsTableRow: { flexDirection: 'row', paddingVertical: 18, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#EFEFEF', alignItems: 'center' },
-  jobRowTitle: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '600', color: '#18181B', marginBottom: 4 },
-  actionBtnOutline: { borderWidth: 1, borderColor: '#DADBDD', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, marginRight: 10 },
-  actionBtnOutlineTxt: { fontFamily: FONT_SANS, fontSize: 13, fontWeight: '600', color: '#18181B' },
+  // Upwork-Style All Jobs
+  jobsHeaderRow: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 16,
+    marginBottom: 22,
+  },
+  jobsHeaderRowWide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 18,
+  },
+  jobsPageTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 24,
+    fontWeight: '500',
+    letterSpacing: -0.6,
+    lineHeight: 30,
+  },
+  jobsPageTitleWide: {
+    fontSize: 30,
+    letterSpacing: -0.8,
+    lineHeight: 36,
+  },
+  jobsPageSub: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 20,
+    marginTop: 4,
+  },
+  jobsHeaderControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  jobsSearchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    height: 40,
+    minWidth: 210,
+  },
+  jobsSearchIcon: {
+    fontSize: 13,
+    marginRight: 8,
+    opacity: 0.7,
+  },
+  jobsSearchInput: {
+    fontFamily: FONT_SANS,
+    flex: 1,
+    fontSize: 13.5,
+    height: '100%',
+    ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
+  },
+  createNewBtnLocal: {
+    backgroundColor: '#FDCB02',
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  createNewBtnTxtLocal: {
+    fontFamily: FONT_SANS,
+    color: '#18181B',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  jobsTabsBar: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    marginBottom: 20,
+  },
+  jobsTabsScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  jobsTabBtn: {
+    paddingVertical: 12,
+    marginRight: 26,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  jobsTabTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '400',
+  },
+  jobsTabTxtActive: {
+    fontWeight: '600',
+  },
+  jobsCardsStack: {
+    gap: 14,
+  },
+  jobCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 20,
+  },
+  jobCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  jobCardBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  jobStatusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  jobStatusPillTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  jobTypePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  jobTypePillTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  jobPostedDate: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    fontWeight: '400',
+  },
+  jobCardTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.25,
+    lineHeight: 24,
+  },
+  jobCardSubMeta: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '400',
+    marginTop: 4,
+  },
+  jobCardFooter: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  jobMetaGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 24,
+  },
+  jobMetaCell: {
+    minWidth: 72,
+  },
+  jobMetaLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 11.5,
+    fontWeight: '400',
+    marginBottom: 2,
+  },
+  jobMetaValue: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  jobInviteBtn: {
+    borderWidth: 1.25,
+    borderRadius: 999,
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  jobInviteBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  jobsEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 64,
+    paddingHorizontal: 20,
+  },
+  jobsEmptyIcon: {
+    fontSize: 38,
+    marginBottom: 12,
+  },
+  jobsEmptyTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  jobsEmptySub: {
+    fontFamily: FONT_SANS,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 380,
+    marginBottom: 18,
+  },
+  jobsEmptyBtn: {
+    backgroundColor: '#FDCB02',
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  jobsEmptyBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#18181B',
+  },
+  jobsEmptyOutlineBtn: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+  },
+  jobsEmptyOutlineTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
 
-  inviteContainerWrapper: { minWidth: 900, flexDirection: 'row', flex: 1, backgroundColor: '#F7F7F7' },
-  sidebar: { width: 300, backgroundColor: '#FAFAFA', borderRightWidth: 1, borderColor: '#E4E5E7', padding: 24, height: '100%', zIndex: 10 },
-  sidebarTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
-  sidebarTitle: { fontFamily: FONT_SANS, flex: 1, fontSize: 20, fontWeight: '600', color: '#18181B', lineHeight: 26, marginRight: 10 },
-  sidebarMetaBlock: { marginBottom: 20 },
-  sidebarMetaVal: { fontFamily: FONT_SANS, fontSize: 16, fontWeight: '600', color: '#18181B' },
-  sidebarMetaLabel: { fontFamily: FONT_SANS, fontSize: 13, color: '#5E5E5E', marginTop: 2 },
-  statusTagLocal: { backgroundColor: '#FEF9C3', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, marginBottom: 15, alignSelf: 'flex-start' },
-  statusTagTxtLocal: { fontFamily: FONT_SANS, fontSize: 11, fontWeight: '600', color: '#854D0E', letterSpacing: 0.4 },
+  // Upwork-Style Responsive Invite Providers
+  inviteLayout: {
+    flexDirection: 'column',
+    gap: 24,
+  },
+  inviteLayoutSplit: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 28,
+  },
+  inviteSummaryCard: {
+    width: '100%',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 22,
+  },
+  inviteSummaryCardSplit: {
+    width: 310,
+    flexShrink: 0,
+  },
+  inviteSummaryTitle: {
+    fontFamily: FONT_SANS,
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: -0.35,
+    lineHeight: 26,
+  },
+  inviteSummaryCat: {
+    fontFamily: FONT_SANS,
+    fontSize: 13,
+    fontWeight: '400',
+    marginTop: 6,
+  },
+  inviteSummaryDivider: {
+    height: 1,
+    width: '100%',
+    marginVertical: 18,
+  },
+  inviteMetaList: {
+    gap: 14,
+  },
+  inviteMetaItem: {
+    gap: 2,
+  },
+  inviteMetaLabel: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    fontWeight: '400',
+  },
+  inviteMetaVal: {
+    fontFamily: FONT_SANS,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  inviteMainCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  inviteCountHint: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '400',
+    marginBottom: 14,
+  },
+  inviteCardsStack: {
+    gap: 14,
+  },
   statusTagLocalReadOnly: { paddingHorizontal: 8, borderRadius: 4 },
   statusTagTxtLocalReadOnly: { fontWeight: '700' },
 
-  mainArea: { flex: 1, backgroundColor: '#FFF' },
-  tabsHeader: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#EFEFEF', paddingHorizontal: 30 },
-  tabItem: { paddingVertical: 16, marginRight: 30, borderBottomWidth: 2, borderColor: 'transparent' },
-  tabItemActive: { borderColor: '#FDCB02' },
-  tabTxt: { fontFamily: FONT_SANS, fontSize: 15, fontWeight: '500', color: '#95979D' },
-  tabTxtActive: { color: '#18181B', fontWeight: '600' },
-
-  flCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 24, marginBottom: 16, borderWidth: 1, borderColor: '#E4E5E7' },
-  flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  flLogo: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#F5F5F5' },
-  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  flCard: { borderRadius: 14, padding: 20, borderWidth: 1 },
+  flHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  flIdentity: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 200, gap: 14 },
+  flLogo: { width: 48, height: 48, borderRadius: 10 },
+  flNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  flName: { fontFamily: FONT_SANS, fontSize: 15.5, fontWeight: '600', letterSpacing: -0.2 },
+  flMiniBadge: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999 },
+  flMiniBadgeTxt: { fontFamily: FONT_SANS, fontSize: 10.5, fontWeight: '600' },
+  flMeta: { fontFamily: FONT_SANS, fontSize: 12.5, fontWeight: '400', marginTop: 3 },
+  flSendBtn: { backgroundColor: '#FDCB02', paddingVertical: 9, paddingHorizontal: 18, borderRadius: 999, flexShrink: 0 },
   flSendBtnTxt: { fontFamily: FONT_SANS, color: '#18181B', fontSize: 13, fontWeight: '600' },
+  flTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14 },
+  flTagPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
+  flTagTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '400' },
+  flFooter: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  flPrice: { fontFamily: FONT_SANS, fontSize: 13.5, fontWeight: '600' },
+  flResponsiveTxt: { fontFamily: FONT_SANS, fontSize: 12, fontWeight: '500' },
 
   loginContainer: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40, backgroundColor: '#FFF' },
   loginInner: { width: '100%' },
