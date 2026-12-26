@@ -1,4 +1,4 @@
-// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus + Mobile/Tablet/Native Preserved)
+// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus with Profile Sign Out + Mobile/Tablet/Native Preserved)
 import { router, Tabs, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -54,6 +54,7 @@ export function notifyTabBarScroll(offsetY: number) {
 
 const SIDEBAR_WIDTH = 80;
 const FLYOUT_CLOSE_DELAY_MS = 140;
+const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v5';
 const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
 
 type GlyphKind = 'home' | 'inbox' | 'search' | 'workspace' | 'orders' | 'profile';
@@ -72,6 +73,7 @@ type FlyoutEntry =
       id: string;
       label: string;
       isRoleSwitch?: boolean;
+      isDanger?: boolean;
       onPress: () => void;
     }
   | {
@@ -157,7 +159,9 @@ const getFlyoutEntries = (
   tabName: string,
   role: AppRole,
   onNavigate: (action: () => void) => void,
-  onSwitchRole: (next: AppRole) => void
+  onSwitchRole: (next: AppRole) => void,
+  isLoggedIn = false,
+  onSignOut?: () => void
 ): FlyoutEntry[] => {
   const pushHubView = (pathname: '/(tabs)/workspace' | '/(tabs)/two', openView: string) => {
     onNavigate(() => {
@@ -196,11 +200,20 @@ const getFlyoutEntries = (
         ? { type: 'item', id: 'buyer_profile', label: 'Profile', onPress: () => pushHubView('/(tabs)/two', 'buyer_profile') }
         : { type: 'item', id: 'provider_profile', label: 'Provider Profile', onPress: () => onNavigate(() => router.push('/become-seller')) };
 
-    return [
+    const entries: FlyoutEntry[] = [
       profileEntry,
       { type: 'item', id: 'account_settings', label: 'Account settings', onPress: () => pushHubView('/(tabs)/two', 'account_settings') },
       { type: 'item', id: 'billing_payments', label: 'Billing and payments', onPress: () => pushHubView('/(tabs)/two', 'billing_payments') },
     ];
+
+    if (isLoggedIn && onSignOut) {
+      entries.push(
+        { type: 'divider', id: 'div_profile_signout' },
+        { type: 'item', id: 'sign_out', label: 'Sign out', isDanger: true, onPress: onSignOut }
+      );
+    }
+
+    return entries;
   }
 
   return [];
@@ -607,6 +620,8 @@ function DesktopSidebarRail({
   const flyoutItemHoverBg = isDark ? '#27272E' : '#F3F4F6';
   const flyoutDivider = isDark ? '#2E2E36' : '#EFEFEF';
   const flyoutSwitchColor = isDark ? '#FDCB02' : '#A16207';
+  const flyoutDangerColor = isDark ? '#FB7185' : '#E11D48';
+  const flyoutDangerHoverBg = isDark ? 'rgba(244, 63, 94, 0.14)' : '#FFF1F2';
 
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current) {
@@ -631,6 +646,23 @@ function DesktopSidebarRail({
       closeTimerRef.current = null;
     }, FLYOUT_CLOSE_DELAY_MS);
   }, [cancelClose]);
+
+  const handleSignOutFromFlyout = useCallback(async () => {
+    closeImmediately();
+    try {
+      await supabase.auth.signOut();
+    } catch {}
+    g.CatDoesStore.activeView = 'menu';
+    g.CatDoesStore.workspaceActiveView = 'menu';
+    g.CatDoesStore.setRole('buyer');
+    delete g.CatDoesStore[PROFILE_CACHE_KEY];
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(PROFILE_CACHE_KEY);
+      } catch {}
+    }
+    router.replace('/' as any);
+  }, [closeImmediately]);
 
   const computeFlyoutTop = useCallback(
     (tabName: string, entryList: FlyoutEntry[]) => {
@@ -659,7 +691,14 @@ function DesktopSidebarRail({
       cancelClose();
       setHoveredTab(tabName);
       setHoveredItemId(null);
-      const entries = getFlyoutEntries(tabName, role, () => {}, () => {});
+      const entries = getFlyoutEntries(
+        tabName,
+        role,
+        () => {},
+        () => {},
+        isLoggedIn,
+        handleSignOutFromFlyout
+      );
       if (entries.length > 0) {
         const top = computeFlyoutTop(tabName, entries);
         setOpenFlyout({ tabName, top });
@@ -667,7 +706,7 @@ function DesktopSidebarRail({
         setOpenFlyout(null);
       }
     },
-    [cancelClose, role, computeFlyoutTop]
+    [cancelClose, role, isLoggedIn, handleSignOutFromFlyout, computeFlyoutTop]
   );
 
   const handleFlyoutNavigate = useCallback(
@@ -684,13 +723,20 @@ function DesktopSidebarRail({
       setHoveredItemId(null);
       setOpenFlyout((prev) => {
         if (!prev) return null;
-        const nextEntries = getFlyoutEntries(prev.tabName, nextRole, () => {}, () => {});
+        const nextEntries = getFlyoutEntries(
+          prev.tabName,
+          nextRole,
+          () => {},
+          () => {},
+          isLoggedIn,
+          handleSignOutFromFlyout
+        );
         return nextEntries.length > 0
           ? { tabName: prev.tabName, top: computeFlyoutTop(prev.tabName, nextEntries) }
           : null;
       });
     },
-    [computeFlyoutTop]
+    [isLoggedIn, handleSignOutFromFlyout, computeFlyoutTop]
   );
 
   // Close flyout on tab change, Escape key, or viewport resize
@@ -736,9 +782,18 @@ function DesktopSidebarRail({
       openFlyout.tabName,
       role,
       handleFlyoutNavigate,
-      handleSwitchRoleFromFlyout
+      handleSwitchRoleFromFlyout,
+      isLoggedIn,
+      handleSignOutFromFlyout
     );
-  }, [openFlyout, role, handleFlyoutNavigate, handleSwitchRoleFromFlyout]);
+  }, [
+    openFlyout,
+    role,
+    handleFlyoutNavigate,
+    handleSwitchRoleFromFlyout,
+    isLoggedIn,
+    handleSignOutFromFlyout,
+  ]);
 
   return (
     <>
@@ -944,7 +999,9 @@ function DesktopSidebarRail({
                   onPress={entry.onPress}
                   style={[
                     styles.flyoutItem,
-                    isItemHovered && { backgroundColor: flyoutItemHoverBg },
+                    isItemHovered && {
+                      backgroundColor: entry.isDanger ? flyoutDangerHoverBg : flyoutItemHoverBg,
+                    },
                     webStyle({
                       cursor: 'pointer',
                       transition: 'background-color 120ms ease',
@@ -960,8 +1017,12 @@ function DesktopSidebarRail({
                     style={[
                       styles.flyoutItemTxt,
                       {
-                        color: entry.isRoleSwitch ? flyoutSwitchColor : flyoutText,
-                        fontWeight: entry.isRoleSwitch ? '500' : '400',
+                        color: entry.isDanger
+                          ? flyoutDangerColor
+                          : entry.isRoleSwitch
+                          ? flyoutSwitchColor
+                          : flyoutText,
+                        fontWeight: entry.isDanger || entry.isRoleSwitch ? '500' : '400',
                       },
                     ]}
                     numberOfLines={1}
