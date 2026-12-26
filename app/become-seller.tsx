@@ -1,6 +1,6 @@
-// app/become-seller.tsx (Removed Duplicate Preview Button + Simplified 5-Field Service Info + Required Short Headline + Fixed service_hours Upsert Bug + Compact Save Pill + Collapsible Area Selector)
+// app/become-seller.tsx (Provider Onboarding Mode via ?onboarding=1 with Skip & Save-to-Home + Removed Duplicate Preview Button + Simplified 5-Field Service Info + Required Short Headline + Fixed service_hours Upsert Bug + Compact Save Pill + Collapsible Area Selector)
 import * as ImagePicker from 'expo-image-picker';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -976,17 +976,24 @@ const optimizeImageAsset = async (asset: ImagePicker.ImagePickerAsset, maxWidth 
 
 export default function BecomeSellerScreen() {
   const navigation = useNavigation();
+  const { onboarding } = useLocalSearchParams<{ onboarding?: string }>();
+  const isOnboarding = onboarding === '1';
+  const postAuthHomeRoute = Platform.OS === 'web' ? '/(tabs)/search' : '/(tabs)';
+
   const scrollRef = useRef<ScrollView>(null);
   const { colors, isDark } = useTheme();
 
   const initialCached = readCachedProfile();
+  // Skip stale local cache during first-time onboarding so a previous account's data never bleeds in
+  const canUseInitialCache = !isOnboarding && !!initialCached;
 
-  const [userId, setUserId] = useState<string | null>(initialCached?.id || null);
+  const [userId, setUserId] = useState<string | null>(canUseInitialCache ? initialCached?.id || null : null);
   const [loading, setLoading] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingLicense, setUploadingLicense] = useState(false);
   const [uploadingPortfolio, setUploadingPortfolio] = useState(false);
-  const [initLoading, setInitLoading] = useState(!initialCached);
+  const [initLoading, setInitLoading] = useState(!canUseInitialCache);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success' | 'pending'; text: string } | null>(null);
 
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -1102,7 +1109,10 @@ export default function BecomeSellerScreen() {
       const matched = savedAreas.filter((a) => stateList.includes(a));
       const extra = savedAreas.filter((a) => !stateList.includes(a));
       setSelectedAreas(matched);
-      if (extra.length > 0) setCustomArea(extra.join(', '));
+      setCustomArea(extra.join(', '));
+    } else {
+      setSelectedAreas([]);
+      setCustomArea('');
     }
 
     setTitle(data.title || '');
@@ -1148,12 +1158,12 @@ export default function BecomeSellerScreen() {
       const nativeMatch = splitLangs.filter((l: string) => POPULAR_LANGS.includes(l) || OTHER_LANGS.includes(l));
       const customMatch = splitLangs.filter((l: string) => !POPULAR_LANGS.includes(l) && !OTHER_LANGS.includes(l));
       setSelectedLangs(nativeMatch);
-      if (customMatch.length > 0) setCustomLang(customMatch.join(', '));
+      setCustomLang(customMatch.join(', '));
     }
   };
 
   useEffect(() => {
-    if (initialCached) {
+    if (canUseInitialCache) {
       hydrateFromProfile(initialCached);
     }
     async function fetchProfile() {
@@ -1165,8 +1175,20 @@ export default function BecomeSellerScreen() {
           if (data) {
             hydrateFromProfile(data);
             writeCachedProfile(data);
-          } else if (!initialCached) {
-            setDisplayName(session.user.email?.split('@')[0] || '');
+          } else {
+            const metaName =
+              session.user.user_metadata?.full_name ||
+              [session.user.user_metadata?.first_name, session.user.user_metadata?.last_name]
+                .filter(Boolean)
+                .join(' ')
+                .trim();
+            setDisplayName(metaName || session.user.email?.split('@')[0] || '');
+            const metaCountry = session.user.user_metadata?.country;
+            if (metaCountry === 'Singapore') {
+              setCountry('Singapore');
+              setServiceState(Object.keys(SINGAPORE_LOCATIONS)[0]);
+              setLicenseType(OFFICIAL_LICENSE_TYPES.Singapore[0]);
+            }
           }
         }
       } finally {
@@ -1414,7 +1436,7 @@ export default function BecomeSellerScreen() {
       nextArchived
     );
 
-    if (initialCached) {
+    if (initialCached && initialCached.id === userId) {
       writeCachedProfile({ ...initialCached, portfolio_images: nextSerialized });
     }
 
@@ -1546,6 +1568,20 @@ export default function BecomeSellerScreen() {
     }
   };
 
+  const handleSkipOnboarding = async () => {
+    if (skipping || loading) return;
+    setSkipping(true);
+    try {
+      await supabase.auth.updateUser({
+        data: { provider_onboarding_done: true },
+      });
+    } catch {}
+    try {
+      g.CatDoesStore?.setRole?.('seller');
+    } catch {}
+    router.replace(postAuthHomeRoute as any);
+  };
+
   const handleSubmit = async () => {
     setFeedback(null);
     if (!displayName.trim()) {
@@ -1650,9 +1686,24 @@ export default function BecomeSellerScreen() {
       const { error } = await supabase.from('profiles').upsert(baseUpdates);
       if (error) throw error;
 
-      writeCachedProfile({ ...(initialCached || {}), ...baseUpdates });
-      setLoading(false);
-      router.push({ pathname: '/public-profile', params: { id: session.user.id } });
+      const sameUserCache = initialCached && initialCached.id === session.user.id ? initialCached : {};
+      writeCachedProfile({ ...sameUserCache, ...baseUpdates });
+
+      if (isOnboarding) {
+        try {
+          await supabase.auth.updateUser({
+            data: { provider_onboarding_done: true },
+          });
+        } catch {}
+        try {
+          g.CatDoesStore?.setRole?.('seller');
+        } catch {}
+        setLoading(false);
+        router.replace(postAuthHomeRoute as any);
+      } else {
+        setLoading(false);
+        router.push({ pathname: '/public-profile', params: { id: session.user.id } });
+      }
     } catch (err: any) {
       showBanner('error', `Save failed: ${err.message}`);
       setLoading(false);
@@ -1716,17 +1767,56 @@ export default function BecomeSellerScreen() {
           },
         ]}
       >
-        <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
-          <Text style={[styles.backTxt, { color: secondaryText }]}>← Back</Text>
-        </TouchableOpacity>
+        {isOnboarding ? (
+          <View style={{ minWidth: 86 }} />
+        ) : (
+          <TouchableOpacity onPress={handleSafeBack} style={styles.backBtn}>
+            <Text style={[styles.backTxt, { color: secondaryText }]}>← Back</Text>
+          </TouchableOpacity>
+        )}
+
         <Text style={[styles.headerTitle, { color: primaryText }]} numberOfLines={1}>
-          Service Provider Profile
+          {isOnboarding ? 'Set Up Provider Profile' : 'Service Provider Profile'}
         </Text>
-        <View style={{ width: 60 }} />
+
+        {isOnboarding ? (
+          <TouchableOpacity
+            onPress={handleSkipOnboarding}
+            disabled={skipping || loading}
+            style={styles.skipHeaderBtn}
+          >
+            {skipping ? (
+              <ActivityIndicator size="small" color={secondaryText} />
+            ) : (
+              <Text style={[styles.skipHeaderTxt, { color: secondaryText }]}>Skip for now</Text>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 60 }} />
+        )}
       </View>
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.fullWidthWrapper}>
+          {isOnboarding && (
+            <View
+              style={[
+                styles.onboardingBanner,
+                {
+                  backgroundColor: isDark ? '#242117' : '#FFFDF2',
+                  borderColor: '#FDCB02',
+                },
+              ]}
+            >
+              <Text style={[styles.onboardingTitle, { color: primaryText }]}>
+                Welcome to 5minute! Complete your key details
+              </Text>
+              <Text style={[styles.onboardingSub, { color: secondaryText }]}>
+                Fill in the required fields marked with * (Name, Category, Headline, About &amp; Service Areas) so buyers can find you — or tap &quot;Skip for now&quot; to browse first and finish anytime in your Profile.
+              </Text>
+            </View>
+          )}
+
           {feedback && (
             <View
               style={{
@@ -3179,13 +3269,31 @@ export default function BecomeSellerScreen() {
           </View>
 
           <View style={styles.bottomActionsWrap}>
-            <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit} disabled={loading}>
+            <TouchableOpacity
+              style={styles.submitBtn}
+              onPress={handleSubmit}
+              disabled={loading || skipping}
+            >
               {loading ? (
                 <ActivityIndicator size="small" color="#18181B" />
               ) : (
-                <Text style={styles.submitBtnTxt}>Save & View My Page</Text>
+                <Text style={styles.submitBtnTxt}>
+                  {isOnboarding ? 'Save & Continue' : 'Save & View My Page'}
+                </Text>
               )}
             </TouchableOpacity>
+
+            {isOnboarding && (
+              <TouchableOpacity
+                style={styles.skipBottomBtn}
+                onPress={handleSkipOnboarding}
+                disabled={loading || skipping}
+              >
+                <Text style={[styles.skipBottomTxt, { color: secondaryText }]}>
+                  Skip for now, go to Home
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           <View style={{ height: 130, width: '100%' }} />
@@ -3215,6 +3323,34 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     marginHorizontal: 6,
+  },
+  skipHeaderBtn: {
+    paddingVertical: 4,
+    minWidth: 86,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    flexShrink: 0,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  skipHeaderTxt: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  onboardingBanner: {
+    borderWidth: 1.5,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  onboardingTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  onboardingSub: {
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   scroll: { padding: 18 },
   fullWidthWrapper: { width: '100%' },
@@ -3648,15 +3784,27 @@ const styles = StyleSheet.create({
   bottomActionsWrap: {
     marginTop: 22,
     alignItems: 'center',
+    gap: 12,
   },
   submitBtn: {
     backgroundColor: '#FDCB02',
     paddingVertical: 10,
-    paddingHorizontal: 24,
-    minHeight: 40,
+    paddingHorizontal: 28,
+    minHeight: 42,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
   },
-  submitBtnTxt: { fontSize: 13, fontWeight: '800', color: '#18181B' },
+  submitBtnTxt: { fontSize: 13.5, fontWeight: '800', color: '#18181B' },
+  skipBottomBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    ...Platform.select({ web: { cursor: 'pointer' as any }, default: {} }),
+  },
+  skipBottomTxt: {
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
 });

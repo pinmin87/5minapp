@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx (Web Logged-Out Landing Page Only: Auto-Redirects Logged-In Web Users to /(tabs)/search + Dynamic Home Hero Video via platform_settings + Pure Auto-Loop Muted Background Video + Local Cache + Upwork Web Typography & UI/UX)
+// app/(tabs)/index.tsx (Web Logged-Out Landing Page Only: Auto-Redirects Logged-In Web Users to /(tabs)/search + Sign up -> Role Picker + Dynamic Home Hero Video via platform_settings + Pure Auto-Loop Muted Background Video + Local Cache + Upwork Web Typography & UI/UX)
 import { router, useFocusEffect, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -63,10 +63,10 @@ const HERO_VIDEO_COPY: Record<
   },
 };
 
-// Both Log in and Sign up route to the existing `app/auth.tsx`
+// Log in opens the login screen; Sign up opens the 2-step Buyer/Provider role picker in `app/auth.tsx`
 const AUTH_ROUTES = {
   login: '/auth',
-  signup: '/auth',
+  signup: '/auth?mode=signup',
 };
 
 type CategoryIconKey =
