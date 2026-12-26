@@ -1,9 +1,10 @@
-// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus with Profile Sign Out + Mobile/Tablet/Native Preserved)
+// app/(tabs)/_layout.tsx (Auth-Aware Web Navigation: Dynamic App Logo in Desktop Sidebar + Logged-Out Landing Hides Desktop Sidebar + Logged-In Web Home & Logo Route Directly to Search + 5/4 Deduplicated Tabs + Hover Flyout Menus with Profile Sign Out + Mobile/Tablet/Native Preserved)
 import { router, Tabs, usePathname } from 'expo-router';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -55,6 +56,7 @@ export function notifyTabBarScroll(offsetY: number) {
 const SIDEBAR_WIDTH = 80;
 const FLYOUT_CLOSE_DELAY_MS = 140;
 const PROFILE_CACHE_KEY = '5min_provider_profile_cache_v5';
+const APP_ICON_CACHE_KEY = '5min_custom_app_icon_v1';
 const webStyle = (obj: Record<string, any>) => (Platform.OS === 'web' ? (obj as any) : null);
 
 type GlyphKind = 'home' | 'inbox' | 'search' | 'workspace' | 'orders' | 'profile';
@@ -587,23 +589,31 @@ function DesktopSidebarRail({
   navigation,
   role,
   isLoggedIn,
+  appIconUrl,
 }: {
   state: any;
   navigation: any;
   role: AppRole;
   isLoggedIn: boolean;
+  appIconUrl: string;
 }) {
   const { colors, isDark } = useTheme();
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
   const [openFlyout, setOpenFlyout] = useState<{ tabName: string; top: number } | null>(null);
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
   const [logoHovered, setLogoHovered] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
 
   const itemRefs = useRef<Record<string, any>>({});
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const cleanAppIconUrl = (appIconUrl || '').trim();
   const visibleTabs = isLoggedIn ? DESKTOP_LOGGED_IN_TABS : DESKTOP_VISIBLE_TABS;
   const homeRouteName = isLoggedIn ? 'search' : 'index';
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [cleanAppIconUrl]);
 
   const railBg = isDark ? '#121215' : '#F7F7F7';
   const railBorder = isDark ? colors.border : '#E5E7EB';
@@ -820,7 +830,7 @@ function DesktopSidebarRail({
           onMouseLeave: scheduleClose,
         }) || {})}
       >
-        {/* Top Brand Mark (5minute.) */}
+        {/* Top Brand Mark (synced with Control Panel -> Settings -> App Logo) */}
         <TouchableOpacity
           activeOpacity={0.85}
           accessibilityRole="button"
@@ -844,7 +854,16 @@ function DesktopSidebarRail({
             onMouseLeave: () => setLogoHovered(false),
           }) || {})}
         >
-          <Text style={styles.sidebarLogoTxt}>5</Text>
+          {cleanAppIconUrl && !logoFailed ? (
+            <Image
+              source={{ uri: cleanAppIconUrl }}
+              style={styles.sidebarLogoImg}
+              resizeMode="cover"
+              onError={() => setLogoFailed(true)}
+            />
+          ) : (
+            <Text style={styles.sidebarLogoTxt}>5</Text>
+          )}
         </TouchableOpacity>
 
         {/* Stacked Navigation Items */}
@@ -1203,6 +1222,7 @@ function FloatingTabBar({
   hideNavBar,
   role,
   isLoggedIn,
+  appIconUrl,
 }: any) {
   const isWeb = Platform.OS === 'web';
   const { colors, isDark } = useTheme();
@@ -1406,6 +1426,7 @@ function FloatingTabBar({
         navigation={navigation}
         role={role}
         isLoggedIn={isLoggedIn}
+        appIconUrl={appIconUrl}
       />
     );
   }
@@ -1726,6 +1747,56 @@ function TabsInner() {
   const [role, setRole] = useState<AppRole>(g.CatDoesStore.role || 'buyer');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [authChecked, setAuthChecked] = useState(Platform.OS !== 'web');
+  const [appIconUrl, setAppIconUrl] = useState('');
+
+  // Load App Logo from local cache first, then sync with platform_settings.app_icon_url
+  useEffect(() => {
+    let mounted = true;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const cached = window.localStorage.getItem(APP_ICON_CACHE_KEY);
+        if (cached && mounted) setAppIconUrl(cached);
+      } catch {}
+    }
+
+    const fetchAppIcon = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('platform_settings')
+          .select('value')
+          .eq('key', 'app_icon_url')
+          .maybeSingle();
+
+        if (!mounted || error) return;
+        const nextUrl = typeof data?.value === 'string' ? data.value.trim() : '';
+        if (nextUrl) {
+          setAppIconUrl(nextUrl);
+          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem(APP_ICON_CACHE_KEY, nextUrl);
+            } catch {}
+          }
+        }
+      } catch {}
+    };
+    fetchAppIcon();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Immediately pick up updated App Logo cached by Control Panel when returning to tabs
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    try {
+      const cached = (window.localStorage.getItem(APP_ICON_CACHE_KEY) || '').trim();
+      if (cached && cached !== appIconUrl) {
+        setAppIconUrl(cached);
+      }
+    } catch {}
+  }, [pathname, appIconUrl]);
 
   useEffect(() => {
     let mounted = true;
@@ -1807,9 +1878,10 @@ function TabsInner() {
         hideNavBar={hideDesktopNavOnLanding}
         role={role}
         isLoggedIn={isLoggedIn}
+        appIconUrl={appIconUrl}
       />
     ),
-    [viewport, isTouchWeb, showDesktopSidebar, hideDesktopNavOnLanding, role, isLoggedIn]
+    [viewport, isTouchWeb, showDesktopSidebar, hideDesktopNavOnLanding, role, isLoggedIn, appIconUrl]
   );
 
   return (
@@ -1874,6 +1946,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
+    overflow: 'hidden',
+  },
+  sidebarLogoImg: {
+    width: '100%',
+    height: '100%',
   },
   sidebarLogoTxt: {
     fontFamily: FONT_SANS,

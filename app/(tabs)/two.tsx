@@ -1,4 +1,5 @@
-// app/(tabs)/two.tsx (Shared AccountHubScreen: Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch strictly isolates Buyer vs Provider across Role Tab & Profile Tab + Mobile/Tablet/Native Completely Unchanged)
+// app/(tabs)/two.tsx (Shared AccountHubScreen: Buyer Avatar Upload + Unified /auth?mode=signup Redirect + Web Sign-Out to / + Anti-Autofill & Role-Based Sign-In Routing + Desktop >= 1024px non-touch strictly isolates Buyer vs Provider across Role Tab & Profile Tab + Mobile/Tablet/Native Completely Unchanged)
+import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -112,6 +113,46 @@ const parseJsonArray = (val: any) => {
   } catch {
     return [];
   }
+};
+
+// Center-crop & compress avatar to 480x480 JPEG on Web to keep uploads fast and crisp
+const optimizeAvatarAsset = async (asset: ImagePicker.ImagePickerAsset, size = 480): Promise<Blob> => {
+  if (Platform.OS === 'web') {
+    const webFile = (asset as any).file as File | undefined;
+    let objectUrl: string | null = null;
+    try {
+      const srcUri = webFile ? (objectUrl = URL.createObjectURL(webFile)) : asset.uri;
+      const jpegBlob: Blob | null = await new Promise((resolve) => {
+        const img = new (window as any).Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+            const minSide = Math.min(img.width || size, img.height || size);
+            const sx = Math.max(0, Math.floor(((img.width || size) - minSide) / 2));
+            const sy = Math.max(0, Math.floor(((img.height || size) - minSide) / 2));
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.8);
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = srcUri;
+      });
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (jpegBlob && jpegBlob.size > 0) return jpegBlob;
+      if (webFile && webFile.size > 0) return webFile;
+    } catch {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (webFile && webFile.size > 0) return webFile;
+    }
+  }
+  const fallbackRes = await fetch(asset.uri);
+  return await fallbackRes.blob();
 };
 
 const generateCalendarGrid = (calDate: Date) => {
@@ -596,6 +637,9 @@ const AllJobsLocal = ({ setActiveView, onNavigateToInvite }: any) => {
 
 const BuyerProfileLocal = (props: any) => {
   const {
+    avatarUrl,
+    uploadingAvatar,
+    handlePickBuyerAvatar,
     buyerName,
     setBuyerName,
     buyerLangs,
@@ -605,18 +649,72 @@ const BuyerProfileLocal = (props: any) => {
     isSavingBuyerProfile,
     handleSaveBuyerProfile,
     setActiveView,
+    colors,
+    isDark,
   } = props;
+  const primaryText = isDark ? colors.text : '#18181B';
+  const secondaryText = isDark ? colors.textSecondary : '#5E5E5E';
+  const hairline = isDark ? colors.border : '#EFEFEF';
+
   return (
     <ScrollView style={styles.flexScroll} contentContainerStyle={styles.scrollSettings} showsVerticalScrollIndicator={false}>
-      <TouchableOpacity style={styles.innerBackBtn} onPress={() => setActiveView('menu')}>
-        <Text style={styles.innerBackTxt}>← Back to Menu</Text>
+      <TouchableOpacity style={[styles.innerBackBtn, { borderBottomColor: hairline }]} onPress={() => setActiveView('menu')}>
+        <Text style={[styles.innerBackTxt, { color: primaryText }]}>← Back to Menu</Text>
       </TouchableOpacity>
-      <Text style={styles.acctMainTitle}>Profile</Text>
-      <View style={{ maxWidth: 600, marginTop: 10 }}>
+      <Text style={[styles.acctMainTitle, { color: primaryText }]}>Profile</Text>
+      <View style={{ maxWidth: 600, marginTop: 14 }}>
+        {/* Profile Photo Upload */}
+        <View style={styles.buyerAvatarRow}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            disabled={uploadingAvatar}
+            onPress={handlePickBuyerAvatar}
+            style={[
+              styles.buyerAvatarCircle,
+              {
+                backgroundColor: colors.brandSoft,
+                borderColor: colors.brand,
+              },
+              Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+            ]}
+          >
+            {uploadingAvatar ? (
+              <ActivityIndicator size="small" color="#18181B" />
+            ) : avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.buyerAvatarImg} />
+            ) : (
+              <Text style={{ fontSize: 28 }}>📷</Text>
+            )}
+          </TouchableOpacity>
+
+          <View style={{ flex: 1 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={uploadingAvatar}
+              onPress={handlePickBuyerAvatar}
+              style={[
+                styles.buyerAvatarBtn,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.borderStrong,
+                },
+                Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+              ]}
+            >
+              <Text style={[styles.buyerAvatarBtnTxt, { color: primaryText }]}>
+                {uploadingAvatar ? 'Uploading...' : avatarUrl ? 'Change photo' : 'Upload photo'}
+              </Text>
+            </TouchableOpacity>
+            <Text style={[styles.buyerAvatarHint, { color: secondaryText }]}>
+              JPG or PNG · Max 5 MB. Saved automatically.
+            </Text>
+          </View>
+        </View>
+
         <View style={styles.formRow}>
-          <Text style={styles.formLabel}>Display Name</Text>
+          <Text style={[styles.formLabel, { color: primaryText }]}>Display Name</Text>
           <TextInput
-            style={styles.formInput}
+            style={[styles.formInput, { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: primaryText }]}
             value={buyerName}
             onChangeText={setBuyerName}
             placeholder="What should we call you?"
@@ -624,24 +722,42 @@ const BuyerProfileLocal = (props: any) => {
           />
         </View>
         <View style={styles.formRow}>
-          <Text style={styles.formLabel}>Spoken Languages</Text>
+          <Text style={[styles.formLabel, { color: primaryText }]}>Spoken Languages</Text>
           <TouchableOpacity
-            style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+            style={[
+              styles.formInput,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderStrong,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              },
+            ]}
             onPress={() => setShowBuyerLangDropdown(true)}
           >
-            <Text style={{ color: buyerLangs ? '#222325' : '#95979D', fontSize: 14 }}>
+            <Text style={{ color: buyerLangs ? primaryText : '#95979D', fontSize: 14 }}>
               {buyerLangs || 'Select a language'}
             </Text>
             <Text style={{ color: '#95979D', fontSize: 12 }}>▼</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.formRow}>
-          <Text style={styles.formLabel}>Country</Text>
+          <Text style={[styles.formLabel, { color: primaryText }]}>Country</Text>
           <TouchableOpacity
-            style={[styles.formInput, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+            style={[
+              styles.formInput,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.borderStrong,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              },
+            ]}
             onPress={() => setShowBuyerCountryDropdown(true)}
           >
-            <Text style={{ color: buyerCountry ? '#222325' : '#95979D', fontSize: 14 }}>
+            <Text style={{ color: buyerCountry ? primaryText : '#95979D', fontSize: 14 }}>
               {buyerCountry || 'Select a country'}
             </Text>
             <Text style={{ color: '#95979D', fontSize: 12 }}>▼</Text>
@@ -649,7 +765,11 @@ const BuyerProfileLocal = (props: any) => {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15, marginTop: 10 }}>
           <TouchableOpacity
-            style={[styles.yellowBtnCentered, { marginTop: 0 }]}
+            style={[
+              styles.yellowBtnCentered,
+              { marginTop: 0 },
+              Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+            ]}
             onPress={handleSaveBuyerProfile}
             disabled={isSavingBuyerProfile}
           >
@@ -832,7 +952,7 @@ const SellerEarningsLocal = (props: any) => {
         <Text style={styles.eAmountMini}>MYR {metrics.active.toFixed(2)}</Text>
       </View>
       <View style={styles.eCard}>
-        <Text style={styles.eCardHeader}>Earnings & expenses</Text>
+        <Text style={styles.eCardHeader}>Earnings &amp; expenses</Text>
         <Text style={styles.eCardSub}>Earnings to date</Text>
         <Text style={styles.eAmountMini}>MYR {metrics.toDate.toFixed(2)}</Text>
         <Text style={styles.eHintTxt}>Your earnings since joining.</Text>
@@ -1130,6 +1250,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
   const [buyerName, setBuyerName] = useState('');
   const [buyerLangs, setBuyerLanguages] = useState('English');
   const [buyerCountry, setBuyerCountry] = useState('Malaysia');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [isSavingBuyerProfile, setIsSavingBuyerProfile] = useState(false);
   const [showBuyerCountryDropdown, setShowBuyerCountryDropdown] = useState(false);
   const [showBuyerLangDropdown, setShowBuyerLangDropdown] = useState(false);
@@ -1469,6 +1590,76 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
       showCustomAlert('Cancel Failed', err.message);
     } finally {
       setCancellingSub(false);
+    }
+  };
+
+  // Pick, compress & save Buyer avatar photo directly to Supabase Storage (`avatars`) and `profiles.avatar_url`
+  const handlePickBuyerAvatar = async () => {
+    if (!user?.id || uploadingAvatar) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.6,
+      });
+
+      if (result.canceled || !result.assets?.[0]) return;
+
+      const asset = result.assets[0];
+      if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+        showCustomAlert('File Too Large', 'Profile photo must be under 5 MB.');
+        return;
+      }
+
+      setUploadingAvatar(true);
+      const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const fileName = `buyer_avatar_${user.id}_${uniqueSuffix}.jpg`;
+      const blob = await optimizeAvatarAsset(asset, 480);
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+      if (uploadError) throw uploadError;
+
+      const { data: pubData } = supabase.storage.from('avatars').getPublicUrl(fileName);
+      const publicUrl = pubData?.publicUrl;
+      if (!publicUrl) throw new Error('Could not retrieve uploaded photo URL.');
+
+      const { error: dbError } = await supabase
+        .from('profiles')
+        .upsert({ id: user.id, avatar_url: publicUrl });
+      if (dbError) throw dbError;
+
+      setProfile((prev: any) => ({ ...(prev || { id: user.id }), avatar_url: publicUrl }));
+
+      // Keep provider profile cache in sync if it belongs to the same user
+      if (g.CatDoesStore?.[PROFILE_CACHE_KEY]?.id === user.id) {
+        g.CatDoesStore[PROFILE_CACHE_KEY] = {
+          ...g.CatDoesStore[PROFILE_CACHE_KEY],
+          avatar_url: publicUrl,
+        };
+      }
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(PROFILE_CACHE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.id === user.id) {
+              window.localStorage.setItem(
+                PROFILE_CACHE_KEY,
+                JSON.stringify({ ...parsed, avatar_url: publicUrl })
+              );
+            }
+          }
+        } catch {}
+      }
+
+      showCustomAlert('Success', 'Profile photo updated!', true);
+    } catch (err: any) {
+      showCustomAlert('Upload Failed', err?.message || 'Could not upload photo. Please try again.');
+    } finally {
+      setUploadingAvatar(false);
     }
   };
 
@@ -2070,7 +2261,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                           👑 5minute {planTierLabel}
                         </Text>
                         <Text style={{ fontSize: 12, color: '#62646A', marginTop: 2 }}>
-                          WhatsApp Direct, Past Work Gallery & License Verification
+                          WhatsApp Direct, Past Work Gallery &amp; License Verification
                         </Text>
                       </View>
                       <View style={{ flex: 1 }}>
@@ -2351,7 +2542,7 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
         <View style={[styles.secBlock, { borderBottomWidth: 0 }]}>
           <Text style={styles.secSectionTitle}>ACCOUNT STATUS</Text>
           <View style={[styles.secRowTextBtn, { marginTop: 20, alignItems: 'flex-start' }]}>
-            <Text style={[styles.secLabel, { color: primaryText }]}>Visibility & status</Text>
+            <Text style={[styles.secLabel, { color: primaryText }]}>Visibility &amp; status</Text>
             <View style={{ flex: 1, marginRight: 20 }}>
               <View
                 style={[
@@ -2750,7 +2941,18 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
             ]}
           >
             <View style={styles.profileHeaderRow}>
-              <View style={[styles.avatarWrap, isCompactPhone && { marginRight: 10 }]}>
+              <TouchableOpacity
+                activeOpacity={role === 'buyer' ? 0.78 : 1}
+                disabled={role !== 'buyer' || uploadingAvatar}
+                accessibilityRole={role === 'buyer' ? 'button' : 'image'}
+                accessibilityLabel={role === 'buyer' ? 'Upload profile photo' : 'Profile avatar'}
+                onPress={role === 'buyer' ? handlePickBuyerAvatar : undefined}
+                style={[
+                  styles.avatarWrap,
+                  isCompactPhone && { marginRight: 10 },
+                  role === 'buyer' && Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
+                ]}
+              >
                 <View
                   style={[
                     styles.avatarPlaceholder,
@@ -2758,14 +2960,16 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                     { backgroundColor: colors.brandSoft, borderColor: colors.brand },
                   ]}
                 >
-                  {profile?.avatar_url ? (
+                  {uploadingAvatar ? (
+                    <ActivityIndicator size="small" color="#18181B" />
+                  ) : profile?.avatar_url ? (
                     <Image source={{ uri: profile.avatar_url }} style={styles.avatarImg} />
                   ) : (
                     <Text style={{ fontSize: isCompactPhone ? 20 : 24 }}>⚡️</Text>
                   )}
                 </View>
                 <View style={[styles.onlineStatusDot, { borderColor: isDark ? colors.surface : '#FFFFFF' }]} />
-              </View>
+              </TouchableOpacity>
 
               <View style={[styles.headerIdentityCol, !showHeaderRightCol && { paddingRight: 0 }]}>
                 <Text
@@ -3090,6 +3294,9 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
           )}
           {activeView === 'buyer_profile' && (
             <BuyerProfileLocal
+              avatarUrl={profile?.avatar_url || ''}
+              uploadingAvatar={uploadingAvatar}
+              handlePickBuyerAvatar={handlePickBuyerAvatar}
               buyerName={buyerName}
               setBuyerName={setBuyerName}
               buyerLangs={buyerLangs}
@@ -3099,6 +3306,8 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
               isSavingBuyerProfile={isSavingBuyerProfile}
               handleSaveBuyerProfile={handleSaveBuyerProfile}
               setActiveView={setActiveView}
+              colors={colors}
+              isDark={isDark}
             />
           )}
           {activeView === 'seller_services' && (
@@ -3139,11 +3348,11 @@ export function AccountHubScreen({ routeMode = 'profile' }: { routeMode?: Accoun
                 You still have {daysRemaining} days remaining. Confirming will immediately revert your account to the Free Plan:
               </Text>
               <View style={styles.cancelImpactBox}>
-                <Text style={styles.cancelImpactTxt}>• WhatsApp Direct & phone number will be hidden</Text>
-                <Text style={styles.cancelImpactTxt}>• Past Work Photos & Social/Video links will be hidden</Text>
+                <Text style={styles.cancelImpactTxt}>• WhatsApp Direct &amp; phone number will be hidden</Text>
+                <Text style={styles.cancelImpactTxt}>• Past Work Photos &amp; Social/Video links will be hidden</Text>
                 <Text style={styles.cancelImpactTxt}>• License Verification badge will be removed</Text>
                 <Text style={[styles.cancelImpactTxt, { fontWeight: '600', color: '#222325' }]}>
-                  • Your basic profile, Service Packages & In-App Chat stay active
+                  • Your basic profile, Service Packages &amp; In-App Chat stay active
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -3697,6 +3906,47 @@ const styles = StyleSheet.create({
   acctCardDesc: { fontFamily: FONT_SANS, fontSize: 14, color: '#5E5E5E', lineHeight: 20 },
   themeChoiceBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, alignItems: 'center' },
   themeChoiceTxt: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600' },
+
+  // Buyer Profile Avatar Upload
+  buyerAvatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 24,
+  },
+  buyerAvatarCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  buyerAvatarImg: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  buyerAvatarBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  buyerAvatarBtnTxt: {
+    fontFamily: FONT_SANS,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  buyerAvatarHint: {
+    fontFamily: FONT_SANS,
+    fontSize: 12,
+    marginTop: 6,
+  },
 
   formRow: { marginBottom: 20 },
   formLabel: { fontFamily: FONT_SANS, fontSize: 14, fontWeight: '600', color: '#18181B', marginBottom: 8 },
